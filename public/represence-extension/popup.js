@@ -116,7 +116,7 @@ function renderPreview(status, settings) {
     return;
   }
 
-  // Auto-Anime mode preview
+  // Auto Presence mode preview
   const anime = status?.activeAnime;
   const headerTarget = (settings.autoActivityName || anime?.siteName || '').trim();
   if (!anime || !anime.title) {
@@ -179,7 +179,7 @@ function renderPreview(status, settings) {
   els.previewButtons.innerHTML = '';
   const btn = document.createElement('div');
   btn.className = 'preview-btn-item';
-  btn.textContent = 'Watch Anime';
+  btn.textContent = 'Watch Now';
   els.previewButtons.appendChild(btn);
   els.previewButtons.hidden = false;
 }

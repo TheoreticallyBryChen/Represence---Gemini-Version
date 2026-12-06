@@ -43,7 +43,7 @@ const EXTENSION_FILE_SPECS: Array<{
     path: 'content.js',
     name: 'content.js',
     language: 'javascript',
-    description: 'Modular anime site scraper, custom CSS selector evaluator, HTML5 <video> listener, and SPA MutationObserver.',
+    description: 'Modular media site scraper, custom CSS selector evaluator, HTML5 <video> listener, and SPA MutationObserver.',
   },
   {
     path: 'popup.html',

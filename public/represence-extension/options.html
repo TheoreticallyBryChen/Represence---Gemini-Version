@@ -46,14 +46,14 @@
           <span class="step-sep" aria-hidden="true">·</span>
           <button id="stepModeShortcut" type="button" class="step-link">
             <span class="step-dot ok"></span>
-            <span id="stepModeText" class="step-link-label">2. Mode: Auto-Anime</span>
+            <span id="stepModeText" class="step-link-label">2. Mode: Auto Presence</span>
           </button>
           <span class="step-sep" aria-hidden="true">·</span>
           <span id="stepConnText" class="step-text">3. Ready to connect</span>
         </div>
 
         <div class="mode-switcher" role="group" aria-label="Presence Mode">
-          <button id="studioModeAuto" class="mode-pill active" type="button">Auto-Anime</button>
+          <button id="studioModeAuto" class="mode-pill active" type="button">Auto Presence</button>
           <button id="studioModeCustom" class="mode-pill" type="button">Custom Presence</button>
         </div>
       </div>
@@ -62,23 +62,23 @@
         <div class="editor-column">
           <!-- TAB 1: STUDIO -->
           <section id="tab-studio" class="tab-panel active">
-            <!-- AUTO-ANIME VIEW -->
+            <!-- AUTO PRESENCE VIEW -->
             <div id="studioAutoCard" class="panel-block">
               <div class="block-head">
                 <div>
-                  <h2>Auto-Anime Presence</h2>
-                  <p>Detects anime titles, episodes, progress, and covers automatically from your active streaming tab.</p>
+                  <h2>Auto Presence</h2>
+                  <p>Detects media titles, episodes, progress, and cover art automatically from your active tab.</p>
                 </div>
                 <button id="scanActiveTabBtn" class="btn-secondary" type="button">Scan Active Tab</button>
               </div>
 
               <div id="detectedAnimeBox" class="detected-box" style="margin-top: 16px;">
                 <div class="detected-row">
-                  <span class="detected-label">Detected Show</span>
-                  <span id="detectedTitleVal" class="detected-val">Waiting for an anime tab...</span>
+                  <span class="detected-label">Detected Media</span>
+                  <span id="detectedTitleVal" class="detected-val">Waiting for a media tab...</span>
                 </div>
                 <div class="detected-row">
-                  <span class="detected-label">Episode</span>
+                  <span class="detected-label">Playback / Episode</span>
                   <span id="detectedEpVal" class="detected-val muted">—</span>
                 </div>
                 <div class="detected-row">
@@ -113,7 +113,7 @@
               </div>
 
               <div class="actions-bar">
-                <button id="saveAutoSettingsBtn" class="btn-primary" type="button">Save Auto-Anime Settings</button>
+                <button id="saveAutoSettingsBtn" class="btn-primary" type="button">Save Auto Presence Settings</button>
                 <span id="autoSaveMsg" class="feedback-msg"></span>
               </div>
             </div>
@@ -201,7 +201,7 @@
               <div class="form-grid two-col" style="margin-top: 14px;">
                 <div class="field">
                   <label for="customBtn1Label">Button 1 Text</label>
-                  <input id="customBtn1Label" type="text" class="input" maxlength="32" placeholder="Watch Anime" />
+                  <input id="customBtn1Label" type="text" class="input" maxlength="32" placeholder="Watch Now" />
                 </div>
                 <div class="field">
                   <label for="customBtn1Url">Button 1 Link</label>
@@ -258,7 +258,7 @@
                   id="newDomainInput"
                   type="text"
                   class="input mono"
-                  placeholder="Enter domain (e.g. hianime.*, anicrush.to, youtube.com)"
+                  placeholder="Enter domain (e.g. youtube.com, netflix.com, hianime.*)"
                 />
                 <select id="domainAddType" class="input compact-select" aria-label="Rule list type">
                   <option value="allowlist">Whitelist</option>
@@ -282,7 +282,7 @@
               <div class="form-grid two-col" style="margin-top: 14px;">
                 <div class="field">
                   <label for="globalTitleSel">Title CSS Selector</label>
-                  <input id="globalTitleSel" type="text" class="input mono" placeholder=".anime-title, h1.film-name" />
+                  <input id="globalTitleSel" type="text" class="input mono" placeholder=".media-title, h1.title" />
                 </div>
                 <div class="field">
                   <label for="globalEpSel">Episode CSS Selector</label>
@@ -294,7 +294,7 @@
                 </div>
                 <div class="field">
                   <label for="globalCoverSel">Cover CSS Selector</label>
-                  <input id="globalCoverSel" type="text" class="input mono" placeholder=".anime-poster img" />
+                  <input id="globalCoverSel" type="text" class="input mono" placeholder=".poster img, .cover img" />
                 </div>
               </div>
 
@@ -305,8 +305,8 @@
               <div class="sub-divider">
                 <div class="sub-title">Per-Site Selector Overrides</div>
                 <div class="form-grid two-col" style="margin-top: 10px;">
-                  <input id="ruleDomain" type="text" class="input mono" placeholder="Hostname (e.g. reanime.com)" />
-                  <input id="ruleTitle" type="text" class="input mono" placeholder="Title selector (.anime-title)" />
+                  <input id="ruleDomain" type="text" class="input mono" placeholder="Hostname (e.g. example.com)" />
+                  <input id="ruleTitle" type="text" class="input mono" placeholder="Title selector (.media-title)" />
                   <input id="ruleEpisode" type="text" class="input mono" placeholder="Episode selector (.ep-active)" />
                   <input id="ruleCover" type="text" class="input mono" placeholder="Cover selector (.poster img)" />
                 </div>
@@ -374,33 +374,6 @@
                   <input id="connAutoConnect" type="checkbox" class="switch-input" />
                   <span class="switch-track"></span>
                 </label>
-
-                <label class="toggle-row">
-                  <div>
-                    <div class="toggle-title">Show Watching progress bar</div>
-                    <div class="toggle-desc">Display exact time remaining while watching.</div>
-                  </div>
-                  <input id="connShowProgress" type="checkbox" class="switch-input" />
-                  <span class="switch-track"></span>
-                </label>
-
-                <label class="toggle-row">
-                  <div>
-                    <div class="toggle-title">Clear presence when paused</div>
-                    <div class="toggle-desc">Hide your activity immediately if you pause the video.</div>
-                  </div>
-                  <input id="connClearPause" type="checkbox" class="switch-input" />
-                  <span class="switch-track"></span>
-                </label>
-
-                <label class="toggle-row">
-                  <div>
-                    <div class="toggle-title">Auto-fetch anime cover art</div>
-                    <div class="toggle-desc">Look up missing or low-res show posters from AniList automatically.</div>
-                  </div>
-                  <input id="connAutoFetchCover" type="checkbox" class="switch-input" />
-                  <span class="switch-track"></span>
-                </label>
               </div>
 
               <div class="actions-bar">
@@ -434,7 +407,7 @@
           <div class="preview-sticky">
             <div class="preview-card-header">
               <span class="preview-card-title">Live Discord Preview</span>
-              <span id="previewModeTag" class="preview-mode-text">Auto-Anime</span>
+              <span id="previewModeTag" class="preview-mode-text">Auto Presence</span>
             </div>
 
             <div class="discord-card">

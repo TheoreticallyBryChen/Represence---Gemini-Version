@@ -110,7 +110,7 @@ function renderDiscordPreview() {
   }
 
   const isCustom = settings.mode === 'custom';
-  $('previewModeTag').textContent = isCustom ? 'Custom Presence' : 'Auto-Anime';
+  $('previewModeTag').textContent = isCustom ? 'Custom Presence' : 'Auto Presence';
 
   const bannerEl = document.querySelector('.discord-banner');
 
@@ -239,12 +239,12 @@ function renderDiscordPreview() {
       $('dcTimer').hidden = false;
     }
 
-    $('dcButtons').innerHTML = '<div class="dc-btn-preview">Watch Anime</div>';
+    $('dcButtons').innerHTML = '<div class="dc-btn-preview">Watch Now</div>';
     $('dcButtons').hidden = false;
   } else {
     $('dcTitle').textContent = 'Re:ZERO -Starting Life in Another World-';
     $('dcDetails').textContent = 'Episode 15 - The Outside of Madness';
-    $('dcState').textContent = 'Open an anime tab to auto-detect';
+    $('dcState').textContent = 'Open a media tab to auto-detect';
     $('dcLargeImg').hidden = true;
     $('dcLargeFallback').hidden = false;
     $('dcSmallImg').hidden = true;
@@ -253,7 +253,7 @@ function renderDiscordPreview() {
     $('dcTotalLabel').textContent = '24:00';
     $('dcProgressFill').style.width = '34%';
     $('dcTimer').hidden = true;
-    $('dcButtons').innerHTML = '<div class="dc-btn-preview">Watch Anime</div>';
+    $('dcButtons').innerHTML = '<div class="dc-btn-preview">Watch Now</div>';
     $('dcButtons').hidden = false;
   }
 }
@@ -280,8 +280,8 @@ function renderDetectedAnimeBox(status) {
     $('detectedEpVal').classList.remove('muted');
     $('detectedUrlVal').textContent = anime.pageUrl || '—';
   } else {
-    $('detectedTitleVal').textContent = 'Waiting for an anime tab...';
-    $('detectedEpVal').textContent = 'Open a supported anime site or play an HTML5 video';
+    $('detectedTitleVal').textContent = 'Waiting for a media tab...';
+    $('detectedEpVal').textContent = 'Open a supported site or play an HTML5 video';
     $('detectedEpVal').classList.add('muted');
     $('detectedUrlVal').textContent = '—';
   }
@@ -333,7 +333,7 @@ function renderDomainFilter(scraper) {
     empty.className = 'domain-empty';
     empty.textContent =
       mode === 'allowlist'
-        ? 'No whitelisted sites yet. Add a domain above (e.g. hianime.*, reanime.*).'
+        ? 'No whitelisted sites yet. Add a domain above (e.g. youtube.com, hianime.*).'
         : 'No sites in your whitelist or blocklist yet. Add a domain above.';
     container.appendChild(empty);
     return;
@@ -408,7 +408,7 @@ function populateForms(status, settings) {
     : '1. Open Discord & Auto-Get Token';
 
   const isCustom = settings.mode === 'custom';
-  $('stepModeText').textContent = `2. Mode: ${isCustom ? 'Custom' : 'Auto-Anime'}`;
+  $('stepModeText').textContent = `2. Mode: ${isCustom ? 'Custom' : 'Auto Presence'}`;
   $('stepConnText').textContent =
     status?.state === 'connected'
       ? `3. Connected${status?.user?.username ? ` as @${status.user.username}` : ''}`
@@ -461,9 +461,6 @@ function populateForms(status, settings) {
   $('extVersionBadge').textContent = `v${chrome.runtime.getManifest().version}`;
   $('connEnabled').checked = settings.enabled !== false;
   $('connAutoConnect').checked = settings.autoConnect !== false;
-  $('connShowProgress').checked = settings.showProgressBar !== false;
-  $('connClearPause').checked = Boolean(settings.clearOnPause);
-  $('connAutoFetchCover').checked = settings.autoFetchCover !== false;
 
   if (status?.state === 'connected' && status?.user) {
     $('connAutoLinkBtn').textContent = `Linked as @${status.user.username} (Re-sync)`;
@@ -610,6 +607,16 @@ $('saveAutoSettingsBtn').addEventListener('click', async () => {
     clearOnPause: $('studioClearPause').checked,
   });
   showFeedback('autoSaveMsg', 'Saved');
+});
+
+$('studioAutoFetchCover').addEventListener('change', (e) => {
+  saveSettingsPatch({ autoFetchCover: e.target.checked });
+});
+$('studioShowProgress').addEventListener('change', (e) => {
+  saveSettingsPatch({ showProgressBar: e.target.checked });
+});
+$('studioClearPause').addEventListener('change', (e) => {
+  saveSettingsPatch({ clearOnPause: e.target.checked });
 });
 
 $('studioActivityType').addEventListener('change', (e) => {
@@ -824,9 +831,6 @@ $('saveConnBtn').addEventListener('click', async () => {
     applicationId: $('connAppId').value.trim(),
     enabled: $('connEnabled').checked,
     autoConnect: $('connAutoConnect').checked,
-    showProgressBar: $('connShowProgress').checked,
-    clearOnPause: $('connClearPause').checked,
-    autoFetchCover: $('connAutoFetchCover').checked,
   });
   showFeedback('connSaveMsg', 'Saved');
 });

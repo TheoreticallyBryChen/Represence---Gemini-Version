@@ -75,7 +75,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-slate-900">Live Discord Preview</span>
         <span className="text-xs text-slate-500">
-          {data.mode === 'auto' ? 'Auto-Anime' : 'Custom Presence'}
+          {data.mode === 'auto' ? 'Auto Presence' : 'Custom Presence'}
         </span>
       </div>
 
@@ -192,7 +192,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
 
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="text-[13.5px] font-semibold text-[#F2F3F5] truncate">
-                {data.details || data.activityName || 'Watching Anime'}
+                {data.details || data.activityName || 'Watching Media'}
               </div>
               {data.state && (
                 <div className="text-[12.5px] text-[#DBDEE1] truncate">{data.state}</div>

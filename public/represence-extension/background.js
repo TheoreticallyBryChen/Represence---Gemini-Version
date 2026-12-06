@@ -18,7 +18,7 @@ const DEFAULT_CUSTOM_PRESENCE = {
   type: 3, // 0=Playing, 1=Streaming, 2=Listening, 3=Watching, 5=Competing
   streamUrl: '',
   name: 'Represence',
-  details: 'Watching Anime in Browser',
+  details: 'Watching Media in Browser',
   state: 'Episode 1',
   largeImageUrl: '',
   largeImageText: 'Represence',
@@ -48,11 +48,11 @@ const DEFAULT_SETTINGS = {
   presets: [
     {
       id: 'preset-chilling-anime',
-      label: 'Chilling / Anime',
+      label: 'Chilling / Watching',
       data: {
         ...DEFAULT_CUSTOM_PRESENCE,
         type: 3,
-        name: 'Anime',
+        name: 'Watching',
         details: 'Late Night Marathon',
         state: 'Chilling in browser',
         timestampMode: 'elapsed',
@@ -1184,10 +1184,10 @@ async function buildAutoAnimeActivity(settings) {
     };
   }
 
-  // Clickable "Watch Anime" button with sanitized tab URL
+  // Clickable "Watch Now" button with sanitized tab URL
   const safeUrl = sanitizePublicUrl(media.pageUrl);
   if (effectiveAppId && safeUrl) {
-    activity.buttons = ['Watch Anime'];
+    activity.buttons = ['Watch Now'];
     activity.metadata = {
       button_urls: [safeUrl],
     };
@@ -2012,7 +2012,7 @@ async function showConnectedToastOnDiscordTab(tabId) {
         if (existing) existing.remove();
         const toast = document.createElement('div');
         toast.id = 'represence-linked-toast';
-        toast.textContent = 'Represence: Discord token retrieved & connected! You can go watch anime now.';
+        toast.textContent = 'Represence: Discord token retrieved & connected! Your browser presence is ready.';
         Object.assign(toast.style, {
           position: 'fixed',
           top: '16px',

@@ -307,7 +307,7 @@ export default function ExportDrawer({
                       </li>
                       <li className="flex items-center gap-2">
                         <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>Sensitive query tokens stripped from Watch Anime links</span>
+                        <span>Sensitive query tokens stripped from Watch Now links</span>
                       </li>
                     </ul>
                   </div>

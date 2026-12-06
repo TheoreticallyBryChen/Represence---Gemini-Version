@@ -44,15 +44,15 @@ interface PresetItem {
 const INITIAL_PRESETS: PresetItem[] = [
   {
     id: 'chilling-anime',
-    label: 'Chilling / Anime',
+    label: 'Chilling / Watching',
     data: {
       activityType: 3,
       streamUrl: '',
-      activityName: 'Anime',
+      activityName: 'Watching',
       details: 'Late Night Marathon',
       state: 'Chilling in browser',
       largeImageUrl: '',
-      largeImageText: 'Anime',
+      largeImageText: 'Watching',
       smallImageUrl: '',
       smallImageText: '',
       timestampMode: 'elapsed',
@@ -177,7 +177,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [activeTab, setActiveTab] = useState<PluginTab>('studio');
   const [mode, setMode] = useState<'auto' | 'custom'>('auto');
 
-  // Auto-Anime state
+  // Auto Presence state
   const [animeTitle, setAnimeTitle] = useState('Re:ZERO -Starting Life in Another World-');
   const [episodeNum, setEpisodeNum] = useState('15');
   const [episodeTitle, setEpisodeTitle] = useState('The Outside of Madness');
@@ -205,7 +205,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [smallImageText, setSmallImageText] = useState('');
   const [timestampMode, setTimestampMode] = useState<'elapsed' | 'countdown' | 'none'>('elapsed');
   const [countdownMinutes, setCountdownMinutes] = useState(24);
-  const [button1Label, setButton1Label] = useState('Watch Anime');
+  const [button1Label, setButton1Label] = useState('Watch Now');
   const [button1Url, setButton1Url] = useState('https://hianime.to');
   const [button2Label, setButton2Label] = useState('');
   const [button2Url, setButton2Url] = useState('');
@@ -321,7 +321,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         activityType: 3,
         streamUrl: '',
         activityName: detectedSiteName,
-        details: animeTitle || 'Anime Title',
+        details: animeTitle || 'Media Title',
         state: stateText,
         largeImageUrl: effectiveAutoCover,
         largeImageText: animeTitle,
@@ -332,7 +332,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         durationSeconds: duration,
         isPaused,
         showProgressBar,
-        button1Label: 'Watch Anime',
+        button1Label: 'Watch Now',
         button1Url: animePageUrl,
         button2Label: '',
         button2Url: '',
@@ -649,7 +649,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
             >
               <Check className="w-3.5 h-3.5 text-emerald-600" />
               <span className="underline underline-offset-4 decoration-slate-400 hover:decoration-slate-900">
-                2. Mode: {mode === 'auto' ? 'Auto-Anime' : 'Custom'}
+                2. Mode: {mode === 'auto' ? 'Auto Presence' : 'Custom'}
               </span>
             </button>
             <span className="text-slate-300" aria-hidden="true">·</span>
@@ -675,7 +675,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                 mode === 'auto' ? 'bg-zinc-900 text-white' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Auto-Anime
+              Auto Presence
             </button>
             <button
               type="button"
@@ -711,10 +711,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
                           <h1 className="text-base font-semibold text-slate-900">
-                            Auto-Anime Presence
+                            Auto Presence
                           </h1>
                           <p className="text-xs text-slate-500 mt-0.5">
-                            Detects what you watch automatically. Test any title or pause state below.
+                            Detects what you watch automatically across streaming and media sites. Test any title or pause state below.
                           </p>
                         </div>
                         <button
@@ -729,7 +729,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700">Anime Title</span>
+                          <span className="text-xs font-semibold text-slate-700">Media Title</span>
                           <input
                             type="text"
                             value={animeTitle}
@@ -765,9 +765,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             onChange={(e) => setAnimeCoverUrl(e.target.value)}
                             placeholder={
                               fetchingCover
-                                ? 'Fetching anime cover...'
+                                ? 'Fetching cover art...'
                                 : autoFetchedCoverUrl
-                                ? 'Auto-fetched from AniList'
+                                ? 'Auto-fetched cover art'
                                 : 'https://...'
                             }
                             className="w-full h-9 px-3 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
@@ -1136,7 +1136,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             : 'text-slate-600'
                         }`}
                       >
-                        Auto-Anime
+                        Auto Presence
                       </button>
                       <button
                         type="button"
@@ -1248,7 +1248,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         />
                       </label>
                       <label className="flex items-center justify-between cursor-pointer">
-                        <span className="text-slate-700">Clear on Pause</span>
+                        <span className="text-slate-700">Hide presence when paused</span>
                         <input
                           type="checkbox"
                           checked={clearOnPause}
@@ -1335,7 +1335,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             addFilterDomain();
                           }
                         }}
-                        placeholder="Enter domain (e.g. hianime.*, anicrush.to, youtube.com)"
+                        placeholder="Enter domain (e.g. youtube.com, netflix.com, hianime.*)"
                         className="flex-1 h-9 px-3 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
                       />
                       <select
