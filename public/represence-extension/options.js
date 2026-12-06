@@ -458,7 +458,6 @@ function populateForms(status, settings) {
 
   $('connToken').value = settings.token || '';
   $('connAppId').value = settings.applicationId || '';
-  $('connUpdaterUrl').value = settings.updaterUrl || '';
   $('extVersionBadge').textContent = `v${chrome.runtime.getManifest().version}`;
   $('connEnabled').checked = settings.enabled !== false;
   $('connAutoConnect').checked = settings.autoConnect !== false;
@@ -823,7 +822,6 @@ $('saveConnBtn').addEventListener('click', async () => {
   await saveSettingsPatch({
     token: $('connToken').value.trim(),
     applicationId: $('connAppId').value.trim(),
-    updaterUrl: $('connUpdaterUrl').value.trim(),
     enabled: $('connEnabled').checked,
     autoConnect: $('connAutoConnect').checked,
     showProgressBar: $('connShowProgress').checked,
@@ -834,10 +832,8 @@ $('saveConnBtn').addEventListener('click', async () => {
 });
 
 async function runUpdateCheck() {
-  const updaterUrl = $('connUpdaterUrl').value.trim();
-  await chrome.storage.local.set({ updaterUrl });
   setUpdateStatus('Checking for updates...');
-  const res = await chrome.runtime.sendMessage({ type: 'CHECK_FOR_UPDATES', updaterUrl });
+  const res = await chrome.runtime.sendMessage({ type: 'CHECK_FOR_UPDATES' });
   if (!res?.ok) {
     setUpdateStatus(res?.error || 'Could not check for updates', true);
     return null;
@@ -923,9 +919,6 @@ $('syncGithubUpdateBtn').addEventListener('click', async () => {
     return;
   }
 
-  const updaterUrl = $('connUpdaterUrl').value.trim();
-  await chrome.storage.local.set({ updaterUrl });
-
   $('syncGithubUpdateBtn').disabled = true;
   try {
     let dirHandle = await getSavedFolderHandle();
@@ -949,7 +942,7 @@ $('syncGithubUpdateBtn').addEventListener('click', async () => {
     }
 
     setUpdateStatus('Downloading latest extension files...');
-    const res = await chrome.runtime.sendMessage({ type: 'FETCH_UPDATE_FILES', updaterUrl });
+    const res = await chrome.runtime.sendMessage({ type: 'FETCH_UPDATE_FILES' });
     if (!res?.ok || !Array.isArray(res.files) || res.files.length === 0) {
       throw new Error(res?.error || 'Could not download update files.');
     }

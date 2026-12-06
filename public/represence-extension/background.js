@@ -1719,7 +1719,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const settings = await getSettings();
         const currentVersion = chrome.runtime.getManifest().version;
         const baseUrl = String(
-          message?.updaterUrl ?? settings.updaterUrl ?? DEFAULT_UPDATER_URL ?? ''
+          DEFAULT_UPDATER_URL || settings.updaterUrl || ''
         )
           .trim()
           .replace(/\/+$/, '');
@@ -1728,7 +1728,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({
             ok: false,
             currentVersion,
-            error: 'Set your Represence App URL in Settings first.',
+            error: 'Updater server URL missing. Re-download the extension from your Represence app.',
           });
           break;
         }
@@ -1741,48 +1741,75 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try {
           let data = null;
           let lastStatus = 0;
+          let resolvedOrigin = baseUrl;
 
-          // 1. Prefer an open Represence tab so same-origin auth cookies succeed cleanly
-          const openTabs = await chrome.tabs.query({ url: `${baseUrl}/*` }).catch(() => []);
-          for (const tab of openTabs) {
-            if (!tab?.id) continue;
-            try {
-              const execRes = await chrome.scripting.executeScript({
-                target: { tabId: tab.id },
-                func: async (pathToFetch) => {
-                  const r = await fetch(pathToFetch, { cache: 'no-store' });
-                  if (!r.ok) return { ok: false, status: r.status };
-                  return { ok: true, data: await r.json() };
-                },
-                args: [apiPath],
-              });
-              const payload = execRes?.[0]?.result;
-              if (payload?.ok && payload?.data) {
-                data = payload.data;
-                break;
+          // 1. Prefer an open Represence tab (or embedded AI Studio preview iframe) so same-origin auth cookies succeed cleanly
+          const queryFrameOrigin = async (tabsToCheck, allFrames) => {
+            for (const tab of tabsToCheck) {
+              if (!tab?.id) continue;
+              try {
+                const execRes = await chrome.scripting.executeScript({
+                  target: { tabId: tab.id, ...(allFrames ? { allFrames: true } : {}) },
+                  func: async (expectedOrigin, pathToFetch) => {
+                    if (window.location.origin !== expectedOrigin) return null;
+                    const r = await fetch(pathToFetch, { cache: 'no-store' });
+                    if (!r.ok) return { ok: false, status: r.status };
+                    return { ok: true, data: await r.json() };
+                  },
+                  args: [baseUrl, apiPath],
+                });
+                for (const frame of execRes || []) {
+                  const payload = frame?.result;
+                  if (!payload) continue;
+                  if (payload.ok && payload.data) return payload.data;
+                  if (payload.status) lastStatus = payload.status;
+                }
+              } catch {
+                // Tab not ready; continue checking
               }
-              if (payload?.status) lastStatus = payload.status;
-            } catch {
-              // Tab not ready; try background fetch
             }
+            return null;
+          };
+
+          const openTabs = await chrome.tabs.query({ url: `${baseUrl}/*` }).catch(() => []);
+          data = await queryFrameOrigin(openTabs, false);
+
+          if (!data && /^https:\/\/ais-dev-/i.test(baseUrl)) {
+            const studioTabs = await chrome.tabs
+              .query({ url: 'https://aistudio.google.com/*' })
+              .catch(() => []);
+            data = await queryFrameOrigin(studioTabs, true);
           }
 
-          // 2. Direct background fetch (include cookies first, then anonymous fallback)
+          // 2. Direct background fetch (include cookies first, anonymous fallback, then ais-pre Shared URL fallback)
           if (!data) {
-            let res = await fetch(`${baseUrl}${apiPath}`, {
-              cache: 'no-store',
-              credentials: 'include',
-            }).catch(() => null);
-
-            if (!res || res.status === 401 || res.status === 403) {
-              const anonRes = await fetch(`${baseUrl}${apiPath}`, {
+            const fetchFromOrigin = async (originUrl) => {
+              let r = await fetch(`${originUrl}${apiPath}`, {
                 cache: 'no-store',
-                credentials: 'omit',
+                credentials: 'include',
               }).catch(() => null);
-              if (anonRes && anonRes.ok) {
-                res = anonRes;
-              } else if (!res && anonRes) {
-                res = anonRes;
+
+              if (!r || r.status === 401 || r.status === 403) {
+                const anonRes = await fetch(`${originUrl}${apiPath}`, {
+                  cache: 'no-store',
+                  credentials: 'omit',
+                }).catch(() => null);
+                if (anonRes && anonRes.ok) {
+                  r = anonRes;
+                } else if (!r && anonRes) {
+                  r = anonRes;
+                }
+              }
+              return r;
+            };
+
+            let res = await fetchFromOrigin(baseUrl);
+            if ((!res || res.status === 401 || res.status === 403) && /^https:\/\/ais-dev-/i.test(baseUrl)) {
+              const sharedOrigin = baseUrl.replace(/^https:\/\/ais-dev-/i, 'https://ais-pre-');
+              const sharedRes = await fetchFromOrigin(sharedOrigin);
+              if (sharedRes && sharedRes.ok) {
+                res = sharedRes;
+                resolvedOrigin = sharedOrigin;
               }
             }
 
@@ -1790,7 +1817,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               sendResponse({
                 ok: false,
                 currentVersion,
-                updaterUrl: baseUrl,
                 error: 'Could not reach the Represence update server.',
               });
               break;
@@ -1800,18 +1826,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               lastStatus = res.status;
               const errorMsg =
                 lastStatus === 401 || lastStatus === 403
-                  ? `Private dev URL blocked background fetch (HTTP ${lastStatus}). Open your Represence app tab first or switch Update Server URL to your Shared App URL.`
+                  ? `Update server blocked background fetch (HTTP ${lastStatus}). Keep AI Studio / Represence open once while updating.`
                   : `Server returned HTTP ${lastStatus}`;
               sendResponse({
                 ok: false,
                 currentVersion,
-                updaterUrl: baseUrl,
                 error: errorMsg,
               });
               break;
             }
 
             data = await res.json();
+          }
+
+          if (resolvedOrigin) {
+            chrome.storage.local.set({ updaterUrl: resolvedOrigin }).catch(() => {});
           }
 
           if (message.type === 'FETCH_UPDATE_FILES') {
