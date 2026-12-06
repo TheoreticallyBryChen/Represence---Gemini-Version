@@ -1,0 +1,42 @@
+name: Release Represence Extension
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'public/represence-extension/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read extension version
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./public/represence-extension/manifest.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Package extension archives
+        run: |
+          mkdir -p dist
+          (cd public && zip -r "../dist/represence-extension-v${{ steps.meta.outputs.version }}.zip" represence-extension)
+          (cd public/represence-extension && zip -r "../../dist/represence-cws-v${{ steps.meta.outputs.version }}.zip" . -x "README.md" "icons/generate-icons.html")
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Represence ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            dist/represence-extension-v${{ steps.meta.outputs.version }}.zip
+            dist/represence-cws-v${{ steps.meta.outputs.version }}.zip

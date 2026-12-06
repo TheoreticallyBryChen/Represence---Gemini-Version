@@ -6,10 +6,11 @@ const DISCORD_API_BASE = 'https://discord.com/api/v9';
 const ANILIST_API_URL = 'https://graphql.anilist.co';
 const KEEPALIVE_ALARM = 'represence-gateway-keepalive';
 const AUTO_LINK_ALARM = 'represence-autolink-poll';
+const UPDATE_CHECK_ALARM = 'represence-auto-update';
 const DEFAULT_APP_ID = '';
 const ASSET_RELAY_APP_ID = '503557087041683458';
 const GITHUB_OWNER = 'TheoreticallyBryChen';
-const GITHUB_REPO = 'Represence';
+const GITHUB_REPO = 'Represence---Gemini-Version';
 const GITHUB_BRANCH = 'main';
 const GITHUB_SUBPATH = 'public/represence-extension';
 
@@ -43,7 +44,6 @@ const DEFAULT_SETTINGS = {
   mode: 'auto', // 'auto' | 'custom'
   autoActivityName: '',
   autoNameMigrated: true,
-  githubToken: '',
   customPresence: DEFAULT_CUSTOM_PRESENCE,
   presets: [
     {
@@ -170,7 +170,7 @@ const memoryCoverCache = new Map();
 
 async function getSettings() {
   const stored = await chrome.storage.local.get(Object.keys(DEFAULT_SETTINGS));
-  chrome.storage.local.remove(['updaterUrl']).catch(() => {});
+  chrome.storage.local.remove(['githubToken', 'updaterUrl']).catch(() => {});
   const rawAppId = typeof stored.applicationId === 'string' ? stored.applicationId.trim() : '';
   const isLegacyThirdPartyAppId =
     rawAppId === '1196088332978008164' || rawAppId === '503557087041683458';
@@ -1471,6 +1471,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   await saveInitialDefaults();
   const settings = await getSettings();
   await scanOpenTabs();
+  chrome.alarms.create(UPDATE_CHECK_ALARM, { periodInMinutes: 60 });
   if (settings.enabled && settings.autoConnect && settings.token) {
     connectGateway();
   }
@@ -1480,14 +1481,22 @@ chrome.runtime.onStartup.addListener(async () => {
   await saveInitialDefaults();
   const settings = await getSettings();
   await scanOpenTabs();
+  chrome.alarms.create(UPDATE_CHECK_ALARM, { periodInMinutes: 60 });
   if (settings.enabled && settings.autoConnect && settings.token) {
     connectGateway();
   }
+  setTimeout(() => {
+    attemptSilentAutoUpdate().catch(() => {});
+  }, 8000);
 });
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === AUTO_LINK_ALARM) {
     await pollPendingAutoLinkTab();
+    return;
+  }
+  if (alarm.name === UPDATE_CHECK_ALARM) {
+    await attemptSilentAutoUpdate().catch(() => {});
     return;
   }
   if (alarm.name !== KEEPALIVE_ALARM) return;
@@ -1716,148 +1725,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
       }
 
-      case 'CHECK_FOR_UPDATES':
+      case 'CHECK_FOR_UPDATES': {
+        const res = await checkGitHubForUpdate();
+        sendResponse(res);
+        break;
+      }
+
       case 'FETCH_UPDATE_FILES': {
-        const settings = await getSettings();
-        const currentVersion = chrome.runtime.getManifest().version;
-        const ghToken = String(message?.githubToken ?? settings.githubToken ?? '').trim();
-        const ghHeaders = {
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-          ...(ghToken ? { Authorization: `Bearer ${ghToken}` } : {}),
-        };
+        const res = await fetchGitHubUpdateBundle();
+        sendResponse(res);
+        break;
+      }
 
-        const decodeBase64Utf8 = (b64) => {
-          const bin = atob(String(b64 || '').replace(/\s+/g, ''));
-          const bytes = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          return new TextDecoder().decode(bytes);
-        };
-
-        try {
-          const fetchManifestAt = async (prefix) => {
-            const p = prefix ? `${prefix}/manifest.json` : 'manifest.json';
-            const encoded = p.split('/').map(encodeURIComponent).join('/');
-            const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${encoded}?ref=${GITHUB_BRANCH}`;
-            const r = await fetch(url, { headers: ghHeaders, cache: 'no-store' });
-            return { prefix, res: r };
-          };
-
-          let attempt = await fetchManifestAt(GITHUB_SUBPATH);
-          if (attempt.res.status === 404 && GITHUB_SUBPATH) {
-            const rootAttempt = await fetchManifestAt('');
-            if (rootAttempt.res.ok) {
-              attempt = rootAttempt;
-            }
-          }
-
-          if (!attempt.res.ok) {
-            const st = attempt.res.status;
-            let errorMsg = `GitHub returned HTTP ${st}.`;
-            if (st === 401) {
-              errorMsg = 'Invalid GitHub token (401). Check your read-only Fine-Grained Token.';
-            } else if (st === 403) {
-              errorMsg = ghToken
-                ? 'GitHub access denied (403). Ensure your token has Contents: Read-only access on Represence.'
-                : 'GitHub rate limit or access denied (403). Add your read-only token above.';
-            } else if (st === 404) {
-              errorMsg = ghToken
-                ? `manifest.json not found in ${GITHUB_OWNER}/${GITHUB_REPO} (${GITHUB_BRANCH}).`
-                : 'Repository is private. Paste your GitHub read-only token above to check updates.';
-            }
-            sendResponse({ ok: false, currentVersion, error: errorMsg });
-            break;
-          }
-
-          const manifestJson = await attempt.res.json();
-          const manifest = JSON.parse(decodeBase64Utf8(manifestJson?.content || ''));
-          const latestVersion = String(manifest?.version || currentVersion);
-
-          if (message.type === 'FETCH_UPDATE_FILES') {
-            const listDir = async (dirPath) => {
-              const encodedDir = dirPath
-                ? dirPath.split('/').map(encodeURIComponent).join('/')
-                : '';
-              const url = encodedDir
-                ? `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${encodedDir}?ref=${GITHUB_BRANCH}`
-                : `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents?ref=${GITHUB_BRANCH}`;
-              const r = await fetch(url, { headers: ghHeaders, cache: 'no-store' });
-              if (!r.ok) {
-                throw new Error(`GitHub contents error ${r.status}`);
-              }
-              const items = await r.json();
-              if (!Array.isArray(items)) return [];
-              const out = [];
-              for (const item of items) {
-                if (item.type === 'dir') {
-                  out.push(...(await listDir(item.path)));
-                } else if (item.type === 'file') {
-                  out.push(item);
-                }
-              }
-              return out;
-            };
-
-            const items = await listDir(attempt.prefix);
-            const files = [];
-            for (const item of items) {
-              const relPath =
-                attempt.prefix && item.path.startsWith(`${attempt.prefix}/`)
-                  ? item.path.slice(attempt.prefix.length + 1)
-                  : item.path;
-              if (!relPath || relPath.startsWith('.')) continue;
-
-              const blobUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${encodeURIComponent(item.sha)}`;
-              const br = await fetch(blobUrl, { headers: ghHeaders, cache: 'no-store' });
-              if (!br.ok) {
-                throw new Error(`GitHub blob error ${br.status}`);
-              }
-              const bj = await br.json();
-              if (!bj?.content) continue;
-              files.push({
-                path: relPath,
-                base64: String(bj.content).replace(/\s+/g, ''),
-              });
-            }
-
-            sendResponse({
-              ok: true,
-              currentVersion,
-              version: latestVersion,
-              source: 'github',
-              files,
-            });
-            break;
-          }
-
-          const toParts = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0);
-          const cur = toParts(currentVersion);
-          const lat = toParts(latestVersion);
-          let updateAvailable = false;
-          for (let i = 0; i < Math.max(cur.length, lat.length); i++) {
-            const a = cur[i] || 0;
-            const b = lat[i] || 0;
-            if (b > a) {
-              updateAvailable = true;
-              break;
-            }
-            if (b < a) break;
-          }
-
-          sendResponse({
-            ok: true,
-            currentVersion,
-            latestVersion,
-            updateAvailable,
-            source: 'github',
-          });
-        } catch (err) {
-          sendResponse({
-            ok: false,
-            currentVersion,
-            error: err instanceof Error ? err.message : 'Network error reaching GitHub.',
-          });
-        }
+      case 'TRY_SILENT_UPDATE': {
+        const res = await attemptSilentAutoUpdate({ forceEvenIfSame: true });
+        sendResponse(res);
         break;
       }
 
@@ -2270,3 +2152,233 @@ async function autoLinkDiscordFromTab() {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Direct Public GitHub Updater & Silent Background Auto-Update
+// ---------------------------------------------------------------------------
+
+function isNewerVersion(latest, current) {
+  const toParts = (v) => String(v || '0').split('.').map((n) => parseInt(n, 10) || 0);
+  const lat = toParts(latest);
+  const cur = toParts(current);
+  for (let i = 0; i < Math.max(cur.length, lat.length); i++) {
+    const a = cur[i] || 0;
+    const b = lat[i] || 0;
+    if (b > a) return true;
+    if (b < a) return false;
+  }
+  return false;
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function decodeBase64Utf8(b64) {
+  const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+async function fetchPublicManifest() {
+  const prefixes = GITHUB_SUBPATH ? [GITHUB_SUBPATH, ''] : [''];
+  let lastStatus = 0;
+
+  // 1. Prefer raw.githubusercontent.com (no 60/hr REST API rate limit)
+  for (const prefix of prefixes) {
+    const rel = prefix ? `${prefix}/manifest.json` : 'manifest.json';
+    const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${rel}?t=${Date.now()}`;
+    try {
+      const r = await fetch(rawUrl, { cache: 'no-store' });
+      lastStatus = r.status;
+      if (r.ok) {
+        const manifest = await r.json();
+        if (manifest?.version) {
+          return { ok: true, prefix, manifest };
+        }
+      }
+    } catch {
+      // Try next prefix or API fallback
+    }
+  }
+
+  // 2. GitHub Contents API fallback (in case raw CDN hasn't updated after visibility change)
+  const ghHeaders = {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  for (const prefix of prefixes) {
+    const rel = prefix ? `${prefix}/manifest.json` : 'manifest.json';
+    const encoded = rel.split('/').map(encodeURIComponent).join('/');
+    const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${encoded}?ref=${GITHUB_BRANCH}`;
+    try {
+      const r = await fetch(apiUrl, { headers: ghHeaders, cache: 'no-store' });
+      lastStatus = r.status;
+      if (r.ok) {
+        const json = await r.json();
+        const manifest = JSON.parse(decodeBase64Utf8(json?.content || ''));
+        if (manifest?.version) {
+          return { ok: true, prefix, manifest };
+        }
+      }
+    } catch {
+      // Continue
+    }
+  }
+
+  return { ok: false, status: lastStatus };
+}
+
+async function checkGitHubForUpdate() {
+  const currentVersion = chrome.runtime.getManifest().version;
+  try {
+    const hit = await fetchPublicManifest();
+    if (!hit.ok) {
+      let error = `GitHub returned HTTP ${hit.status || 'error'}.`;
+      if (hit.status === 404) {
+        error = `Could not find manifest.json on public GitHub (${GITHUB_OWNER}/${GITHUB_REPO}, branch ${GITHUB_BRANCH}).`;
+      } else if (hit.status === 403) {
+        error = 'GitHub rate limit reached. Try again in a minute.';
+      }
+      return { ok: false, currentVersion, error };
+    }
+
+    const latestVersion = String(hit.manifest.version || currentVersion);
+    return {
+      ok: true,
+      currentVersion,
+      latestVersion,
+      updateAvailable: isNewerVersion(latestVersion, currentVersion),
+      prefix: hit.prefix,
+      source: 'github',
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      currentVersion,
+      error: err instanceof Error ? err.message : 'Network error reaching GitHub.',
+    };
+  }
+}
+
+async function fetchGitHubUpdateBundle() {
+  const check = await checkGitHubForUpdate();
+  if (!check.ok) return check;
+
+  const ghHeaders = {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+
+  try {
+    const treeUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees/${encodeURIComponent(GITHUB_BRANCH)}?recursive=1`;
+    const treeRes = await fetch(treeUrl, { headers: ghHeaders, cache: 'no-store' });
+    if (!treeRes.ok) {
+      throw new Error(`GitHub tree request returned HTTP ${treeRes.status}`);
+    }
+    const treeJson = await treeRes.json();
+    const allNodes = Array.isArray(treeJson?.tree) ? treeJson.tree : [];
+    const prefixSlash = check.prefix ? `${check.prefix}/` : '';
+
+    const targetBlobs = allNodes.filter((node) => {
+      if (node.type !== 'blob' || !node.path) return false;
+      if (prefixSlash && !node.path.startsWith(prefixSlash)) return false;
+      const rel = prefixSlash ? node.path.slice(prefixSlash.length) : node.path;
+      return Boolean(rel) && !rel.startsWith('.');
+    });
+
+    const files = [];
+    for (const node of targetBlobs) {
+      const relPath = prefixSlash ? node.path.slice(prefixSlash.length) : node.path;
+      const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${node.path}?t=${Date.now()}`;
+      let base64 = '';
+      try {
+        const rawRes = await fetch(rawUrl, { cache: 'no-store' });
+        if (rawRes.ok) {
+          const buf = await rawRes.arrayBuffer();
+          base64 = arrayBufferToBase64(buf);
+        }
+      } catch {
+        // Fallback to Git Blobs API
+      }
+
+      if (!base64 && node.sha) {
+        const blobUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${encodeURIComponent(node.sha)}`;
+        const blobRes = await fetch(blobUrl, { headers: ghHeaders, cache: 'no-store' });
+        if (!blobRes.ok) {
+          throw new Error(`GitHub blob error ${blobRes.status}`);
+        }
+        const blobJson = await blobRes.json();
+        base64 = String(blobJson?.content || '').replace(/\s+/g, '');
+      }
+
+      if (base64) {
+        files.push({ path: relPath, base64 });
+      }
+    }
+
+    if (files.length === 0) {
+      return {
+        ok: false,
+        currentVersion: check.currentVersion,
+        error: 'No extension files found in the GitHub repository.',
+      };
+    }
+
+    return {
+      ok: true,
+      currentVersion: check.currentVersion,
+      version: check.latestVersion,
+      source: 'github',
+      files,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      currentVersion: check.currentVersion,
+      error: err instanceof Error ? err.message : 'Failed downloading extension files from GitHub.',
+    };
+  }
+}
+
+async function attemptSilentAutoUpdate({ forceEvenIfSame = false } = {}) {
+  const check = await checkGitHubForUpdate();
+  if (!check.ok) {
+    return { ok: false, updated: false, error: check.error };
+  }
+  if (!check.updateAvailable && !forceEvenIfSame) {
+    return { ok: true, updated: false, version: check.currentVersion };
+  }
+
+  const bundle = await fetchGitHubUpdateBundle();
+  if (!bundle.ok || !Array.isArray(bundle.files) || bundle.files.length === 0) {
+    return { ok: false, updated: false, error: bundle.error || 'Download failed' };
+  }
+
+  try {
+    const writeRes = await sendToOffscreen({
+      type: 'OFFSCREEN_SILENT_WRITE_FILES',
+      files: bundle.files,
+    });
+    if (writeRes?.ok) {
+      setTimeout(() => {
+        chrome.runtime.reload();
+      }, 250);
+      return { ok: true, updated: true, version: bundle.version };
+    }
+    return {
+      ok: false,
+      updated: false,
+      reason: writeRes?.reason || 'needs_permission',
+      version: bundle.version,
+    };
+  } catch {
+    return { ok: false, updated: false, reason: 'offscreen_error', version: bundle.version };
+  }
+}

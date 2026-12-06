@@ -110,6 +110,77 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       return false;
     }
 
+    case 'OFFSCREEN_SILENT_WRITE_FILES': {
+      (async () => {
+        try {
+          const files = Array.isArray(message.files) ? message.files : [];
+          if (files.length === 0) {
+            sendResponse({ ok: false, reason: 'no_files' });
+            return;
+          }
+
+          const db = await new Promise((resolve, reject) => {
+            const req = indexedDB.open('represence-ext-fs', 1);
+            req.onupgradeneeded = () => {
+              if (!req.result.objectStoreNames.contains('handles')) {
+                req.result.createObjectStore('handles');
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+
+          const dirHandle = await new Promise((resolve) => {
+            const tx = db.transaction('handles', 'readonly');
+            const req = tx.objectStore('handles').get('local-extension-folder');
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          });
+
+          if (!dirHandle) {
+            sendResponse({ ok: false, reason: 'no_handle' });
+            return;
+          }
+
+          if (typeof dirHandle.queryPermission === 'function') {
+            const perm = await dirHandle.queryPermission({ mode: 'readwrite' });
+            if (perm !== 'granted') {
+              sendResponse({ ok: false, reason: 'needs_permission' });
+              return;
+            }
+          }
+
+          let count = 0;
+          for (const file of files) {
+            if (!file?.path || !file?.base64) continue;
+            const bin = atob(String(file.base64).replace(/\s+/g, ''));
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+            const parts = file.path.split('/').filter(Boolean);
+            let dir = dirHandle;
+            for (let i = 0; i < parts.length - 1; i++) {
+              dir = await dir.getDirectoryHandle(parts[i], { create: true });
+            }
+            const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+            const writable = await fh.createWritable();
+            await writable.write(bytes);
+            await writable.close();
+            count += 1;
+          }
+
+          sendResponse({ ok: true, count });
+        } catch (err) {
+          sendResponse({
+            ok: false,
+            reason: 'write_error',
+            error: err instanceof Error ? err.message : 'Silent write failed',
+          });
+        }
+      })();
+      return true;
+    }
+
     default:
       return false;
   }

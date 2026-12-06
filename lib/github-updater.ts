@@ -14,7 +14,7 @@ export interface EncodedExtensionFile {
 }
 
 function getGitHubConfig() {
-  const rawRepo = (process.env.GITHUB_REPO || 'TheoreticallyBryChen/Represence')
+  const rawRepo = (process.env.GITHUB_REPO || 'TheoreticallyBryChen/Represence---Gemini-Version')
     .trim()
     .replace(/^https?:\/\/github\.com\//i, '')
     .replace(/\.git$/i, '')

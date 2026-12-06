@@ -240,15 +240,25 @@ export default function ExportDrawer({
                           Chrome disables self-hosted <code className="font-mono bg-slate-100 px-1 py-0.5 rounded">.crx</code> extensions outside the store. Publish the clean package once to the Chrome Web Store (can be Private or Unlisted) so Chrome auto-updates it silently in the background.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleDownloadCws}
-                        disabled={packagingCws}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-60 transition-colors whitespace-nowrap"
-                      >
-                        <Package className="w-3.5 h-3.5" />
-                        <span>{packagingCws ? 'Packaging...' : 'Download Web Store .zip'}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href="https://github.com/TheoreticallyBryChen/Represence---Gemini-Version/releases/latest"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+                        >
+                          <span>GitHub Releases</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={handleDownloadCws}
+                          disabled={packagingCws}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-60 transition-colors whitespace-nowrap"
+                        >
+                          <Package className="w-3.5 h-3.5" />
+                          <span>{packagingCws ? 'Packaging...' : 'Download Web Store .zip'}</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
 

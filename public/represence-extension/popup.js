@@ -320,9 +320,26 @@ els.disconnectClearBtn.addEventListener('click', async () => {
   await refreshState();
 });
 
-els.updateNowBtn?.addEventListener('click', () => {
+els.updateNowBtn?.addEventListener('click', async () => {
+  els.updateNowBtn.disabled = true;
+  els.updateNowBtn.textContent = 'Updating...';
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'TRY_SILENT_UPDATE' });
+    if (res?.updated) {
+      if (els.updateBannerText) {
+        els.updateBannerText.textContent = `Updated to v${res.version} — reloading...`;
+      }
+      return;
+    }
+  } catch {
+    // Fall back to Options folder sync flow
+  } finally {
+    els.updateNowBtn.disabled = false;
+    els.updateNowBtn.textContent = 'Update Now';
+  }
+
   chrome.tabs.create({
-    url: chrome.runtime.getURL('options.html?tab=connection&update=1'),
+    url: chrome.runtime.getURL('options.html?tab=connection&update=1&autoUpdate=1'),
     active: true,
   });
 });
