@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Represence</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="header-inner">
+        <button id="brandHomeBtn" type="button" class="header-brand" aria-label="Home">
+          <svg width="24" height="28" viewBox="0 0 267 308" fill="none" aria-hidden="true">
+            <path d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z" fill="url(#paint0_linear_hdr)"/>
+            <defs>
+              <linearGradient id="paint0_linear_hdr" x1="-20.5282" y1="133.839" x2="267.472" y2="133.839" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#2A2A2A"/>
+                <stop offset="1"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </button>
+
+        <nav class="tabs" role="tablist" aria-label="Plugin Sections">
+          <button class="tab-btn active" data-tab="studio" role="tab" aria-selected="true">Studio</button>
+          <button class="tab-btn" data-tab="scraper" role="tab" aria-selected="false">Auto-Detect Sites</button>
+          <button class="tab-btn" data-tab="connection" role="tab" aria-selected="false">Token &amp; Settings</button>
+        </nav>
+
+        <div class="header-actions">
+          <span id="connStatusText" class="conn-status" data-state="disconnected">Disconnected</span>
+          <button id="headerConnectBtn" class="btn-primary" type="button">Connect</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-shell">
+      <!-- Quick Setup & Mode Bar (mirrors Dev Mode) -->
+      <div class="setup-bar">
+        <div class="setup-steps">
+          <button id="stepTokenShortcut" type="button" class="step-link">
+            <span id="stepTokenDot" class="step-dot"></span>
+            <span id="stepTokenText" class="step-link-label">1. Open Discord &amp; Auto-Get Token</span>
+          </button>
+          <span class="step-sep" aria-hidden="true">·</span>
+          <button id="stepModeShortcut" type="button" class="step-link">
+            <span class="step-dot ok"></span>
+            <span id="stepModeText" class="step-link-label">2. Mode: Auto-Anime</span>
+          </button>
+          <span class="step-sep" aria-hidden="true">·</span>
+          <span id="stepConnText" class="step-text">3. Ready to connect</span>
+        </div>
+
+        <div class="mode-switcher" role="group" aria-label="Presence Mode">
+          <button id="studioModeAuto" class="mode-pill active" type="button">Auto-Anime</button>
+          <button id="studioModeCustom" class="mode-pill" type="button">Custom Presence</button>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <div class="editor-column">
+          <!-- TAB 1: STUDIO -->
+          <section id="tab-studio" class="tab-panel active">
+            <!-- AUTO-ANIME VIEW -->
+            <div id="studioAutoCard" class="panel-block">
+              <div class="block-head">
+                <div>
+                  <h2>Auto-Anime Presence</h2>
+                  <p>Detects anime titles, episodes, progress, and covers automatically from your active streaming tab.</p>
+                </div>
+                <button id="scanActiveTabBtn" class="btn-secondary" type="button">Scan Active Tab</button>
+              </div>
+
+              <div id="detectedAnimeBox" class="detected-box" style="margin-top: 16px;">
+                <div class="detected-row">
+                  <span class="detected-label">Detected Show</span>
+                  <span id="detectedTitleVal" class="detected-val">Waiting for an anime tab...</span>
+                </div>
+                <div class="detected-row">
+                  <span class="detected-label">Episode</span>
+                  <span id="detectedEpVal" class="detected-val muted">—</span>
+                </div>
+                <div class="detected-row">
+                  <span class="detected-label">Source URL</span>
+                  <span id="detectedUrlVal" class="detected-val mono muted">—</span>
+                </div>
+              </div>
+
+              <div class="field" style="margin-top: 16px;">
+                <label for="autoActivityName">Activity Header Name Override (Optional)</label>
+                <input
+                  id="autoActivityName"
+                  type="text"
+                  class="input"
+                  placeholder="Auto-detect site (YouTube, Netflix, HiAnime, etc.)"
+                />
+              </div>
+
+              <div class="inline-checks" style="margin-top: 16px;">
+                <label class="check-label">
+                  <input id="studioAutoFetchCover" type="checkbox" />
+                  <span>Auto-fetch cover art</span>
+                </label>
+                <label class="check-label">
+                  <input id="studioShowProgress" type="checkbox" />
+                  <span>Show progress bar</span>
+                </label>
+                <label class="check-label">
+                  <input id="studioClearPause" type="checkbox" />
+                  <span>Hide presence when paused</span>
+                </label>
+              </div>
+
+              <div class="actions-bar">
+                <button id="saveAutoSettingsBtn" class="btn-primary" type="button">Save Auto-Anime Settings</button>
+                <span id="autoSaveMsg" class="feedback-msg"></span>
+              </div>
+            </div>
+
+            <!-- CUSTOM PRESENCE VIEW -->
+            <div id="studioCustomCard" class="panel-block" hidden>
+              <div class="block-head">
+                <div>
+                  <h2>Custom Presence</h2>
+                  <p>Write any custom status or pick a saved preset below.</p>
+                </div>
+                <button id="resetTimerBtn" class="btn-secondary" type="button">Reset Timer</button>
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 16px;">
+                <div class="field">
+                  <label for="studioActivityType">Activity Type</label>
+                  <select id="studioActivityType" class="input">
+                    <option value="3">Watching</option>
+                    <option value="1">Streaming (Purple badge)</option>
+                    <option value="0">Playing</option>
+                    <option value="2">Listening to</option>
+                    <option value="5">Competing in</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="customName">Activity Name</label>
+                  <input id="customName" type="text" class="input" placeholder="Anime" />
+                </div>
+              </div>
+
+              <div id="streamUrlField" class="field" style="margin-top: 14px;" hidden>
+                <label for="customStreamUrl">Stream Link (Twitch or YouTube)</label>
+                <input id="customStreamUrl" type="url" class="input" placeholder="https://www.twitch.tv/yourchannel" />
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="customDetails">Line 1 (Title / Details)</label>
+                  <input id="customDetails" type="text" class="input" placeholder="Re:ZERO -Starting Life in Another World-" />
+                </div>
+                <div class="field">
+                  <label for="customState">Line 2 (Episode / State)</label>
+                  <input id="customState" type="text" class="input" placeholder="Episode 15" />
+                </div>
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="customLargeImg">Main Cover Image URL</label>
+                  <input id="customLargeImg" type="url" class="input" placeholder="https://..." />
+                </div>
+                <div class="field">
+                  <label for="customLargeText">Main Image Hover Text</label>
+                  <input id="customLargeText" type="text" class="input" placeholder="Series Title" />
+                </div>
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="customSmallImg">Small Corner Icon URL</label>
+                  <input id="customSmallImg" type="url" class="input" placeholder="https://..." />
+                </div>
+                <div class="field">
+                  <label for="customSmallText">Small Icon Hover Text</label>
+                  <input id="customSmallText" type="text" class="input" placeholder="1080p" />
+                </div>
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="customTimestampMode">Timer Style</label>
+                  <select id="customTimestampMode" class="input">
+                    <option value="elapsed">Elapsed Time</option>
+                    <option value="countdown">Countdown / Progress</option>
+                    <option value="none">No Timer</option>
+                  </select>
+                </div>
+                <div id="countdownField" class="field" hidden>
+                  <label for="customCountdownMins">Countdown Minutes</label>
+                  <input id="customCountdownMins" type="number" min="1" max="1440" class="input" value="24" />
+                </div>
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="customBtn1Label">Button 1 Text</label>
+                  <input id="customBtn1Label" type="text" class="input" maxlength="32" placeholder="Watch Anime" />
+                </div>
+                <div class="field">
+                  <label for="customBtn1Url">Button 1 Link</label>
+                  <input id="customBtn1Url" type="url" class="input" placeholder="https://example.com" />
+                </div>
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="customBtn2Label">Button 2 Text</label>
+                  <input id="customBtn2Label" type="text" class="input" maxlength="32" placeholder="Optional" />
+                </div>
+                <div class="field">
+                  <label for="customBtn2Url">Button 2 Link</label>
+                  <input id="customBtn2Url" type="url" class="input" placeholder="https://example.com" />
+                </div>
+              </div>
+
+              <div class="actions-bar">
+                <button id="saveCustomPresenceBtn" class="btn-primary" type="button">Apply to Discord</button>
+                <span id="studioSaveMsg" class="feedback-msg"></span>
+              </div>
+
+              <div class="presets-divider">
+                <div class="presets-head">
+                  <span class="presets-title">Saved Presets</span>
+                  <div class="preset-save-inline">
+                    <input id="newPresetName" type="text" class="input compact" placeholder="New preset name..." />
+                    <button id="savePresetBtn" class="btn-secondary compact" type="button">Save</button>
+                  </div>
+                </div>
+                <div id="presetsList" class="presets-grid"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 2: AUTO-DETECT SITES -->
+          <section id="tab-scraper" class="tab-panel" hidden>
+            <div class="panel-block">
+              <div class="block-head">
+                <div>
+                  <h2>Whitelist &amp; Blocklist Sites</h2>
+                  <p id="domainModeDesc">Whitelist active — Auto-detect ONLY runs on whitelisted domains.</p>
+                </div>
+                <div class="filter-pills" role="group" aria-label="Domain Filter Mode">
+                  <button type="button" class="filter-pill active" data-domain-mode="allowlist">Whitelist</button>
+                  <button type="button" class="filter-pill" data-domain-mode="blocklist">Blocklist</button>
+                  <button type="button" class="filter-pill" data-domain-mode="all">All Sites</button>
+                </div>
+              </div>
+
+              <div class="domain-add-row" style="margin-top: 16px;">
+                <input
+                  id="newDomainInput"
+                  type="text"
+                  class="input mono"
+                  placeholder="Enter domain (e.g. hianime.*, anicrush.to, youtube.com)"
+                />
+                <select id="domainAddType" class="input compact-select" aria-label="Rule list type">
+                  <option value="allowlist">Whitelist</option>
+                  <option value="blocklist">Blocklist</option>
+                </select>
+                <button id="addDomainBtn" class="btn-primary" type="button">Add Site</button>
+              </div>
+
+              <div id="domainListContainer" class="domain-list"></div>
+              <span id="scraperSaveMsg" class="feedback-msg" style="display: block; margin-top: 10px;"></span>
+            </div>
+
+            <div class="panel-block">
+              <div class="block-head">
+                <div>
+                  <h2>Optional Custom Selectors</h2>
+                  <p>Only needed if a custom or unsupported site changes its layout.</p>
+                </div>
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="globalTitleSel">Title CSS Selector</label>
+                  <input id="globalTitleSel" type="text" class="input mono" placeholder=".anime-title, h1.film-name" />
+                </div>
+                <div class="field">
+                  <label for="globalEpSel">Episode CSS Selector</label>
+                  <input id="globalEpSel" type="text" class="input mono" placeholder=".ep-item.active" />
+                </div>
+                <div class="field">
+                  <label for="globalEpTitleSel">Episode Name CSS Selector</label>
+                  <input id="globalEpTitleSel" type="text" class="input mono" placeholder=".ep-name" />
+                </div>
+                <div class="field">
+                  <label for="globalCoverSel">Cover CSS Selector</label>
+                  <input id="globalCoverSel" type="text" class="input mono" placeholder=".anime-poster img" />
+                </div>
+              </div>
+
+              <div class="actions-bar">
+                <button id="saveSelectorsBtn" class="btn-secondary" type="button">Save Global Selectors</button>
+              </div>
+
+              <div class="sub-divider">
+                <div class="sub-title">Per-Site Selector Overrides</div>
+                <div class="form-grid two-col" style="margin-top: 10px;">
+                  <input id="ruleDomain" type="text" class="input mono" placeholder="Hostname (e.g. reanime.com)" />
+                  <input id="ruleTitle" type="text" class="input mono" placeholder="Title selector (.anime-title)" />
+                  <input id="ruleEpisode" type="text" class="input mono" placeholder="Episode selector (.ep-active)" />
+                  <input id="ruleCover" type="text" class="input mono" placeholder="Cover selector (.poster img)" />
+                </div>
+                <div class="actions-bar">
+                  <button id="addSiteRuleBtn" class="btn-secondary" type="button">Add Per-Site Rule</button>
+                </div>
+                <div id="siteRulesList" class="rules-list"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: TOKEN & SETTINGS -->
+          <section id="tab-connection" class="tab-panel" hidden>
+            <div class="panel-block">
+              <div class="block-head">
+                <div>
+                  <h2>Discord Connection &amp; Settings</h2>
+                  <p>One-click linking from Discord Web—no desktop app, local server, or manual API keys needed.</p>
+                </div>
+              </div>
+
+              <div class="autolink-box" style="margin-top: 16px;">
+                <div class="autolink-top">
+                  <button id="connAutoLinkBtn" class="btn-primary" type="button">Open Discord &amp; Auto-Get Token</button>
+                  <button id="connToggleManualBtn" class="link-btn" type="button">Or paste token manually</button>
+                </div>
+                <p id="connAutoLinkHint" class="autolink-hint">
+                  Pressing <strong>Open Discord &amp; Auto-Get Token</strong> opens <code class="inline-code">discord.com/app</code> and grabs your token automatically as soon as you are signed in.
+                </p>
+              </div>
+
+              <div id="connManualBox" class="manual-token-card" hidden>
+                <div class="field">
+                  <div class="field-top">
+                    <label for="connToken">Manual Discord User Token</label>
+                    <button id="connToggleToken" class="link-btn" type="button">Show</button>
+                  </div>
+                  <div class="inline-row">
+                    <input id="connToken" type="password" class="input mono" placeholder="Paste your Discord token" autocomplete="off" />
+                    <button id="testConnBtn" class="btn-secondary" type="button">Test Token</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="field" style="margin-top: 16px;">
+                <label for="connAppId">Discord Application ID (Optional)</label>
+                <input id="connAppId" type="text" class="input mono" placeholder="503557087041683458" />
+              </div>
+
+              <div class="toggles-stack" style="margin-top: 18px;">
+                <label class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Enable Rich Presence</div>
+                    <div class="toggle-desc">Show your live activity on Discord.</div>
+                  </div>
+                  <input id="connEnabled" type="checkbox" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
+                <label class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Auto-connect when Chrome launches</div>
+                    <div class="toggle-desc">Connects automatically in the background.</div>
+                  </div>
+                  <input id="connAutoConnect" type="checkbox" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
+                <label class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Show Watching progress bar</div>
+                    <div class="toggle-desc">Display exact time remaining while watching.</div>
+                  </div>
+                  <input id="connShowProgress" type="checkbox" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
+                <label class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Clear presence when paused</div>
+                    <div class="toggle-desc">Hide your activity immediately if you pause the video.</div>
+                  </div>
+                  <input id="connClearPause" type="checkbox" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
+                <label class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Auto-fetch anime cover art</div>
+                    <div class="toggle-desc">Look up missing or low-res show posters from AniList automatically.</div>
+                  </div>
+                  <input id="connAutoFetchCover" type="checkbox" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+
+              <div class="actions-bar">
+                <button id="saveConnBtn" class="btn-primary" type="button">Save Settings</button>
+                <button id="forceClearBtn" class="btn-danger-outline" type="button">Clear Presence</button>
+                <span id="connSaveMsg" class="feedback-msg"></span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- RIGHT STICKY COLUMN: AUTHENTIC DISCORD DARK PROFILE POPOUT -->
+        <aside class="preview-column">
+          <div class="preview-sticky">
+            <div class="preview-card-header">
+              <span class="preview-card-title">Live Discord Preview</span>
+              <span id="previewModeTag" class="preview-mode-text">Auto-Anime</span>
+            </div>
+
+            <div class="discord-card">
+              <div class="discord-banner"></div>
+              <div class="discord-profile-top">
+                <div class="discord-avatar">
+                  <img id="dcAvatarImg" alt="" hidden />
+                  <span id="dcAvatarFallback">R</span>
+                  <span id="dcStatusBadge" class="dc-status-badge" data-type="online"></span>
+                </div>
+              </div>
+              <div class="discord-identity-block">
+                <div id="dcDisplayName" class="dc-name">Discord User</div>
+                <div id="dcUsername" class="dc-handle">represence</div>
+              </div>
+
+              <div class="discord-divider"></div>
+
+              <div class="discord-activity">
+                <div id="dcActivityKicker" class="dc-kicker">Watching</div>
+                <div class="dc-activity-body">
+                  <div class="dc-art-box">
+                    <img id="dcLargeImg" alt="" hidden />
+                    <div id="dcLargeFallback" class="dc-art-fallback">
+                      <svg width="26" height="30" viewBox="0 0 267 308" fill="none" aria-hidden="true">
+                        <path d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z" fill="url(#paint0_linear_opts_fallback)"/>
+                        <defs>
+                          <linearGradient id="paint0_linear_opts_fallback" x1="-20.5282" y1="133.839" x2="267.472" y2="133.839" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#F2F3F5"/>
+                            <stop offset="1" stop-color="#D4D4D8"/>
+                          </linearGradient>
+                        </defs>
+                      </svg>
+                    </div>
+                    <img id="dcSmallImg" class="dc-small-img" alt="" hidden />
+                  </div>
+                  <div class="dc-meta">
+                    <div id="dcTitle" class="dc-activity-title">Re:ZERO -Starting Life in Another World-</div>
+                    <div id="dcDetails" class="dc-activity-line">Episode 15 - The Outside of Madness</div>
+                    <div id="dcState" class="dc-activity-line muted">Playing in browser</div>
+                    <div id="dcTimer" class="dc-activity-timer">00:00 elapsed</div>
+                  </div>
+                </div>
+
+                <div id="dcProgressWrap" class="dc-progress-wrap" hidden>
+                  <span id="dcElapsedLabel" class="dc-time-num">08:14</span>
+                  <div class="dc-progress-bar">
+                    <div id="dcProgressFill" class="dc-progress-fill" style="width: 35%"></div>
+                  </div>
+                  <span id="dcTotalLabel" class="dc-time-num">24:00</span>
+                </div>
+
+                <div id="dcButtons" class="dc-buttons" hidden></div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

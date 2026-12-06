@@ -1,0 +1,6 @@
+{
+  "name": "Represence",
+  "description": "App-less Manifest V3 Chrome Extension for live Discord Rich Presence via direct Discord Gateway v10 WebSockets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

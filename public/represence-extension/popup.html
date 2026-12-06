@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Represence</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <img src="icons/icon.svg" alt="Represence" class="brand-icon" width="20" height="23" />
+      </div>
+      <div class="topbar-actions">
+        <span id="statusLabel" class="status-text" data-state="disconnected">Disconnected</span>
+        <button id="openOptionsBtn" class="btn-ghost" title="Open Full Settings">Settings</button>
+      </div>
+    </header>
+
+    <div class="segmented" role="tablist" aria-label="Presence Mode">
+      <button id="modeAutoBtn" class="seg-btn active" role="tab" aria-selected="true">Auto-Anime</button>
+      <button id="modeCustomBtn" class="seg-btn" role="tab" aria-selected="false">Custom Presence</button>
+    </div>
+
+    <section class="preview-box" aria-label="Live Discord Presence Preview">
+      <div class="preview-header">
+        <span id="previewTypeLabel" class="preview-kicker">Watching</span>
+        <span id="previewTimer" class="preview-timer">00:00</span>
+      </div>
+      <div class="preview-body">
+        <div class="preview-art" id="previewArtWrap">
+          <img id="previewArtImg" alt="" hidden />
+          <div id="previewArtFallback" class="preview-art-fallback">
+            <svg width="24" height="28" viewBox="0 0 267 308" fill="none" aria-hidden="true">
+              <path d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z" fill="url(#paint0_linear_popup_fallback)"/>
+              <defs>
+                <linearGradient id="paint0_linear_popup_fallback" x1="-20.5282" y1="133.839" x2="267.472" y2="133.839" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#2A2A2A"/>
+                  <stop offset="1"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+        </div>
+        <div class="preview-meta">
+          <div id="previewTitle" class="preview-title">No active stream</div>
+          <div id="previewDetails" class="preview-line">Open an anime site or switch to Custom</div>
+          <div id="previewState" class="preview-line muted">Idle</div>
+          <div id="previewProgressWrap" class="progress-track" hidden>
+            <div id="previewProgressFill" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+      <div id="previewButtons" class="preview-buttons" hidden></div>
+    </section>
+
+    <section id="customQuickSection" class="section" hidden>
+      <div class="field-row">
+        <label for="quickPresetSelect" class="field-label">Quick Preset</label>
+        <select id="quickPresetSelect" class="select-input"></select>
+      </div>
+      <div class="quick-custom-summary">
+        <button id="editInStudioBtn" class="btn-secondary full-width">Edit Custom Presence</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <button id="autoLinkBtn" class="btn-primary full-width" type="button">
+        Open Discord &amp; Auto-Get Token
+      </button>
+      <div class="field-header">
+        <span id="tokenHint" class="helper-text">Opens Discord and retrieves your token automatically.</span>
+        <button id="toggleManualTokenBtn" class="link-btn" type="button">Manual</button>
+      </div>
+      <div id="manualTokenBox" hidden>
+        <div class="field-header" style="margin-bottom: 5px;">
+          <label for="tokenInput" class="field-label">Manual Discord Token</label>
+          <button id="toggleTokenVisBtn" class="link-btn" type="button">Show</button>
+        </div>
+        <div class="token-row">
+          <input
+            id="tokenInput"
+            type="password"
+            class="text-input"
+            placeholder="Paste token manually"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="saveTokenBtn" class="btn-primary">Save</button>
+          <button id="clearTokenBtn" class="btn-ghost" title="Clear Token">Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="section toggles-list">
+      <label class="toggle-row">
+        <span class="toggle-label">Enable Rich Presence</span>
+        <input id="toggleEnabled" type="checkbox" class="switch-input" />
+        <span class="switch-track"></span>
+      </label>
+      <label class="toggle-row">
+        <span class="toggle-label">Show Progress Bar</span>
+        <input id="toggleProgress" type="checkbox" class="switch-input" />
+        <span class="switch-track"></span>
+      </label>
+      <label class="toggle-row">
+        <span class="toggle-label">Clear on Pause</span>
+        <input id="toggleClearPause" type="checkbox" class="switch-input" />
+        <span class="switch-track"></span>
+      </label>
+    </section>
+
+    <footer class="footer">
+      <button id="connectBtn" class="btn-secondary">Connect</button>
+      <button id="disconnectClearBtn" class="btn-danger-outline">Disconnect / Clear</button>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

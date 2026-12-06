@@ -1,0 +1,39 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Origin",
+          "operation": "set",
+          "value": "https://discord.com"
+        }
+      ]
+    },
+    "condition": {
+      "urlFilter": "||discord.gg",
+      "resourceTypes": ["websocket"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Origin",
+          "operation": "set",
+          "value": "https://discord.com"
+        }
+      ]
+    },
+    "condition": {
+      "urlFilter": "||discord.com/api",
+      "excludedInitiatorDomains": ["discord.com"],
+      "resourceTypes": ["xmlhttprequest", "other"]
+    }
+  }
+]
