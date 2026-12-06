@@ -461,6 +461,9 @@ function populateForms(status, settings) {
   $('extVersionBadge').textContent = `v${chrome.runtime.getManifest().version}`;
   $('connEnabled').checked = settings.enabled !== false;
   $('connAutoConnect').checked = settings.autoConnect !== false;
+  $('connAutoFetchCover').checked = settings.autoFetchCover !== false;
+  $('connShowProgress').checked = settings.showProgressBar !== false;
+  $('connClearPause').checked = Boolean(settings.clearOnPause);
 
   if (status?.state === 'connected' && status?.user) {
     $('connAutoLinkBtn').textContent = `Linked as @${status.user.username} (Re-sync)`;
@@ -570,10 +573,17 @@ async function loadState() {
   if (res) populateForms(res.status, res.settings);
 }
 
+let savingLocalPatch = false;
+
 async function saveSettingsPatch(patch) {
-  await chrome.storage.local.set(patch);
-  await chrome.runtime.sendMessage({ type: 'SETTINGS_UPDATED' });
-  await loadState();
+  savingLocalPatch = true;
+  try {
+    await chrome.storage.local.set(patch);
+    await chrome.runtime.sendMessage({ type: 'SETTINGS_UPDATED' });
+    await loadState();
+  } finally {
+    savingLocalPatch = false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -825,12 +835,31 @@ function setUpdateStatus(msg, isError = false) {
   el.style.color = isError ? '#dc2626' : '#16a34a';
 }
 
+$('connEnabled').addEventListener('change', (e) => {
+  saveSettingsPatch({ enabled: e.target.checked });
+});
+$('connAutoConnect').addEventListener('change', (e) => {
+  saveSettingsPatch({ autoConnect: e.target.checked });
+});
+$('connAutoFetchCover').addEventListener('change', (e) => {
+  saveSettingsPatch({ autoFetchCover: e.target.checked });
+});
+$('connShowProgress').addEventListener('change', (e) => {
+  saveSettingsPatch({ showProgressBar: e.target.checked });
+});
+$('connClearPause').addEventListener('change', (e) => {
+  saveSettingsPatch({ clearOnPause: e.target.checked });
+});
+
 $('saveConnBtn').addEventListener('click', async () => {
   await saveSettingsPatch({
     token: $('connToken').value.trim(),
     applicationId: $('connAppId').value.trim(),
     enabled: $('connEnabled').checked,
     autoConnect: $('connAutoConnect').checked,
+    autoFetchCover: $('connAutoFetchCover').checked,
+    showProgressBar: $('connShowProgress').checked,
+    clearOnPause: $('connClearPause').checked,
   });
   showFeedback('connSaveMsg', 'Saved');
 });
@@ -1026,6 +1055,27 @@ chrome.runtime.onMessage.addListener((msg) => {
     }
     renderDetectedAnimeBox(msg.status);
     renderDiscordPreview();
+  }
+});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local' || savingLocalPatch) return;
+  const relevantKeys = [
+    'token',
+    'applicationId',
+    'enabled',
+    'autoConnect',
+    'showProgressBar',
+    'clearOnPause',
+    'autoFetchCover',
+    'mode',
+    'autoActivityName',
+    'customPresence',
+    'presets',
+    'scraper',
+  ];
+  if (relevantKeys.some((k) => k in changes)) {
+    loadState().catch(() => {});
   }
 });
 

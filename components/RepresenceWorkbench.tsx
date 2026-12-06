@@ -1569,6 +1569,42 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         className="accent-zinc-900"
                       />
                     </label>
+                    <label className="flex items-center justify-between gap-4 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-medium text-slate-900">Auto-fetch cover art</div>
+                        <div className="text-xs text-slate-500">Look up missing or low-res cover art automatically.</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={autoFetchCover}
+                        onChange={(e) => setAutoFetchCover(e.target.checked)}
+                        className="accent-zinc-900"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-4 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-medium text-slate-900">Show progress bar</div>
+                        <div className="text-xs text-slate-500">Display exact playback progress while watching.</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={showProgressBar}
+                        onChange={(e) => setShowProgressBar(e.target.checked)}
+                        className="accent-zinc-900"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-4 cursor-pointer">
+                      <div>
+                        <div className="text-xs font-medium text-slate-900">Hide presence when paused</div>
+                        <div className="text-xs text-slate-500">Hide your activity immediately if you pause playback.</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={clearOnPause}
+                        onChange={(e) => setClearOnPause(e.target.checked)}
+                        className="accent-zinc-900"
+                      />
+                    </label>
                   </div>
 
                   <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg flex items-start gap-2 text-xs text-slate-600">

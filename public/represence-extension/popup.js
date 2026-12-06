@@ -352,6 +352,24 @@ chrome.runtime.onMessage.addListener((msg) => {
   }
 });
 
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local') return;
+  const relevantKeys = [
+    'token',
+    'enabled',
+    'showProgressBar',
+    'clearOnPause',
+    'autoFetchCover',
+    'mode',
+    'autoActivityName',
+    'customPresence',
+    'presets',
+  ];
+  if (relevantKeys.some((k) => k in changes)) {
+    refreshState().catch(() => {});
+  }
+});
+
 refreshState();
 chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => refreshState()).catch(() => {});
 chrome.runtime
