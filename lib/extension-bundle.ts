@@ -55,16 +55,6 @@ export async function renderIconPngBlob(size: number): Promise<Blob> {
   });
 }
 
-function injectUpdaterOrigin(file: ExtensionFileItem): string {
-  if (file.path === 'background.js' && typeof window !== 'undefined' && window.location?.origin) {
-    return file.content.replace(
-      "const DEFAULT_UPDATER_URL = '';",
-      `const DEFAULT_UPDATER_URL = ${JSON.stringify(window.location.origin)};`
-    );
-  }
-  return file.content;
-}
-
 export async function downloadExtensionZip(files: ExtensionFileItem[]): Promise<void> {
   const JSZip = (await import('jszip')).default;
   const zip = new JSZip();
@@ -72,7 +62,7 @@ export async function downloadExtensionZip(files: ExtensionFileItem[]): Promise<
   if (!root) return;
 
   for (const file of files) {
-    root.file(file.path, injectUpdaterOrigin(file));
+    root.file(file.path, file.content);
   }
 
   for (const size of [16, 48, 128]) {
@@ -98,7 +88,7 @@ export async function downloadChromeWebStoreZip(files: ExtensionFileItem[]): Pro
   // Chrome Web Store expects manifest.json at the archive root without dev-only helpers
   for (const file of files) {
     if (file.path === 'README.md' || file.path === 'icons/generate-icons.html') continue;
-    zip.file(file.path, injectUpdaterOrigin(file));
+    zip.file(file.path, file.content);
   }
 
   for (const size of [16, 48, 128]) {
@@ -225,7 +215,7 @@ export async function syncExtensionToDirectory(
 
   let count = 0;
   for (const file of files) {
-    await writeRelativeFile(handle, file.path, injectUpdaterOrigin(file));
+    await writeRelativeFile(handle, file.path, file.content);
     count += 1;
   }
 

@@ -8,7 +8,10 @@ const KEEPALIVE_ALARM = 'represence-gateway-keepalive';
 const AUTO_LINK_ALARM = 'represence-autolink-poll';
 const DEFAULT_APP_ID = '';
 const ASSET_RELAY_APP_ID = '503557087041683458';
-const DEFAULT_UPDATER_URL = '';
+const GITHUB_OWNER = 'TheoreticallyBryChen';
+const GITHUB_REPO = 'Represence';
+const GITHUB_BRANCH = 'main';
+const GITHUB_SUBPATH = 'public/represence-extension';
 
 const DEFAULT_CUSTOM_PRESENCE = {
   type: 3, // 0=Playing, 1=Streaming, 2=Listening, 3=Watching, 5=Competing
@@ -40,7 +43,7 @@ const DEFAULT_SETTINGS = {
   mode: 'auto', // 'auto' | 'custom'
   autoActivityName: '',
   autoNameMigrated: true,
-  updaterUrl: DEFAULT_UPDATER_URL,
+  githubToken: '',
   customPresence: DEFAULT_CUSTOM_PRESENCE,
   presets: [
     {
@@ -167,7 +170,7 @@ const memoryCoverCache = new Map();
 
 async function getSettings() {
   const stored = await chrome.storage.local.get(Object.keys(DEFAULT_SETTINGS));
-  chrome.storage.local.remove(['githubToken']).catch(() => {});
+  chrome.storage.local.remove(['updaterUrl']).catch(() => {});
   const rawAppId = typeof stored.applicationId === 'string' ? stored.applicationId.trim() : '';
   const isLegacyThirdPartyAppId =
     rawAppId === '1196088332978008164' || rawAppId === '503557087041683458';
@@ -1706,7 +1709,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           extensionVersion: chrome.runtime.getManifest().version,
           settings: {
             ...settings,
-            updaterUrl: (settings.updaterUrl || DEFAULT_UPDATER_URL).trim(),
             hasToken: Boolean(settings.token),
             token: settings.token,
           },
@@ -1718,143 +1720,116 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case 'FETCH_UPDATE_FILES': {
         const settings = await getSettings();
         const currentVersion = chrome.runtime.getManifest().version;
-        const baseUrl = String(
-          DEFAULT_UPDATER_URL || settings.updaterUrl || ''
-        )
-          .trim()
-          .replace(/\/+$/, '');
+        const ghToken = String(message?.githubToken ?? settings.githubToken ?? '').trim();
+        const ghHeaders = {
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          ...(ghToken ? { Authorization: `Bearer ${ghToken}` } : {}),
+        };
 
-        if (!baseUrl) {
-          sendResponse({
-            ok: false,
-            currentVersion,
-            error: 'Updater server URL missing. Re-download the extension from your Represence app.',
-          });
-          break;
-        }
-
-        const apiPath =
-          message.type === 'FETCH_UPDATE_FILES'
-            ? '/api/extension/files'
-            : '/api/extension/version';
+        const decodeBase64Utf8 = (b64) => {
+          const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return new TextDecoder().decode(bytes);
+        };
 
         try {
-          let data = null;
-          let lastStatus = 0;
-          let resolvedOrigin = baseUrl;
-
-          // 1. Prefer an open Represence tab (or embedded AI Studio preview iframe) so same-origin auth cookies succeed cleanly
-          const queryFrameOrigin = async (tabsToCheck, allFrames) => {
-            for (const tab of tabsToCheck) {
-              if (!tab?.id) continue;
-              try {
-                const execRes = await chrome.scripting.executeScript({
-                  target: { tabId: tab.id, ...(allFrames ? { allFrames: true } : {}) },
-                  func: async (expectedOrigin, pathToFetch) => {
-                    if (window.location.origin !== expectedOrigin) return null;
-                    const r = await fetch(pathToFetch, { cache: 'no-store' });
-                    if (!r.ok) return { ok: false, status: r.status };
-                    return { ok: true, data: await r.json() };
-                  },
-                  args: [baseUrl, apiPath],
-                });
-                for (const frame of execRes || []) {
-                  const payload = frame?.result;
-                  if (!payload) continue;
-                  if (payload.ok && payload.data) return payload.data;
-                  if (payload.status) lastStatus = payload.status;
-                }
-              } catch {
-                // Tab not ready; continue checking
-              }
-            }
-            return null;
+          const fetchManifestAt = async (prefix) => {
+            const p = prefix ? `${prefix}/manifest.json` : 'manifest.json';
+            const encoded = p.split('/').map(encodeURIComponent).join('/');
+            const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${encoded}?ref=${GITHUB_BRANCH}`;
+            const r = await fetch(url, { headers: ghHeaders, cache: 'no-store' });
+            return { prefix, res: r };
           };
 
-          const openTabs = await chrome.tabs.query({ url: `${baseUrl}/*` }).catch(() => []);
-          data = await queryFrameOrigin(openTabs, false);
-
-          if (!data && /^https:\/\/ais-dev-/i.test(baseUrl)) {
-            const studioTabs = await chrome.tabs
-              .query({ url: 'https://aistudio.google.com/*' })
-              .catch(() => []);
-            data = await queryFrameOrigin(studioTabs, true);
+          let attempt = await fetchManifestAt(GITHUB_SUBPATH);
+          if (attempt.res.status === 404 && GITHUB_SUBPATH) {
+            const rootAttempt = await fetchManifestAt('');
+            if (rootAttempt.res.ok) {
+              attempt = rootAttempt;
+            }
           }
 
-          // 2. Direct background fetch (include cookies first, anonymous fallback, then ais-pre Shared URL fallback)
-          if (!data) {
-            const fetchFromOrigin = async (originUrl) => {
-              let r = await fetch(`${originUrl}${apiPath}`, {
-                cache: 'no-store',
-                credentials: 'include',
-              }).catch(() => null);
-
-              if (!r || r.status === 401 || r.status === 403) {
-                const anonRes = await fetch(`${originUrl}${apiPath}`, {
-                  cache: 'no-store',
-                  credentials: 'omit',
-                }).catch(() => null);
-                if (anonRes && anonRes.ok) {
-                  r = anonRes;
-                } else if (!r && anonRes) {
-                  r = anonRes;
-                }
-              }
-              return r;
-            };
-
-            let res = await fetchFromOrigin(baseUrl);
-            if ((!res || res.status === 401 || res.status === 403) && /^https:\/\/ais-dev-/i.test(baseUrl)) {
-              const sharedOrigin = baseUrl.replace(/^https:\/\/ais-dev-/i, 'https://ais-pre-');
-              const sharedRes = await fetchFromOrigin(sharedOrigin);
-              if (sharedRes && sharedRes.ok) {
-                res = sharedRes;
-                resolvedOrigin = sharedOrigin;
-              }
+          if (!attempt.res.ok) {
+            const st = attempt.res.status;
+            let errorMsg = `GitHub returned HTTP ${st}.`;
+            if (st === 401) {
+              errorMsg = 'Invalid GitHub token (401). Check your read-only Fine-Grained Token.';
+            } else if (st === 403) {
+              errorMsg = ghToken
+                ? 'GitHub access denied (403). Ensure your token has Contents: Read-only access on Represence.'
+                : 'GitHub rate limit or access denied (403). Add your read-only token above.';
+            } else if (st === 404) {
+              errorMsg = ghToken
+                ? `manifest.json not found in ${GITHUB_OWNER}/${GITHUB_REPO} (${GITHUB_BRANCH}).`
+                : 'Repository is private. Paste your GitHub read-only token above to check updates.';
             }
-
-            if (!res) {
-              sendResponse({
-                ok: false,
-                currentVersion,
-                error: 'Could not reach the Represence update server.',
-              });
-              break;
-            }
-
-            if (!res.ok) {
-              lastStatus = res.status;
-              const errorMsg =
-                lastStatus === 401 || lastStatus === 403
-                  ? `Update server blocked background fetch (HTTP ${lastStatus}). Keep AI Studio / Represence open once while updating.`
-                  : `Server returned HTTP ${lastStatus}`;
-              sendResponse({
-                ok: false,
-                currentVersion,
-                error: errorMsg,
-              });
-              break;
-            }
-
-            data = await res.json();
+            sendResponse({ ok: false, currentVersion, error: errorMsg });
+            break;
           }
 
-          if (resolvedOrigin) {
-            chrome.storage.local.set({ updaterUrl: resolvedOrigin }).catch(() => {});
-          }
+          const manifestJson = await attempt.res.json();
+          const manifest = JSON.parse(decodeBase64Utf8(manifestJson?.content || ''));
+          const latestVersion = String(manifest?.version || currentVersion);
 
           if (message.type === 'FETCH_UPDATE_FILES') {
+            const listDir = async (dirPath) => {
+              const encodedDir = dirPath
+                ? dirPath.split('/').map(encodeURIComponent).join('/')
+                : '';
+              const url = encodedDir
+                ? `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${encodedDir}?ref=${GITHUB_BRANCH}`
+                : `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents?ref=${GITHUB_BRANCH}`;
+              const r = await fetch(url, { headers: ghHeaders, cache: 'no-store' });
+              if (!r.ok) {
+                throw new Error(`GitHub contents error ${r.status}`);
+              }
+              const items = await r.json();
+              if (!Array.isArray(items)) return [];
+              const out = [];
+              for (const item of items) {
+                if (item.type === 'dir') {
+                  out.push(...(await listDir(item.path)));
+                } else if (item.type === 'file') {
+                  out.push(item);
+                }
+              }
+              return out;
+            };
+
+            const items = await listDir(attempt.prefix);
+            const files = [];
+            for (const item of items) {
+              const relPath =
+                attempt.prefix && item.path.startsWith(`${attempt.prefix}/`)
+                  ? item.path.slice(attempt.prefix.length + 1)
+                  : item.path;
+              if (!relPath || relPath.startsWith('.')) continue;
+
+              const blobUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${encodeURIComponent(item.sha)}`;
+              const br = await fetch(blobUrl, { headers: ghHeaders, cache: 'no-store' });
+              if (!br.ok) {
+                throw new Error(`GitHub blob error ${br.status}`);
+              }
+              const bj = await br.json();
+              if (!bj?.content) continue;
+              files.push({
+                path: relPath,
+                base64: String(bj.content).replace(/\s+/g, ''),
+              });
+            }
+
             sendResponse({
               ok: true,
               currentVersion,
-              version: String(data?.version || currentVersion),
-              source: data?.source || 'local',
-              files: Array.isArray(data?.files) ? data.files : [],
+              version: latestVersion,
+              source: 'github',
+              files,
             });
             break;
           }
 
-          const latestVersion = String(data?.version || currentVersion);
           const toParts = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0);
           const cur = toParts(currentVersion);
           const lat = toParts(latestVersion);
@@ -1874,15 +1849,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             currentVersion,
             latestVersion,
             updateAvailable,
-            source: data?.source || 'local',
-            updaterUrl: baseUrl,
+            source: 'github',
           });
-        } catch {
+        } catch (err) {
           sendResponse({
             ok: false,
             currentVersion,
-            updaterUrl: baseUrl,
-            error: 'Network error reaching the Represence update server.',
+            error: err instanceof Error ? err.message : 'Network error reaching GitHub.',
           });
         }
         break;

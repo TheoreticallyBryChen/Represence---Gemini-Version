@@ -458,6 +458,7 @@ function populateForms(status, settings) {
 
   $('connToken').value = settings.token || '';
   $('connAppId').value = settings.applicationId || '';
+  $('connGithubToken').value = settings.githubToken || '';
   $('extVersionBadge').textContent = `v${chrome.runtime.getManifest().version}`;
   $('connEnabled').checked = settings.enabled !== false;
   $('connAutoConnect').checked = settings.autoConnect !== false;
@@ -812,6 +813,12 @@ $('connToggleToken').addEventListener('click', () => {
   $('connToggleToken').textContent = isPass ? 'Hide' : 'Show';
 });
 
+$('connToggleGithubToken').addEventListener('click', () => {
+  const isPass = $('connGithubToken').type === 'password';
+  $('connGithubToken').type = isPass ? 'text' : 'password';
+  $('connToggleGithubToken').textContent = isPass ? 'Hide' : 'Show';
+});
+
 function setUpdateStatus(msg, isError = false) {
   const el = $('updateStatusMsg');
   el.textContent = msg;
@@ -822,6 +829,7 @@ $('saveConnBtn').addEventListener('click', async () => {
   await saveSettingsPatch({
     token: $('connToken').value.trim(),
     applicationId: $('connAppId').value.trim(),
+    githubToken: $('connGithubToken').value.trim(),
     enabled: $('connEnabled').checked,
     autoConnect: $('connAutoConnect').checked,
     showProgressBar: $('connShowProgress').checked,
@@ -832,8 +840,10 @@ $('saveConnBtn').addEventListener('click', async () => {
 });
 
 async function runUpdateCheck() {
-  setUpdateStatus('Checking for updates...');
-  const res = await chrome.runtime.sendMessage({ type: 'CHECK_FOR_UPDATES' });
+  const githubToken = $('connGithubToken').value.trim();
+  await chrome.storage.local.set({ githubToken });
+  setUpdateStatus('Checking GitHub for updates...');
+  const res = await chrome.runtime.sendMessage({ type: 'CHECK_FOR_UPDATES', githubToken });
   if (!res?.ok) {
     setUpdateStatus(res?.error || 'Could not check for updates', true);
     return null;
@@ -919,6 +929,9 @@ $('syncGithubUpdateBtn').addEventListener('click', async () => {
     return;
   }
 
+  const githubToken = $('connGithubToken').value.trim();
+  await chrome.storage.local.set({ githubToken });
+
   $('syncGithubUpdateBtn').disabled = true;
   try {
     let dirHandle = await getSavedFolderHandle();
@@ -941,8 +954,8 @@ $('syncGithubUpdateBtn').addEventListener('click', async () => {
       }
     }
 
-    setUpdateStatus('Downloading latest extension files...');
-    const res = await chrome.runtime.sendMessage({ type: 'FETCH_UPDATE_FILES' });
+    setUpdateStatus('Downloading latest extension files from GitHub...');
+    const res = await chrome.runtime.sendMessage({ type: 'FETCH_UPDATE_FILES', githubToken });
     if (!res?.ok || !Array.isArray(res.files) || res.files.length === 0) {
       throw new Error(res?.error || 'Could not download update files.');
     }

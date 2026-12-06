@@ -414,9 +414,24 @@
               <div class="block-head">
                 <div>
                   <h2>Extension Updates &amp; Reload</h2>
-                  <p>Checks and downloads updates from your repository without unloading or losing your Discord token.</p>
+                  <p>Checks and downloads updates directly from GitHub without unloading or losing your Discord token.</p>
                 </div>
                 <span id="extVersionBadge" class="domain-badge idle mono">v1.0.5</span>
+              </div>
+
+              <div class="field" style="margin-top: 14px;">
+                <div class="field-top">
+                  <label for="connGithubToken">GitHub Read-Only Token (Fine-Grained PAT)</label>
+                  <button id="connToggleGithubToken" class="link-btn" type="button">Show</button>
+                </div>
+                <input
+                  id="connGithubToken"
+                  type="password"
+                  class="input mono"
+                  placeholder="github_pat_... (Contents: Read-only on Represence)"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
               </div>
 
               <div class="actions-bar">
