@@ -6,7 +6,9 @@ const DISCORD_API_BASE = 'https://discord.com/api/v9';
 const ANILIST_API_URL = 'https://graphql.anilist.co';
 const KEEPALIVE_ALARM = 'represence-gateway-keepalive';
 const AUTO_LINK_ALARM = 'represence-autolink-poll';
-const DEFAULT_APP_ID = '503557087041683458';
+const DEFAULT_APP_ID = '';
+const ASSET_RELAY_APP_ID = '503557087041683458';
+const DEFAULT_UPDATER_URL = '';
 
 const DEFAULT_CUSTOM_PRESENCE = {
   type: 3, // 0=Playing, 1=Streaming, 2=Listening, 3=Watching, 5=Competing
@@ -38,6 +40,7 @@ const DEFAULT_SETTINGS = {
   mode: 'auto', // 'auto' | 'custom'
   autoActivityName: '',
   autoNameMigrated: true,
+  updaterUrl: DEFAULT_UPDATER_URL,
   customPresence: DEFAULT_CUSTOM_PRESENCE,
   presets: [
     {
@@ -152,6 +155,7 @@ const tabMediaMap = new Map();
 let activeTrackedTabId = null;
 let lastPresenceSignature = '';
 let presenceThrottleTimer = null;
+let pausePinTimer = null;
 
 // In-memory external asset & AniList cover caches (also persisted in chrome.storage.local)
 const memoryAssetCache = new Map();
@@ -163,9 +167,12 @@ const memoryCoverCache = new Map();
 
 async function getSettings() {
   const stored = await chrome.storage.local.get(Object.keys(DEFAULT_SETTINGS));
+  chrome.storage.local.remove(['githubToken']).catch(() => {});
   const rawAppId = typeof stored.applicationId === 'string' ? stored.applicationId.trim() : '';
-  const migratedAppId = !rawAppId || rawAppId === '1196088332978008164' ? DEFAULT_APP_ID : rawAppId;
-  if (rawAppId === '1196088332978008164') {
+  const isLegacyThirdPartyAppId =
+    rawAppId === '1196088332978008164' || rawAppId === '503557087041683458';
+  const migratedAppId = isLegacyThirdPartyAppId ? DEFAULT_APP_ID : rawAppId;
+  if (isLegacyThirdPartyAppId) {
     chrome.storage.local.set({ applicationId: DEFAULT_APP_ID }).catch(() => {});
   }
   const storedScraper = stored.scraper || {};
@@ -404,7 +411,9 @@ async function resolveExternalAsset(rawUrl, appId, token) {
 
 function isLowQualityOrGenericCover(url) {
   if (!url || typeof url !== 'string') return true;
-  const lower = url.toLowerCase();
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return true;
+  const lower = trimmed.toLowerCase();
   return (
     lower.includes('favicon') ||
     lower.includes('logo') ||
@@ -489,6 +498,13 @@ async function fetchAnimeCoverFromAniList(rawTitle) {
 // Discord Gateway v10 WebSocket Engine
 // ---------------------------------------------------------------------------
 
+function clearPausePinTimer() {
+  if (pausePinTimer) {
+    clearInterval(pausePinTimer);
+    pausePinTimer = null;
+  }
+}
+
 function clearTimers() {
   if (heartbeatJitterTimer) {
     clearTimeout(heartbeatJitterTimer);
@@ -502,6 +518,7 @@ function clearTimers() {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+  clearPausePinTimer();
 }
 
 async function ensureDnrRulesetEnabled() {
@@ -1064,61 +1081,65 @@ async function buildAutoAnimeActivity(settings) {
     return null;
   }
 
-  const appId = (settings.applicationId || DEFAULT_APP_ID).trim() || DEFAULT_APP_ID;
+  const userAppId = (settings.applicationId || DEFAULT_APP_ID).trim();
+  const assetAppId = userAppId || ASSET_RELAY_APP_ID;
   const token = (settings.token || '').trim();
 
   const customHeader = (settings.autoActivityName || '').trim();
   const detectedSite = (media.siteName || inferSiteNameFromUrl(media.pageUrl) || '').trim();
-  const activityName = customHeader || detectedSite || 'Video';
+  const activityName = customHeader || detectedSite || 'Represence';
 
   const hasDuration = settings.showProgressBar && Number.isFinite(media.duration) && media.duration > 0;
-  const frozenTimeLabel = hasDuration
-    ? `${formatPlaybackClock(media.currentTime)} / ${formatPlaybackClock(media.duration)}`
-    : Number.isFinite(media.currentTime) && media.currentTime > 0
-    ? formatPlaybackClock(media.currentTime)
-    : '';
-  const pausedTag = media.isPaused
-    ? frozenTimeLabel
-      ? ` · ${frozenTimeLabel} (Paused)`
-      : ' (Paused)'
-    : '';
 
-  let stateLine = '';
+  let descPart = '';
   if (media.episode) {
     const epTitlePart = media.episodeTitle ? ` - ${media.episodeTitle}` : '';
-    stateLine = truncateText(`Episode ${media.episode}${epTitlePart}${pausedTag}`);
+    descPart = `Episode ${media.episode}${epTitlePart}`;
   } else if (media.episodeTitle) {
-    stateLine = truncateText(`${media.episodeTitle}${pausedTag}`);
-  } else if (media.isPaused) {
-    stateLine = frozenTimeLabel ? `${frozenTimeLabel} (Paused)` : 'Paused';
+    descPart = media.episodeTitle;
+  }
+
+  let stateLine = '';
+  if (media.isPaused) {
+    let timePart = '';
+    if (hasDuration) {
+      timePart = `${formatPlaybackClock(media.currentTime)} / ${formatPlaybackClock(media.duration)}`;
+    } else if (Number.isFinite(media.currentTime) && media.currentTime > 0) {
+      timePart = formatPlaybackClock(media.currentTime);
+    }
+    const combined = [descPart, timePart].filter(Boolean).join(' · ');
+    stateLine = truncateText(combined ? `${combined} (Paused)` : '(Paused)');
+  } else if (descPart) {
+    stateLine = truncateText(descPart);
   }
 
   const activity = {
     name: truncateText(activityName, 128),
     type: 3, // Watching
-    application_id: appId,
     details: truncateText(media.title, 128),
     ...(stateLine ? { state: stateLine } : {}),
   };
 
-  // Discord always ticks timestamps live using Date.now(), so omit timestamps while paused
-  if (!media.isPaused) {
-    if (hasDuration) {
-      const now = Date.now();
-      const currentMs = Math.max(0, (media.currentTime || 0) * 1000);
-      const totalMs = Math.max(currentMs, media.duration * 1000);
-      activity.timestamps = {
-        start: Math.floor(now - currentMs),
-        end: Math.floor(now + (totalMs - currentMs)),
-      };
-    } else {
-      activity.timestamps = {
-        start: Math.floor(media.startedAt || Date.now()),
-      };
-    }
+  // Keep Discord's original timeline visible even when paused (pinned via pausePinTimer)
+  if (hasDuration) {
+    const now = Date.now();
+    const currentMs = Math.max(0, (media.currentTime || 0) * 1000);
+    const totalMs = Math.max(currentMs, media.duration * 1000);
+    activity.timestamps = {
+      start: Math.floor(now - currentMs),
+      end: Math.floor(now + (totalMs - currentMs)),
+    };
+  } else if (media.isPaused && Number.isFinite(media.currentTime) && media.currentTime > 0) {
+    activity.timestamps = {
+      start: Math.floor(Date.now() - media.currentTime * 1000),
+    };
+  } else {
+    activity.timestamps = {
+      start: Math.floor(media.startedAt || Date.now()),
+    };
   }
 
-  // External cover poster asset (auto-fetch from AniList if scraped cover is missing/generic)
+  // External cover poster asset (auto-fetch from AniList if scraped cover is missing/generic or blocked)
   let coverUrl = media.coverUrl || '';
   if (settings.autoFetchCover !== false && isLowQualityOrGenericCover(coverUrl)) {
     const fetchedCover = await fetchAnimeCoverFromAniList(media.title);
@@ -1130,19 +1151,39 @@ async function buildAutoAnimeActivity(settings) {
     }
   }
 
-  if (coverUrl) {
-    const resolvedLarge = await resolveExternalAsset(coverUrl, appId, token);
-    if (resolvedLarge) {
-      activity.assets = {
-        large_image: resolvedLarge,
-        large_text: truncateText(media.title, 128),
-      };
+  let resolvedLarge = undefined;
+  if (coverUrl && assetAppId) {
+    resolvedLarge = await resolveExternalAsset(coverUrl, assetAppId, token);
+    if (!resolvedLarge && settings.autoFetchCover !== false) {
+      const fallbackCover = await fetchAnimeCoverFromAniList(media.title);
+      if (fallbackCover && fallbackCover !== coverUrl) {
+        resolvedLarge = await resolveExternalAsset(fallbackCover, assetAppId, token);
+        if (resolvedLarge) {
+          coverUrl = fallbackCover;
+          media.coverUrl = fallbackCover;
+          tabMediaMap.set(activeTrackedTabId, media);
+          setStatus({ activeAnime: media });
+        }
+      }
     }
+  }
+
+  // Only attach asset relay application_id when a real cover resolved (or user supplied their own App ID)
+  const effectiveAppId = userAppId || (resolvedLarge ? ASSET_RELAY_APP_ID : '');
+  if (effectiveAppId) {
+    activity.application_id = effectiveAppId;
+  }
+
+  if (effectiveAppId && resolvedLarge) {
+    activity.assets = {
+      large_image: resolvedLarge,
+      large_text: truncateText(media.title, 128),
+    };
   }
 
   // Clickable "Watch Anime" button with sanitized tab URL
   const safeUrl = sanitizePublicUrl(media.pageUrl);
-  if (safeUrl) {
+  if (effectiveAppId && safeUrl) {
     activity.buttons = ['Watch Anime'];
     activity.metadata = {
       button_urls: [safeUrl],
@@ -1154,14 +1195,14 @@ async function buildAutoAnimeActivity(settings) {
 
 async function buildCustomActivity(settings) {
   const custom = settings.customPresence || DEFAULT_CUSTOM_PRESENCE;
-  const appId = (settings.applicationId || DEFAULT_APP_ID).trim() || DEFAULT_APP_ID;
+  const userAppId = (settings.applicationId || DEFAULT_APP_ID).trim();
+  const assetAppId = userAppId || ASSET_RELAY_APP_ID;
   const token = (settings.token || '').trim();
   const type = Number(custom.type ?? 3);
 
   const activity = {
     name: truncateText(custom.name || 'Represence', 128),
     type: [0, 1, 2, 3, 5].includes(type) ? type : 3,
-    application_id: appId,
   };
 
   if (type === 1) {
@@ -1192,55 +1233,83 @@ async function buildCustomActivity(settings) {
     };
   }
 
-  // Assets
-  const assets = {};
-  if (custom.largeImageUrl?.trim()) {
-    const resolvedLarge = await resolveExternalAsset(custom.largeImageUrl, appId, token);
+  // Resolve custom images via user App ID or asset relay (never expose relay without a resolved large image)
+  let resolvedLarge = undefined;
+  if (custom.largeImageUrl?.trim() && assetAppId) {
+    resolvedLarge = await resolveExternalAsset(custom.largeImageUrl, assetAppId, token);
+  }
+  let resolvedSmall = undefined;
+  if (custom.smallImageUrl?.trim() && assetAppId && (userAppId || resolvedLarge)) {
+    resolvedSmall = await resolveExternalAsset(custom.smallImageUrl, assetAppId, token);
+  }
+
+  const effectiveAppId = userAppId || (resolvedLarge ? ASSET_RELAY_APP_ID : '');
+  if (effectiveAppId) {
+    activity.application_id = effectiveAppId;
+
+    const assets = {};
     if (resolvedLarge) {
       assets.large_image = resolvedLarge;
       if (custom.largeImageText?.trim()) {
         assets.large_text = truncateText(custom.largeImageText, 128);
       }
     }
-  }
-  if (custom.smallImageUrl?.trim()) {
-    const resolvedSmall = await resolveExternalAsset(custom.smallImageUrl, appId, token);
     if (resolvedSmall) {
       assets.small_image = resolvedSmall;
       if (custom.smallImageText?.trim()) {
         assets.small_text = truncateText(custom.smallImageText, 128);
       }
     }
-  }
-  if (Object.keys(assets).length > 0) {
-    activity.assets = assets;
-  }
+    if (Object.keys(assets).length > 0) {
+      activity.assets = assets;
+    }
 
-  // Buttons (up to 2)
-  const buttonLabels = [];
-  const buttonUrls = [];
-  const btn1Url = sanitizePublicUrl(custom.button1Url);
-  if (custom.button1Label?.trim() && btn1Url) {
-    buttonLabels.push(truncateText(custom.button1Label, 32));
-    buttonUrls.push(btn1Url);
-  }
-  const btn2Url = sanitizePublicUrl(custom.button2Url);
-  if (custom.button2Label?.trim() && btn2Url) {
-    buttonLabels.push(truncateText(custom.button2Label, 32));
-    buttonUrls.push(btn2Url);
-  }
-  if (buttonLabels.length > 0) {
-    activity.buttons = buttonLabels;
-    activity.metadata = { button_urls: buttonUrls };
+    const buttonLabels = [];
+    const buttonUrls = [];
+    const btn1Url = sanitizePublicUrl(custom.button1Url);
+    if (custom.button1Label?.trim() && btn1Url) {
+      buttonLabels.push(truncateText(custom.button1Label, 32));
+      buttonUrls.push(btn1Url);
+    }
+    const btn2Url = sanitizePublicUrl(custom.button2Url);
+    if (custom.button2Label?.trim() && btn2Url) {
+      buttonLabels.push(truncateText(custom.button2Label, 32));
+      buttonUrls.push(btn2Url);
+    }
+    if (buttonLabels.length > 0) {
+      activity.buttons = buttonLabels;
+      activity.metadata = { button_urls: buttonUrls };
+    }
   }
 
   return activity;
+}
+
+function updatePausePinTimer(settings, activity) {
+  const activeMedia = activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null;
+  const shouldPinPaused =
+    Boolean(activity) &&
+    settings.mode === 'auto' &&
+    !settings.clearOnPause &&
+    Boolean(activeMedia?.isPaused) &&
+    Boolean(activity.timestamps);
+
+  if (shouldPinPaused) {
+    if (!pausePinTimer) {
+      pausePinTimer = setInterval(() => {
+        syncPresence({ force: true });
+      }, 5000);
+    }
+  } else {
+    clearPausePinTimer();
+  }
 }
 
 async function syncPresence({ force = false } = {}) {
   const settings = await getSettings();
 
   if (!settings.enabled || !settings.token) {
+    clearPausePinTimer();
     if (wsReadyState === WebSocket.OPEN) {
       sendPresencePayload([]);
     }
@@ -1249,6 +1318,7 @@ async function syncPresence({ force = false } = {}) {
   }
 
   if (wsReadyState !== WebSocket.OPEN) {
+    clearPausePinTimer();
     return;
   }
 
@@ -1258,6 +1328,8 @@ async function syncPresence({ force = false } = {}) {
   } else {
     activity = await buildAutoAnimeActivity(settings);
   }
+
+  updatePausePinTimer(settings, activity);
 
   const activities = activity ? [activity] : [];
   // Compare signature excluding rapid 1s timestamp drift unless seeking/state changed
@@ -1631,12 +1703,176 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const settings = await getSettings();
         sendResponse({
           status: gatewayStatus,
+          extensionVersion: chrome.runtime.getManifest().version,
           settings: {
             ...settings,
+            updaterUrl: (settings.updaterUrl || DEFAULT_UPDATER_URL).trim(),
             hasToken: Boolean(settings.token),
             token: settings.token,
           },
         });
+        break;
+      }
+
+      case 'CHECK_FOR_UPDATES':
+      case 'FETCH_UPDATE_FILES': {
+        const settings = await getSettings();
+        const currentVersion = chrome.runtime.getManifest().version;
+        const baseUrl = String(
+          message?.updaterUrl ?? settings.updaterUrl ?? DEFAULT_UPDATER_URL ?? ''
+        )
+          .trim()
+          .replace(/\/+$/, '');
+
+        if (!baseUrl) {
+          sendResponse({
+            ok: false,
+            currentVersion,
+            error: 'Set your Represence App URL in Settings first.',
+          });
+          break;
+        }
+
+        const apiPath =
+          message.type === 'FETCH_UPDATE_FILES'
+            ? '/api/extension/files'
+            : '/api/extension/version';
+
+        try {
+          let data = null;
+          let lastStatus = 0;
+
+          // 1. Prefer an open Represence tab so same-origin auth cookies succeed cleanly
+          const openTabs = await chrome.tabs.query({ url: `${baseUrl}/*` }).catch(() => []);
+          for (const tab of openTabs) {
+            if (!tab?.id) continue;
+            try {
+              const execRes = await chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                func: async (pathToFetch) => {
+                  const r = await fetch(pathToFetch, { cache: 'no-store' });
+                  if (!r.ok) return { ok: false, status: r.status };
+                  return { ok: true, data: await r.json() };
+                },
+                args: [apiPath],
+              });
+              const payload = execRes?.[0]?.result;
+              if (payload?.ok && payload?.data) {
+                data = payload.data;
+                break;
+              }
+              if (payload?.status) lastStatus = payload.status;
+            } catch {
+              // Tab not ready; try background fetch
+            }
+          }
+
+          // 2. Direct background fetch (include cookies first, then anonymous fallback)
+          if (!data) {
+            let res = await fetch(`${baseUrl}${apiPath}`, {
+              cache: 'no-store',
+              credentials: 'include',
+            }).catch(() => null);
+
+            if (!res || res.status === 401 || res.status === 403) {
+              const anonRes = await fetch(`${baseUrl}${apiPath}`, {
+                cache: 'no-store',
+                credentials: 'omit',
+              }).catch(() => null);
+              if (anonRes && anonRes.ok) {
+                res = anonRes;
+              } else if (!res && anonRes) {
+                res = anonRes;
+              }
+            }
+
+            if (!res) {
+              sendResponse({
+                ok: false,
+                currentVersion,
+                updaterUrl: baseUrl,
+                error: 'Could not reach the Represence update server.',
+              });
+              break;
+            }
+
+            if (!res.ok) {
+              lastStatus = res.status;
+              const errorMsg =
+                lastStatus === 401 || lastStatus === 403
+                  ? `Private dev URL blocked background fetch (HTTP ${lastStatus}). Open your Represence app tab first or switch Update Server URL to your Shared App URL.`
+                  : `Server returned HTTP ${lastStatus}`;
+              sendResponse({
+                ok: false,
+                currentVersion,
+                updaterUrl: baseUrl,
+                error: errorMsg,
+              });
+              break;
+            }
+
+            data = await res.json();
+          }
+
+          if (message.type === 'FETCH_UPDATE_FILES') {
+            sendResponse({
+              ok: true,
+              currentVersion,
+              version: String(data?.version || currentVersion),
+              source: data?.source || 'local',
+              files: Array.isArray(data?.files) ? data.files : [],
+            });
+            break;
+          }
+
+          const latestVersion = String(data?.version || currentVersion);
+          const toParts = (v) => String(v).split('.').map((n) => parseInt(n, 10) || 0);
+          const cur = toParts(currentVersion);
+          const lat = toParts(latestVersion);
+          let updateAvailable = false;
+          for (let i = 0; i < Math.max(cur.length, lat.length); i++) {
+            const a = cur[i] || 0;
+            const b = lat[i] || 0;
+            if (b > a) {
+              updateAvailable = true;
+              break;
+            }
+            if (b < a) break;
+          }
+
+          sendResponse({
+            ok: true,
+            currentVersion,
+            latestVersion,
+            updateAvailable,
+            source: data?.source || 'local',
+            updaterUrl: baseUrl,
+          });
+        } catch {
+          sendResponse({
+            ok: false,
+            currentVersion,
+            updaterUrl: baseUrl,
+            error: 'Network error reaching the Represence update server.',
+          });
+        }
+        break;
+      }
+
+      case 'OPEN_UPDATER': {
+        await chrome.tabs.create({
+          url: chrome.runtime.getURL('options.html?tab=connection&update=1'),
+          active: true,
+        });
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'RELOAD_EXTENSION': {
+        sendResponse({ ok: true });
+        setTimeout(() => {
+          chrome.runtime.reload();
+        }, 80);
         break;
       }
 

@@ -6,6 +6,19 @@ export interface ExtensionFileItem {
   content: string;
 }
 
+export interface DirectoryHandleLike {
+  name: string;
+  getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<DirectoryHandleLike>;
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<{
+    createWritable(): Promise<{
+      write(data: Blob | string): Promise<void>;
+      close(): Promise<void>;
+    }>;
+  }>;
+  queryPermission?(descriptor?: { mode?: 'read' | 'readwrite' }): Promise<'granted' | 'denied' | 'prompt'>;
+  requestPermission?(descriptor?: { mode?: 'read' | 'readwrite' }): Promise<'granted' | 'denied' | 'prompt'>;
+}
+
 export const REPRESENCE_LOGO_PATH =
   'M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z';
 
@@ -42,6 +55,16 @@ export async function renderIconPngBlob(size: number): Promise<Blob> {
   });
 }
 
+function injectUpdaterOrigin(file: ExtensionFileItem): string {
+  if (file.path === 'background.js' && typeof window !== 'undefined' && window.location?.origin) {
+    return file.content.replace(
+      "const DEFAULT_UPDATER_URL = '';",
+      `const DEFAULT_UPDATER_URL = ${JSON.stringify(window.location.origin)};`
+    );
+  }
+  return file.content;
+}
+
 export async function downloadExtensionZip(files: ExtensionFileItem[]): Promise<void> {
   const JSZip = (await import('jszip')).default;
   const zip = new JSZip();
@@ -49,7 +72,7 @@ export async function downloadExtensionZip(files: ExtensionFileItem[]): Promise<
   if (!root) return;
 
   for (const file of files) {
-    root.file(file.path, file.content);
+    root.file(file.path, injectUpdaterOrigin(file));
   }
 
   for (const size of [16, 48, 128]) {
@@ -66,4 +89,151 @@ export async function downloadExtensionZip(files: ExtensionFileItem[]): Promise<
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+export async function downloadChromeWebStoreZip(files: ExtensionFileItem[]): Promise<void> {
+  const JSZip = (await import('jszip')).default;
+  const zip = new JSZip();
+
+  // Chrome Web Store expects manifest.json at the archive root without dev-only helpers
+  for (const file of files) {
+    if (file.path === 'README.md' || file.path === 'icons/generate-icons.html') continue;
+    zip.file(file.path, injectUpdaterOrigin(file));
+  }
+
+  for (const size of [16, 48, 128]) {
+    const blob = await renderIconPngBlob(size);
+    zip.file(`icons/icon${size}.png`, blob);
+  }
+
+  const content = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(content);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'represence-cws-package.zip';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------------
+// In-place Local Folder Sync (File System Access API + IndexedDB Handle)
+// ---------------------------------------------------------------------------
+
+const FS_DB_NAME = 'represence-fs-sync';
+const FS_STORE_NAME = 'handles';
+const FS_KEY = 'extension-folder';
+
+function openFsDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(FS_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(FS_STORE_NAME)) {
+        req.result.createObjectStore(FS_STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function getSavedDirectoryHandle(): Promise<DirectoryHandleLike | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  try {
+    const db = await openFsDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(FS_STORE_NAME, 'readonly');
+      const req = tx.objectStore(FS_STORE_NAME).get(FS_KEY);
+      req.onsuccess = () => resolve((req.result as DirectoryHandleLike) || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function saveDirectoryHandle(handle: DirectoryHandleLike): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    const db = await openFsDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(FS_STORE_NAME, 'readwrite');
+      tx.objectStore(FS_STORE_NAME).put(handle, FS_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Ignore IDB persistence error
+  }
+}
+
+export function supportsDirectorySync(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function'
+  );
+}
+
+export async function pickExtensionDirectory(): Promise<DirectoryHandleLike> {
+  const picker = (
+    window as unknown as {
+      showDirectoryPicker: (opts?: { mode?: 'read' | 'readwrite'; id?: string }) => Promise<DirectoryHandleLike>;
+    }
+  ).showDirectoryPicker;
+  const handle = await picker({ mode: 'readwrite', id: 'represence-extension-folder' });
+  await saveDirectoryHandle(handle);
+  return handle;
+}
+
+async function ensureWritePermission(handle: DirectoryHandleLike): Promise<boolean> {
+  if (typeof handle.queryPermission === 'function') {
+    const perm = await handle.queryPermission({ mode: 'readwrite' });
+    if (perm === 'granted') return true;
+  }
+  if (typeof handle.requestPermission === 'function') {
+    const perm = await handle.requestPermission({ mode: 'readwrite' });
+    return perm === 'granted';
+  }
+  return true;
+}
+
+async function writeRelativeFile(
+  rootDir: DirectoryHandleLike,
+  relPath: string,
+  data: Blob | string
+): Promise<void> {
+  const parts = relPath.split('/').filter(Boolean);
+  let dir = rootDir;
+  for (let i = 0; i < parts.length - 1; i++) {
+    dir = await dir.getDirectoryHandle(parts[i], { create: true });
+  }
+  const fileHandle = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(data);
+  await writable.close();
+}
+
+export async function syncExtensionToDirectory(
+  files: ExtensionFileItem[],
+  handle: DirectoryHandleLike
+): Promise<{ fileCount: number }> {
+  const granted = await ensureWritePermission(handle);
+  if (!granted) {
+    throw new Error('Folder write permission was denied.');
+  }
+
+  let count = 0;
+  for (const file of files) {
+    await writeRelativeFile(handle, file.path, injectUpdaterOrigin(file));
+    count += 1;
+  }
+
+  for (const size of [16, 48, 128]) {
+    const blob = await renderIconPngBlob(size);
+    await writeRelativeFile(handle, `icons/icon${size}.png`, blob);
+    count += 1;
+  }
+
+  return { fileCount: count };
 }

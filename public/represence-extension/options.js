@@ -67,7 +67,7 @@ function getStudioCustomDraft() {
   return {
     type: Number($('studioActivityType').value),
     streamUrl: $('customStreamUrl').value.trim(),
-    name: $('customName').value.trim() || 'Anime',
+    name: $('customName').value.trim() || 'Represence',
     details: $('customDetails').value.trim(),
     state: $('customState').value.trim(),
     largeImageUrl: $('customLargeImg').value.trim(),
@@ -181,29 +181,28 @@ function renderDiscordPreview() {
   const customHeader = $('autoActivityName').value.trim();
   const detectedSite = (anime?.siteName || '').trim();
   const headerName = customHeader || detectedSite;
-  $('dcActivityKicker').textContent = headerName ? `Watching ${headerName}` : 'Watching';
+  $('dcActivityKicker').textContent = headerName ? `Watching ${headerName}` : 'Watching Represence';
 
   if (anime?.title) {
     $('dcTitle').textContent = anime.title;
     const hasDuration = settings.showProgressBar && Number.isFinite(anime.duration) && anime.duration > 0;
-    const frozenTimeLabel = hasDuration
-      ? `${formatSec(anime.currentTime)} / ${formatSec(anime.duration)}`
-      : Number.isFinite(anime.currentTime) && anime.currentTime > 0
-      ? formatSec(anime.currentTime)
-      : '';
-    const pausedTag = anime.isPaused
-      ? frozenTimeLabel
-        ? ` · ${frozenTimeLabel} (Paused)`
-        : ' (Paused)'
-      : '';
-    let stateText = '';
+    let descPart = '';
     if (anime.episode) {
       const epTitle = anime.episodeTitle ? ` - ${anime.episodeTitle}` : '';
-      stateText = `Episode ${anime.episode}${epTitle}${pausedTag}`;
+      descPart = `Episode ${anime.episode}${epTitle}`;
     } else if (anime.episodeTitle) {
-      stateText = `${anime.episodeTitle}${pausedTag}`;
-    } else if (anime.isPaused) {
-      stateText = frozenTimeLabel ? `${frozenTimeLabel} (Paused)` : 'Paused';
+      descPart = anime.episodeTitle;
+    }
+    let stateText = descPart;
+    if (anime.isPaused) {
+      let timePart = '';
+      if (hasDuration) {
+        timePart = `${formatSec(anime.currentTime)} / ${formatSec(anime.duration)}`;
+      } else if (Number.isFinite(anime.currentTime) && anime.currentTime > 0) {
+        timePart = formatSec(anime.currentTime);
+      }
+      const combined = [descPart, timePart].filter(Boolean).join(' · ');
+      stateText = combined ? `${combined} (Paused)` : '(Paused)';
     }
     $('dcDetails').textContent = stateText;
     $('dcState').textContent = '';
@@ -218,7 +217,7 @@ function renderDiscordPreview() {
     }
     $('dcSmallImg').hidden = true;
 
-    if (!anime.isPaused && hasDuration) {
+    if (hasDuration) {
       const pct = Math.min(100, Math.max(0, (anime.currentTime / anime.duration) * 100));
       $('dcElapsedLabel').textContent = formatSec(anime.currentTime);
       $('dcTotalLabel').textContent = formatSec(anime.duration);
@@ -227,7 +226,12 @@ function renderDiscordPreview() {
       $('dcTimer').hidden = true;
     } else if (anime.isPaused) {
       $('dcProgressWrap').hidden = true;
-      $('dcTimer').hidden = true;
+      if (Number.isFinite(anime.currentTime) && anime.currentTime > 0) {
+        $('dcTimer').textContent = `${formatSec(anime.currentTime)} elapsed`;
+        $('dcTimer').hidden = false;
+      } else {
+        $('dcTimer').hidden = true;
+      }
     } else {
       $('dcProgressWrap').hidden = true;
       const elapsedSec = Math.max(0, Math.floor((Date.now() - (anime.startedAt || Date.now())) / 1000));
@@ -258,11 +262,21 @@ function renderDetectedAnimeBox(status) {
   const anime = status?.activeAnime;
   if (anime?.title) {
     $('detectedTitleVal').textContent = anime.title;
-    $('detectedEpVal').textContent = anime.episode
-      ? `Episode ${anime.episode}${anime.episodeTitle ? ` - ${anime.episodeTitle}` : ''}${anime.isPaused ? ' (Paused)' : ''}`
-      : anime.isPaused
-      ? 'Paused'
-      : 'Playing';
+    const hasDur = Number.isFinite(anime.duration) && anime.duration > 0;
+    const epDesc = anime.episode
+      ? `Episode ${anime.episode}${anime.episodeTitle ? ` - ${anime.episodeTitle}` : ''}`
+      : anime.episodeTitle || '';
+    if (anime.isPaused) {
+      const tPart = hasDur
+        ? `${formatSec(anime.currentTime)} / ${formatSec(anime.duration)}`
+        : Number.isFinite(anime.currentTime) && anime.currentTime > 0
+        ? formatSec(anime.currentTime)
+        : '';
+      const combined = [epDesc, tPart].filter(Boolean).join(' · ');
+      $('detectedEpVal').textContent = combined ? `${combined} (Paused)` : '(Paused)';
+    } else {
+      $('detectedEpVal').textContent = epDesc || 'Playing';
+    }
     $('detectedEpVal').classList.remove('muted');
     $('detectedUrlVal').textContent = anime.pageUrl || '—';
   } else {
@@ -443,7 +457,9 @@ function populateForms(status, settings) {
   renderSiteRulesList(sc.siteRules || []);
 
   $('connToken').value = settings.token || '';
-  $('connAppId').value = settings.applicationId || '503557087041683458';
+  $('connAppId').value = settings.applicationId || '';
+  $('connUpdaterUrl').value = settings.updaterUrl || '';
+  $('extVersionBadge').textContent = `v${chrome.runtime.getManifest().version}`;
   $('connEnabled').checked = settings.enabled !== false;
   $('connAutoConnect').checked = settings.autoConnect !== false;
   $('connShowProgress').checked = settings.showProgressBar !== false;
@@ -797,10 +813,17 @@ $('connToggleToken').addEventListener('click', () => {
   $('connToggleToken').textContent = isPass ? 'Hide' : 'Show';
 });
 
+function setUpdateStatus(msg, isError = false) {
+  const el = $('updateStatusMsg');
+  el.textContent = msg;
+  el.style.color = isError ? '#dc2626' : '#16a34a';
+}
+
 $('saveConnBtn').addEventListener('click', async () => {
   await saveSettingsPatch({
     token: $('connToken').value.trim(),
-    applicationId: $('connAppId').value.trim() || '503557087041683458',
+    applicationId: $('connAppId').value.trim(),
+    updaterUrl: $('connUpdaterUrl').value.trim(),
     enabled: $('connEnabled').checked,
     autoConnect: $('connAutoConnect').checked,
     showProgressBar: $('connShowProgress').checked,
@@ -808,6 +831,157 @@ $('saveConnBtn').addEventListener('click', async () => {
     autoFetchCover: $('connAutoFetchCover').checked,
   });
   showFeedback('connSaveMsg', 'Saved');
+});
+
+async function runUpdateCheck() {
+  const updaterUrl = $('connUpdaterUrl').value.trim();
+  await chrome.storage.local.set({ updaterUrl });
+  setUpdateStatus('Checking for updates...');
+  const res = await chrome.runtime.sendMessage({ type: 'CHECK_FOR_UPDATES', updaterUrl });
+  if (!res?.ok) {
+    setUpdateStatus(res?.error || 'Could not check for updates', true);
+    return null;
+  }
+  if (res.updateAvailable) {
+    setUpdateStatus(`Update available: v${res.latestVersion} (installed v${res.currentVersion})`);
+  } else {
+    setUpdateStatus(`Up to date (v${res.currentVersion})`);
+  }
+  return res;
+}
+
+$('checkUpdatesBtn').addEventListener('click', runUpdateCheck);
+
+// IndexedDB persistence for the user's local unpacked extension folder handle
+const EXT_FS_DB = 'represence-ext-fs';
+const EXT_FS_STORE = 'handles';
+const EXT_FS_KEY = 'local-extension-folder';
+
+function openExtFsDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(EXT_FS_DB, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(EXT_FS_STORE)) {
+        req.result.createObjectStore(EXT_FS_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function getSavedFolderHandle() {
+  try {
+    const db = await openExtFsDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(EXT_FS_STORE, 'readonly');
+      const req = tx.objectStore(EXT_FS_STORE).get(EXT_FS_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function saveFolderHandle(handle) {
+  try {
+    const db = await openExtFsDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(EXT_FS_STORE, 'readwrite');
+      tx.objectStore(EXT_FS_STORE).put(handle, EXT_FS_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Ignore IDB save failure
+  }
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function writeBytesToFolder(rootDir, relPath, bytes) {
+  const parts = relPath.split('/').filter(Boolean);
+  let dir = rootDir;
+  for (let i = 0; i < parts.length - 1; i++) {
+    dir = await dir.getDirectoryHandle(parts[i], { create: true });
+  }
+  const fileHandle = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(bytes);
+  await writable.close();
+}
+
+$('syncGithubUpdateBtn').addEventListener('click', async () => {
+  if (typeof window.showDirectoryPicker !== 'function') {
+    setUpdateStatus('Directory sync is unavailable in this browser.', true);
+    return;
+  }
+
+  const updaterUrl = $('connUpdaterUrl').value.trim();
+  await chrome.storage.local.set({ updaterUrl });
+
+  $('syncGithubUpdateBtn').disabled = true;
+  try {
+    let dirHandle = await getSavedFolderHandle();
+    if (!dirHandle) {
+      setUpdateStatus('Select your unpacked represence-extension folder...');
+      dirHandle = await window.showDirectoryPicker({
+        mode: 'readwrite',
+        id: 'represence-extension-folder',
+      });
+      await saveFolderHandle(dirHandle);
+    }
+
+    if (typeof dirHandle.queryPermission === 'function') {
+      let perm = await dirHandle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted' && typeof dirHandle.requestPermission === 'function') {
+        perm = await dirHandle.requestPermission({ mode: 'readwrite' });
+      }
+      if (perm !== 'granted') {
+        throw new Error('Folder write permission was denied.');
+      }
+    }
+
+    setUpdateStatus('Downloading latest extension files...');
+    const res = await chrome.runtime.sendMessage({ type: 'FETCH_UPDATE_FILES', updaterUrl });
+    if (!res?.ok || !Array.isArray(res.files) || res.files.length === 0) {
+      throw new Error(res?.error || 'Could not download update files.');
+    }
+
+    let syncedCount = 0;
+    for (const file of res.files) {
+      if (!file?.path || !file?.base64) continue;
+      const bytes = base64ToBytes(file.base64);
+      await writeBytesToFolder(dirHandle, file.path, bytes);
+      syncedCount += 1;
+    }
+
+    setUpdateStatus(
+      `Synced ${syncedCount} files (v${res.version}) into "${dirHandle.name}". Reloading...`
+    );
+    setTimeout(() => {
+      chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
+    }, 900);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      setUpdateStatus('Folder selection cancelled.');
+    } else {
+      setUpdateStatus(err instanceof Error ? err.message : 'Folder sync failed.', true);
+    }
+  } finally {
+    $('syncGithubUpdateBtn').disabled = false;
+  }
+});
+
+$('reloadExtBtn').addEventListener('click', async () => {
+  setUpdateStatus('Reloading extension...');
+  await chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' });
 });
 
 $('testConnBtn').addEventListener('click', async () => {
@@ -856,5 +1030,16 @@ chrome.runtime.onMessage.addListener((msg) => {
   }
 });
 
-loadState();
+const initialParams = new URLSearchParams(window.location.search);
+const initialTab = initialParams.get('tab');
+if (initialTab && ['studio', 'scraper', 'connection'].includes(initialTab)) {
+  switchTab(initialTab);
+}
+
+loadState().then(() => {
+  if (initialParams.get('update') === '1') {
+    $('githubUpdaterCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    runUpdateCheck();
+  }
+});
 chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => loadState()).catch(() => {});

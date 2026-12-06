@@ -56,7 +56,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
   const verb = TYPE_HEADERS[data.activityType] || 'Watching';
   const isStreaming = data.activityType === 1;
   const showProgress =
-    data.mode === 'auto' && !data.isPaused && data.showProgressBar && data.durationSeconds > 0;
+    data.mode === 'auto' && data.showProgressBar && data.durationSeconds > 0;
   const pct =
     data.durationSeconds > 0
       ? Math.min(100, Math.max(0, (data.elapsedSeconds / data.durationSeconds) * 100))
@@ -133,7 +133,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-semibold text-[#F2F3F5] truncate">
-              {data.activityName ? `${verb} ${data.activityName}` : verb}
+              {data.activityName ? `${verb} ${data.activityName}` : `${verb} Represence`}
             </span>
           </div>
 

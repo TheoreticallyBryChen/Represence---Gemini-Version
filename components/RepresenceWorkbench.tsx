@@ -196,7 +196,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   // Custom Presence state
   const [activityType, setActivityType] = useState<0 | 1 | 2 | 3 | 5>(3);
   const [streamUrl, setStreamUrl] = useState('https://www.twitch.tv/directory');
-  const [customName, setCustomName] = useState('Anime');
+  const [customName, setCustomName] = useState('Represence');
   const [customDetails, setCustomDetails] = useState('Re:ZERO -Starting Life in Another World-');
   const [customState, setCustomState] = useState('Episode 15 - The Outside of Madness');
   const [largeImageUrl, setLargeImageUrl] = useState('');
@@ -218,7 +218,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [tokenSaved, setTokenSaved] = useState(false);
   const [tokenMasked, setTokenMasked] = useState(true);
   const [showManualToken, setShowManualToken] = useState(false);
-  const [appIdInput, setAppIdInput] = useState('503557087041683458');
+  const [appIdInput, setAppIdInput] = useState('');
   const [autoConnect, setAutoConnect] = useState(true);
   const [showGatewayPacket, setShowGatewayPacket] = useState(false);
 
@@ -231,6 +231,16 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [customTitleSelector, setCustomTitleSelector] = useState('');
   const [customEpSelector, setCustomEpSelector] = useState('');
   const [customCoverSelector, setCustomCoverSelector] = useState('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('export') === '1') {
+        const frameId = requestAnimationFrame(() => setDrawerOpen(true));
+        return () => cancelAnimationFrame(frameId);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -295,33 +305,29 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       const epStr = episodeNum ? `Episode ${episodeNum}` : '';
       const titleSuffix = epStr && episodeTitle ? ` - ${episodeTitle}` : episodeTitle;
       const baseText = `${epStr}${titleSuffix}`;
-      const hasDuration = showProgressBar && duration > 0;
-      const frozenTimeLabel = hasDuration
-        ? `${formatClock(currentTime)} / ${formatClock(duration)}`
-        : currentTime > 0
-        ? formatClock(currentTime)
-        : '';
-      const pausedSuffix = isPaused
-        ? frozenTimeLabel
-          ? baseText
-            ? ` · ${frozenTimeLabel} (Paused)`
-            : `${frozenTimeLabel} (Paused)`
-          : baseText
-          ? ' (Paused)'
-          : 'Paused'
-        : '';
+      let stateText = baseText;
+      if (isPaused) {
+        const timePart =
+          showProgressBar && duration > 0
+            ? `${formatClock(currentTime)} / ${formatClock(duration)}`
+            : currentTime > 0
+            ? formatClock(currentTime)
+            : '';
+        const combined = [baseText, timePart].filter(Boolean).join(' · ');
+        stateText = combined ? `${combined} (Paused)` : '(Paused)';
+      }
       return {
         mode: 'auto',
         activityType: 3,
         streamUrl: '',
         activityName: detectedSiteName,
         details: animeTitle || 'Anime Title',
-        state: `${baseText}${pausedSuffix}`,
+        state: stateText,
         largeImageUrl: effectiveAutoCover,
         largeImageText: animeTitle,
         smallImageUrl: '',
         smallImageText: '',
-        timestampMode: isPaused ? 'none' : 'elapsed',
+        timestampMode: 'elapsed',
         elapsedSeconds: currentTime,
         durationSeconds: duration,
         isPaused,
@@ -337,7 +343,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       mode: 'custom',
       activityType,
       streamUrl,
-      activityName: customName || 'Anime',
+      activityName: customName || 'Represence',
       details: customDetails,
       state: customState,
       largeImageUrl,
@@ -394,10 +400,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     }
 
     const now = 1733442000000;
+    const trimmedAppId = appIdInput.trim();
     const act: Record<string, unknown> = {
-      name: previewData.activityName || 'Video',
+      name: previewData.activityName || 'Represence',
       type: previewData.activityType,
-      application_id: appIdInput || '503557087041683458',
+      ...(trimmedAppId ? { application_id: trimmedAppId } : {}),
       details: previewData.details || undefined,
       state: previewData.state || undefined,
     };
@@ -406,7 +413,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       act.url = previewData.streamUrl;
     }
 
-    if (mode === 'auto' && !isPaused && showProgressBar && duration > 0) {
+    if (mode === 'auto' && showProgressBar && duration > 0) {
       act.timestamps = {
         start: now - currentTime * 1000,
         end: now + (duration - currentTime) * 1000,
@@ -418,7 +425,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           : { start: now - customElapsedSec * 1000 };
     }
 
-    if (previewData.largeImageUrl || previewData.smallImageUrl) {
+    const hasResolvedLarge = Boolean(previewData.largeImageUrl);
+    if (hasResolvedLarge || (trimmedAppId && previewData.smallImageUrl)) {
       act.assets = {
         ...(previewData.largeImageUrl
           ? {
@@ -426,7 +434,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               large_text: previewData.largeImageText || undefined,
             }
           : {}),
-        ...(previewData.smallImageUrl
+        ...(previewData.smallImageUrl && (trimmedAppId || hasResolvedLarge)
           ? {
               small_image: 'mp:external/resolved-badge-hash/https/...',
               small_text: previewData.smallImageText || undefined,
@@ -440,7 +448,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       { label: previewData.button2Label.trim(), url: previewData.button2Url.trim() },
     ].filter((b) => b.label && b.url);
 
-    if (btns.length > 0) {
+    if ((trimmedAppId || hasResolvedLarge) && btns.length > 0) {
       act.buttons = btns.map((b) => b.label);
       act.metadata = { button_urls: btns.map((b) => b.url) };
     }
@@ -1531,6 +1539,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       type="text"
                       value={appIdInput}
                       onChange={(e) => setAppIdInput(e.target.value)}
+                      placeholder="Paste your Represence Discord App ID (optional)"
                       className="w-full h-9 px-3 text-xs font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"
                     />
                   </label>

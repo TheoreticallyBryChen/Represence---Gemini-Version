@@ -9,6 +9,9 @@ const ACTIVITY_TYPE_VERBS = {
 const els = {
   statusLabel: document.getElementById('statusLabel'),
   openOptionsBtn: document.getElementById('openOptionsBtn'),
+  updateBanner: document.getElementById('updateBanner'),
+  updateBannerText: document.getElementById('updateBannerText'),
+  updateNowBtn: document.getElementById('updateNowBtn'),
   modeAutoBtn: document.getElementById('modeAutoBtn'),
   modeCustomBtn: document.getElementById('modeCustomBtn'),
   previewTypeLabel: document.getElementById('previewTypeLabel'),
@@ -117,7 +120,7 @@ function renderPreview(status, settings) {
   const anime = status?.activeAnime;
   const headerTarget = (settings.autoActivityName || anime?.siteName || '').trim();
   if (!anime || !anime.title) {
-    els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching';
+    els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
     els.previewTitle.textContent = 'No active stream detected';
     els.previewDetails.textContent = 'Open a supported site or switch to Custom';
     els.previewState.textContent = 'Waiting for HTML5 video';
@@ -129,29 +132,30 @@ function renderPreview(status, settings) {
     return;
   }
 
-  els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching';
+  els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
   els.previewTitle.textContent = anime.title;
   const hasDuration = settings.showProgressBar && Number.isFinite(anime.duration) && anime.duration > 0;
-  const frozenTimeLabel = hasDuration
-    ? `${formatDuration(anime.currentTime)} / ${formatDuration(anime.duration)}`
-    : Number.isFinite(anime.currentTime) && anime.currentTime > 0
-    ? formatDuration(anime.currentTime)
-    : '';
-  const pausedTag = anime.isPaused
-    ? frozenTimeLabel
-      ? ` · ${frozenTimeLabel} (Paused)`
-      : ' (Paused)'
-    : '';
-
+  let descPart = '';
   if (anime.episode) {
     const epTitlePart = anime.episodeTitle ? ` - ${anime.episodeTitle}` : '';
-    els.previewDetails.textContent = `Episode ${anime.episode}${epTitlePart}${pausedTag}`;
+    descPart = `Episode ${anime.episode}${epTitlePart}`;
   } else if (anime.episodeTitle) {
-    els.previewDetails.textContent = `${anime.episodeTitle}${pausedTag}`;
-  } else {
-    els.previewDetails.textContent = anime.isPaused ? (frozenTimeLabel ? `${frozenTimeLabel} (Paused)` : 'Paused') : '';
+    descPart = anime.episodeTitle;
   }
-  els.previewState.textContent = anime.isPaused ? 'Timeline paused' : 'Playing';
+
+  if (anime.isPaused) {
+    let timePart = '';
+    if (hasDuration) {
+      timePart = `${formatDuration(anime.currentTime)} / ${formatDuration(anime.duration)}`;
+    } else if (Number.isFinite(anime.currentTime) && anime.currentTime > 0) {
+      timePart = formatDuration(anime.currentTime);
+    }
+    const combined = [descPart, timePart].filter(Boolean).join(' · ');
+    els.previewDetails.textContent = combined ? `${combined} (Paused)` : '(Paused)';
+  } else {
+    els.previewDetails.textContent = descPart;
+  }
+  els.previewState.textContent = anime.isPaused ? '(Paused)' : 'Playing';
 
   if (anime.coverUrl) {
     els.previewArtImg.src = anime.coverUrl;
@@ -162,14 +166,11 @@ function renderPreview(status, settings) {
     els.previewArtFallback.hidden = false;
   }
 
-  if (!anime.isPaused && hasDuration) {
+  if (hasDuration) {
     const pct = Math.min(100, Math.max(0, (anime.currentTime / anime.duration) * 100));
     els.previewProgressFill.style.width = `${pct.toFixed(1)}%`;
     els.previewProgressWrap.hidden = false;
     els.previewTimer.textContent = `${formatDuration(anime.currentTime)} / ${formatDuration(anime.duration)}`;
-  } else if (anime.isPaused) {
-    els.previewProgressWrap.hidden = true;
-    els.previewTimer.textContent = frozenTimeLabel ? `${frozenTimeLabel} (Paused)` : 'Paused';
   } else {
     els.previewProgressWrap.hidden = true;
     els.previewTimer.textContent = formatDuration(anime.currentTime);
@@ -319,6 +320,13 @@ els.disconnectClearBtn.addEventListener('click', async () => {
   await refreshState();
 });
 
+els.updateNowBtn?.addEventListener('click', () => {
+  chrome.tabs.create({
+    url: chrome.runtime.getURL('options.html?tab=connection&update=1'),
+    active: true,
+  });
+});
+
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'STATUS_BROADCAST') {
     currentState.status = msg.status;
@@ -329,3 +337,12 @@ chrome.runtime.onMessage.addListener((msg) => {
 
 refreshState();
 chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => refreshState()).catch(() => {});
+chrome.runtime
+  .sendMessage({ type: 'CHECK_FOR_UPDATES' })
+  .then((res) => {
+    if (res?.ok && res.updateAvailable && els.updateBanner && els.updateBannerText) {
+      els.updateBannerText.textContent = `Update v${res.latestVersion} available`;
+      els.updateBanner.hidden = false;
+    }
+  })
+  .catch(() => {});

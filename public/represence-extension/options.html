@@ -141,7 +141,7 @@
                 </div>
                 <div class="field">
                   <label for="customName">Activity Name</label>
-                  <input id="customName" type="text" class="input" placeholder="Anime" />
+                  <input id="customName" type="text" class="input" placeholder="Represence" />
                 </div>
               </div>
 
@@ -353,7 +353,7 @@
 
               <div class="field" style="margin-top: 16px;">
                 <label for="connAppId">Discord Application ID (Optional)</label>
-                <input id="connAppId" type="text" class="input mono" placeholder="503557087041683458" />
+                <input id="connAppId" type="text" class="input mono" placeholder="Paste your Represence Discord App ID (optional)" />
               </div>
 
               <div class="toggles-stack" style="margin-top: 18px;">
@@ -407,6 +407,28 @@
                 <button id="saveConnBtn" class="btn-primary" type="button">Save Settings</button>
                 <button id="forceClearBtn" class="btn-danger-outline" type="button">Clear Presence</button>
                 <span id="connSaveMsg" class="feedback-msg"></span>
+              </div>
+            </div>
+
+            <div id="githubUpdaterCard" class="panel-block">
+              <div class="block-head">
+                <div>
+                  <h2>Extension Updates &amp; Reload</h2>
+                  <p>Checks and downloads updates via your server-side proxy without unloading or losing your Discord token.</p>
+                </div>
+                <span id="extVersionBadge" class="domain-badge idle mono">v1.0.5</span>
+              </div>
+
+              <div class="field" style="margin-top: 14px;">
+                <label for="connUpdaterUrl">Represence App / Update Server URL</label>
+                <input id="connUpdaterUrl" type="url" class="input mono" placeholder="https://your-shared-represence-app-url" />
+              </div>
+
+              <div class="actions-bar">
+                <button id="checkUpdatesBtn" class="btn-secondary" type="button">Check for Updates</button>
+                <button id="syncGithubUpdateBtn" class="btn-primary" type="button">Sync Update to Folder</button>
+                <button id="reloadExtBtn" class="btn-secondary" type="button">Reload Extension</button>
+                <span id="updateStatusMsg" class="feedback-msg"></span>
               </div>
             </div>
           </section>

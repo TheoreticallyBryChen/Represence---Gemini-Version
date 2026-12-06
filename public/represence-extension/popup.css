@@ -2,9 +2,13 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
   width: 380px;
+  height: auto;
+  min-height: 0;
+  overflow-x: hidden;
   background: #ffffff;
   color: #0f172a;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -76,6 +80,43 @@ body {
 
 .status-text[data-state="error"] {
   color: #dc2626;
+}
+
+.update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font-size: 12px;
+  color: #0f172a;
+}
+
+.update-banner-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.update-banner-title {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.update-banner-sub {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.update-banner-btn {
+  height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+  flex-shrink: 0;
 }
 
 .segmented {

@@ -222,6 +222,15 @@
       name: 'Bilibili / YouTube',
       match: (host) => /(bilibili\.(tv|com)|youtube\.com|youtu\.be)$/i.test(host),
       scrape: () => {
+        const isYouTube = /(youtube\.com|youtu\.be)$/i.test(location.hostname);
+        if (isYouTube && !/^\/(watch|shorts|live|embed)/i.test(location.pathname)) {
+          return {
+            title: cleanDocumentTitle(document.title) || 'YouTube',
+            episode: '',
+            episodeTitle: '',
+            coverUrl: '',
+          };
+        }
         const rawTitle =
           getText('h1.ytd-watch-metadata yt-formatted-string') ||
           getText('h1.ytd-watch-metadata') ||
@@ -237,7 +246,15 @@
           getText('ytd-channel-name yt-formatted-string a') ||
           getText('.up-name');
         const episodeTitle = epMatch && epMatch[3] ? epMatch[3].trim() : !episode ? channelName : '';
-        const cover = getMeta('og:image');
+        let ytVideoId = '';
+        if (isYouTube) {
+          ytVideoId =
+            new URLSearchParams(location.search).get('v') ||
+            (location.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/i)?.[1] || '');
+        }
+        const cover = ytVideoId
+          ? `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg`
+          : getCoverMeta('og:image') || getCoverMeta('twitter:image');
         return { title, episode, episodeTitle, coverUrl: cover };
       },
     },
@@ -248,22 +265,37 @@
   // -------------------------------------------------------------------------
 
   function getText(selector) {
-    if (!selector) return '';
+    if (typeof selector !== 'string' || !selector.trim()) return '';
     try {
       const el = document.querySelector(selector);
-      return el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+      return el && typeof el.textContent === 'string'
+        ? el.textContent.replace(/\s+/g, ' ').trim()
+        : '';
     } catch {
       return '';
     }
   }
 
   function getAttr(selector, attr) {
-    if (!selector) return '';
+    if (typeof selector !== 'string' || !selector.trim()) return '';
     try {
       const el = document.querySelector(selector);
       if (!el) return '';
-      const val = el.getAttribute(attr) || el.getAttribute('data-src') || '';
-      return val ? new URL(val, location.href).toString() : '';
+      const rawPrimary = el.getAttribute(attr) || '';
+      const isPlaceholder =
+        !rawPrimary ||
+        /^data:image\/(gif|svg)/i.test(rawPrimary) ||
+        /placeholder|blank\./i.test(rawPrimary);
+      const val =
+        (!isPlaceholder ? rawPrimary : '') ||
+        el.getAttribute('data-src') ||
+        el.getAttribute('data-lazy-src') ||
+        el.getAttribute('data-original') ||
+        el.currentSrc ||
+        rawPrimary ||
+        '';
+      if (!val || /^data:/i.test(val)) return '';
+      return new URL(val, location.href).toString();
     } catch {
       return '';
     }
@@ -274,6 +306,16 @@
       document.querySelector(`meta[property="${nameOrProp}"]`) ||
       document.querySelector(`meta[name="${nameOrProp}"]`);
     return el?.getAttribute('content')?.trim() || '';
+  }
+
+  function getCoverMeta(nameOrProp) {
+    const raw = getMeta(nameOrProp);
+    if (!raw || /^data:/i.test(raw)) return '';
+    try {
+      return new URL(raw, location.href).toString();
+    } catch {
+      return '';
+    }
   }
 
   function extractEpisodeNumber(text) {
@@ -288,8 +330,9 @@
   }
 
   function cleanDocumentTitle(raw) {
-    if (!raw) return '';
+    if (!raw || typeof raw !== 'string') return '';
     return raw
+      .replace(/^\s*\(\d+\+?\)\s*/g, '')
       .replace(/^\s*Watch\s+/i, '')
       .replace(/\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube|AllAnime).*$/i, '')
       .replace(/\s*(?:Episode|Ep\.?)\s*\d+.*$/i, '')
@@ -342,11 +385,16 @@
 
   function getMatchingCustomRule() {
     const host = location.hostname.toLowerCase();
-    const siteMatch = (scraperConfig.siteRules || []).find((rule) => {
-      const domain = (rule.domain || '').trim().toLowerCase();
+    const rules = Array.isArray(scraperConfig?.siteRules) ? scraperConfig.siteRules : [];
+    const siteMatch = rules.find((rule) => {
+      const domain = String(rule?.domain || '').trim().toLowerCase();
       return domain && (host === domain || host.endsWith(`.${domain}`));
     });
-    return siteMatch || scraperConfig.globalSelectors || {};
+    if (siteMatch && typeof siteMatch === 'object') {
+      return siteMatch;
+    }
+    const globalSel = scraperConfig?.globalSelectors;
+    return globalSel && typeof globalSel === 'object' ? globalSel : {};
   }
 
   function detectSiteName(rawHost) {
@@ -380,10 +428,10 @@
   function scrapeMetadata() {
     if (!isTopFrame) return {};
 
-    const custom = getMatchingCustomRule();
+    const custom = getMatchingCustomRule() || {};
     const host = location.hostname;
     const adapter = SITE_ADAPTERS.find((a) => a.match(host));
-    const adapterResult = adapter ? adapter.scrape() : {};
+    const adapterResult = (adapter ? adapter.scrape() : {}) || {};
 
     const fallbackTitle =
       cleanDocumentTitle(getMeta('og:title')) ||
@@ -393,13 +441,21 @@
       extractEpisodeNumber(getMeta('og:title')) ||
       extractEpisodeNumber(document.title) ||
       extractEpisodeNumber(location.pathname + location.search);
-    const fallbackCover = getMeta('og:image');
+    const fallbackCover =
+      getCoverMeta('og:image') ||
+      getCoverMeta('og:image:secure_url') ||
+      getCoverMeta('twitter:image') ||
+      getAttr('link[rel="image_src"]', 'href') ||
+      getAttr('video[poster]', 'poster');
 
-    const customTitle = custom.title ? getText(custom.title) : '';
-    const customEpisodeRaw = custom.episode ? getText(custom.episode) : '';
+    const customTitle = typeof custom?.title === 'string' && custom.title ? getText(custom.title) : '';
+    const customEpisodeRaw = typeof custom?.episode === 'string' && custom.episode ? getText(custom.episode) : '';
     const customEpisode = customEpisodeRaw ? extractEpisodeNumber(customEpisodeRaw) || customEpisodeRaw : '';
-    const customEpisodeTitle = custom.episodeTitle ? getText(custom.episodeTitle) : '';
-    const customCover = custom.cover ? getAttr(custom.cover, 'src') || getAttr(custom.cover, 'href') : '';
+    const customEpisodeTitle = typeof custom?.episodeTitle === 'string' && custom.episodeTitle ? getText(custom.episodeTitle) : '';
+    const customCover =
+      typeof custom?.cover === 'string' && custom.cover
+        ? getAttr(custom.cover, 'src') || getAttr(custom.cover, 'href')
+        : '';
 
     return {
       title: customTitle || adapterResult.title || fallbackTitle || '',
@@ -452,7 +508,17 @@
     return false;
   }
 
+  function safeSendMessage(msg) {
+    try {
+      if (!chrome?.runtime?.id) return;
+      Promise.resolve(chrome.runtime.sendMessage(msg)).catch(() => {});
+    } catch {
+      // Extension context invalidated after reload
+    }
+  }
+
   function reportPresence({ force = false, seeked = false } = {}) {
+    if (!chrome?.runtime?.id) return;
     if (!scraperConfig.enabled || !isDomainAllowed()) return;
 
     const video = findPrimaryVideo();
@@ -473,19 +539,17 @@
     lastReportTime = now;
     lastSentKey = stateKey;
 
-    chrome.runtime
-      .sendMessage({
-        type: 'ANIME_MEDIA_UPDATE',
-        payload: {
-          ...meta,
-          hasVideo: Boolean(video),
-          currentTime: video ? Number(video.currentTime || 0) : 0,
-          duration: video && Number.isFinite(video.duration) ? Number(video.duration) : 0,
-          isPaused,
-          seeked,
-        },
-      })
-      .catch(() => {});
+    safeSendMessage({
+      type: 'ANIME_MEDIA_UPDATE',
+      payload: {
+        ...meta,
+        hasVideo: Boolean(video),
+        currentTime: video ? Number(video.currentTime || 0) : 0,
+        duration: video && Number.isFinite(video.duration) ? Number(video.duration) : 0,
+        isPaused,
+        seeked,
+      },
+    });
   }
 
   function attachVideoListeners(video) {
@@ -527,9 +591,10 @@
   }
 
   function scanDom(forceReport = false) {
+    if (!chrome?.runtime?.id) return;
     if (isTopFrame && location.href !== lastUrl) {
       lastUrl = location.href;
-      chrome.runtime.sendMessage({ type: 'ANIME_MEDIA_CLEARED' }).catch(() => {});
+      safeSendMessage({ type: 'ANIME_MEDIA_CLEARED' });
     }
     const video = findPrimaryVideo();
     if (video) {
@@ -574,7 +639,7 @@
   window.addEventListener('hashchange', () => setTimeout(() => scanDom(true), 250));
   window.addEventListener('beforeunload', () => {
     if (isTopFrame) {
-      chrome.runtime.sendMessage({ type: 'ANIME_MEDIA_CLEARED' }).catch(() => {});
+      safeSendMessage({ type: 'ANIME_MEDIA_CLEARED' });
     }
   });
 
