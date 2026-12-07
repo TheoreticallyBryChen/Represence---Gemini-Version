@@ -11,6 +11,9 @@ let state = {
   settings: null,
 };
 
+let activeTabId = 'studio';
+let domainSearchQuery = '';
+
 const $ = (id) => document.getElementById(id);
 
 function formatSec(sec) {
@@ -24,6 +27,52 @@ function formatSec(sec) {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
+function safeImageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+function createTrashIconSvg() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  ['M3 6h18', 'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6', 'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'].forEach((d) => {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  });
+  return svg;
+}
+
+function renderButtonsPreview(labels) {
+  const wrap = $('dcButtons');
+  wrap.replaceChildren();
+  if (!labels || labels.length === 0) {
+    wrap.hidden = true;
+    return;
+  }
+  labels.forEach((label) => {
+    const div = document.createElement('div');
+    div.className = 'dc-btn-preview';
+    div.textContent = label;
+    wrap.appendChild(div);
+  });
+  wrap.hidden = false;
+}
+
 function showFeedback(elId, msg) {
   const el = $(elId);
   if (!el) return;
@@ -34,10 +83,50 @@ function showFeedback(elId, msg) {
 }
 
 // ---------------------------------------------------------------------------
-// Tab Navigation
+// Theme Management (System Default / Light / Dark)
 // ---------------------------------------------------------------------------
 
+function applyTheme(theme) {
+  const mode = theme === 'light' || theme === 'dark' ? theme : 'system';
+  if (mode === 'system') {
+    document.documentElement.removeAttribute('data-theme');
+  } else {
+    document.documentElement.setAttribute('data-theme', mode);
+  }
+  const label = mode === 'light' ? 'Theme: Light' : mode === 'dark' ? 'Theme: Dark' : 'Theme: System';
+  if ($('themeCycleLabel')) {
+    $('themeCycleLabel').textContent = label;
+  }
+  if ($('connThemeSelect')) {
+    $('connThemeSelect').value = mode;
+  }
+}
+
+$('themeCycleBtn')?.addEventListener('click', () => {
+  const current = state.settings?.theme || 'system';
+  const next = current === 'system' ? 'light' : current === 'light' ? 'dark' : 'system';
+  applyTheme(next);
+  saveSettingsPatch({ theme: next });
+});
+
+$('connThemeSelect')?.addEventListener('change', (e) => {
+  const next = e.target.value;
+  applyTheme(next);
+  saveSettingsPatch({ theme: next });
+});
+
+// ---------------------------------------------------------------------------
+// Tab Navigation & Topbar Mode Switcher Visibility
+// ---------------------------------------------------------------------------
+
+function updateModeSwitcherVisibility() {
+  const switcher = $('topbarModeSwitcher');
+  if (!switcher) return;
+  switcher.hidden = !(activeTabId === 'studio' || activeTabId === 'connection');
+}
+
 function switchTab(tabId) {
+  activeTabId = tabId;
   document.querySelectorAll('.tab-btn').forEach((b) => {
     const active = b.dataset.tab === tabId;
     b.classList.toggle('active', active);
@@ -48,6 +137,7 @@ function switchTab(tabId) {
     panel.hidden = !active;
     panel.classList.toggle('active', active);
   });
+  updateModeSwitcherVisibility();
 }
 
 document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -89,14 +179,16 @@ function renderDiscordPreview() {
   const status = state.status;
   if (!settings) return;
 
+  const safeAvatar = safeImageUrl(status?.user?.avatar);
   if (status?.user) {
     $('dcDisplayName').textContent = status.user.globalName || status.user.username;
     $('dcUsername').textContent = status.user.username;
-    if (status.user.avatar) {
-      $('dcAvatarImg').src = status.user.avatar;
+    if (safeAvatar) {
+      $('dcAvatarImg').src = safeAvatar;
       $('dcAvatarImg').hidden = false;
       $('dcAvatarFallback').hidden = true;
     } else {
+      $('dcAvatarImg').removeAttribute('src');
       $('dcAvatarImg').hidden = true;
       $('dcAvatarFallback').hidden = false;
       $('dcAvatarFallback').textContent = (status.user.username || 'R')[0].toUpperCase();
@@ -104,6 +196,7 @@ function renderDiscordPreview() {
   } else {
     $('dcDisplayName').textContent = 'Discord User';
     $('dcUsername').textContent = 'represence';
+    $('dcAvatarImg').removeAttribute('src');
     $('dcAvatarImg').hidden = true;
     $('dcAvatarFallback').hidden = false;
     $('dcAvatarFallback').textContent = 'R';
@@ -125,21 +218,25 @@ function renderDiscordPreview() {
     $('dcDetails').textContent = draft.state || '';
     $('dcState').textContent = '';
 
-    if (draft.largeImageUrl) {
-      $('dcLargeImg').src = draft.largeImageUrl;
+    const safeLarge = safeImageUrl(draft.largeImageUrl);
+    if (safeLarge) {
+      $('dcLargeImg').src = safeLarge;
       $('dcLargeImg').title = draft.largeImageText || '';
       $('dcLargeImg').hidden = false;
       $('dcLargeFallback').hidden = true;
     } else {
+      $('dcLargeImg').removeAttribute('src');
       $('dcLargeImg').hidden = true;
       $('dcLargeFallback').hidden = false;
     }
 
-    if (draft.smallImageUrl) {
-      $('dcSmallImg').src = draft.smallImageUrl;
+    const safeSmall = safeImageUrl(draft.smallImageUrl);
+    if (safeSmall) {
+      $('dcSmallImg').src = safeSmall;
       $('dcSmallImg').title = draft.smallImageText || '';
       $('dcSmallImg').hidden = false;
     } else {
+      $('dcSmallImg').removeAttribute('src');
       $('dcSmallImg').hidden = true;
     }
 
@@ -155,23 +252,8 @@ function renderDiscordPreview() {
       $('dcTimer').hidden = true;
     }
 
-    const buttons = [
-      { label: draft.button1Label, url: draft.button1Url },
-      { label: draft.button2Label, url: draft.button2Url },
-    ].filter((b) => b.label);
-
-    $('dcButtons').innerHTML = '';
-    if (buttons.length > 0) {
-      buttons.forEach((b) => {
-        const div = document.createElement('div');
-        div.className = 'dc-btn-preview';
-        div.textContent = b.label;
-        $('dcButtons').appendChild(div);
-      });
-      $('dcButtons').hidden = false;
-    } else {
-      $('dcButtons').hidden = true;
-    }
+    const labels = [draft.button1Label, draft.button2Label].filter(Boolean);
+    renderButtonsPreview(labels);
     return;
   }
 
@@ -181,6 +263,38 @@ function renderDiscordPreview() {
   const customHeader = $('autoActivityName').value.trim();
   const detectedSite = (anime?.siteName || '').trim();
   const headerName = customHeader || detectedSite;
+
+  // Browsing state preview
+  if (anime?.isBrowsing && !anime?.hasVideo) {
+    $('dcActivityKicker').textContent = headerName ? `Playing ${headerName}` : 'Playing Represence';
+    if (settings.showBrowsingStatus) {
+      $('dcTitle').textContent = 'Browsing catalog';
+      $('dcDetails').textContent = 'Looking for something to watch';
+      $('dcState').textContent = '';
+      $('dcLargeImg').removeAttribute('src');
+      $('dcLargeImg').hidden = true;
+      $('dcLargeFallback').hidden = false;
+      $('dcSmallImg').hidden = true;
+      $('dcProgressWrap').hidden = true;
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - (anime.startedAt || Date.now())) / 1000));
+      $('dcTimer').textContent = `${formatSec(elapsedSec)} elapsed`;
+      $('dcTimer').hidden = false;
+      renderButtonsPreview([]);
+    } else {
+      $('dcTitle').textContent = 'Browsing status hidden';
+      $('dcDetails').textContent = 'Enable "Show browsing status" to display while browsing';
+      $('dcState').textContent = '';
+      $('dcLargeImg').removeAttribute('src');
+      $('dcLargeImg').hidden = true;
+      $('dcLargeFallback').hidden = false;
+      $('dcSmallImg').hidden = true;
+      $('dcProgressWrap').hidden = true;
+      $('dcTimer').hidden = true;
+      renderButtonsPreview([]);
+    }
+    return;
+  }
+
   $('dcActivityKicker').textContent = headerName ? `Watching ${headerName}` : 'Watching Represence';
 
   if (anime?.title) {
@@ -202,36 +316,34 @@ function renderDiscordPreview() {
         timePart = formatSec(anime.currentTime);
       }
       const combined = [descPart, timePart].filter(Boolean).join(' · ');
-      stateText = combined ? `${combined} (Paused)` : '(Paused)';
+      stateText = combined ? `${combined} (Paused)` : 'Paused';
     }
     $('dcDetails').textContent = stateText;
     $('dcState').textContent = '';
 
-    if (anime.coverUrl) {
-      $('dcLargeImg').src = anime.coverUrl;
+    const safeCover = safeImageUrl(anime.coverUrl);
+    if (safeCover) {
+      $('dcLargeImg').src = safeCover;
       $('dcLargeImg').hidden = false;
       $('dcLargeFallback').hidden = true;
     } else {
+      $('dcLargeImg').removeAttribute('src');
       $('dcLargeImg').hidden = true;
       $('dcLargeFallback').hidden = false;
     }
     $('dcSmallImg').hidden = true;
 
-    if (hasDuration) {
+    // Omit active timers/progress when paused to match Discord payload behavior
+    if (anime.isPaused) {
+      $('dcProgressWrap').hidden = true;
+      $('dcTimer').hidden = true;
+    } else if (hasDuration) {
       const pct = Math.min(100, Math.max(0, (anime.currentTime / anime.duration) * 100));
       $('dcElapsedLabel').textContent = formatSec(anime.currentTime);
       $('dcTotalLabel').textContent = formatSec(anime.duration);
       $('dcProgressFill').style.width = `${pct.toFixed(1)}%`;
       $('dcProgressWrap').hidden = false;
       $('dcTimer').hidden = true;
-    } else if (anime.isPaused) {
-      $('dcProgressWrap').hidden = true;
-      if (Number.isFinite(anime.currentTime) && anime.currentTime > 0) {
-        $('dcTimer').textContent = `${formatSec(anime.currentTime)} elapsed`;
-        $('dcTimer').hidden = false;
-      } else {
-        $('dcTimer').hidden = true;
-      }
     } else {
       $('dcProgressWrap').hidden = true;
       const elapsedSec = Math.max(0, Math.floor((Date.now() - (anime.startedAt || Date.now())) / 1000));
@@ -239,28 +351,31 @@ function renderDiscordPreview() {
       $('dcTimer').hidden = false;
     }
 
-    $('dcButtons').innerHTML = '<div class="dc-btn-preview">Watch Now</div>';
-    $('dcButtons').hidden = false;
+    renderButtonsPreview(['Watch Now']);
   } else {
-    $('dcTitle').textContent = 'Re:ZERO -Starting Life in Another World-';
-    $('dcDetails').textContent = 'Episode 15 - The Outside of Madness';
-    $('dcState').textContent = 'Open a media tab to auto-detect';
+    $('dcTitle').textContent = 'Ready for Media';
+    $('dcDetails').textContent = 'Open a supported site to start auto-detection';
+    $('dcState').textContent = '';
+    $('dcLargeImg').removeAttribute('src');
     $('dcLargeImg').hidden = true;
     $('dcLargeFallback').hidden = false;
     $('dcSmallImg').hidden = true;
-    $('dcProgressWrap').hidden = false;
-    $('dcElapsedLabel').textContent = '08:14';
-    $('dcTotalLabel').textContent = '24:00';
-    $('dcProgressFill').style.width = '34%';
+    $('dcProgressWrap').hidden = true;
     $('dcTimer').hidden = true;
-    $('dcButtons').innerHTML = '<div class="dc-btn-preview">Watch Now</div>';
-    $('dcButtons').hidden = false;
+    renderButtonsPreview([]);
   }
 }
 
 function renderDetectedAnimeBox(status) {
   const anime = status?.activeAnime;
-  if (anime?.title) {
+  if (anime?.isBrowsing && !anime?.hasVideo) {
+    $('detectedTitleVal').textContent = anime.siteName ? `Browsing ${anime.siteName}` : 'Browsing catalog';
+    $('detectedEpVal').textContent = state.settings?.showBrowsingStatus
+      ? 'Browsing catalog (Active)'
+      : 'Browsing catalog (Hidden by preference)';
+    $('detectedEpVal').classList.remove('muted');
+    $('detectedUrlVal').textContent = anime.pageUrl || '—';
+  } else if (anime?.title) {
     $('detectedTitleVal').textContent = anime.title;
     const hasDur = Number.isFinite(anime.duration) && anime.duration > 0;
     const epDesc = anime.episode
@@ -273,37 +388,29 @@ function renderDetectedAnimeBox(status) {
         ? formatSec(anime.currentTime)
         : '';
       const combined = [epDesc, tPart].filter(Boolean).join(' · ');
-      $('detectedEpVal').textContent = combined ? `${combined} (Paused)` : '(Paused)';
+      $('detectedEpVal').textContent = combined ? `${combined} (Paused)` : 'Paused';
     } else {
       $('detectedEpVal').textContent = epDesc || 'Playing';
     }
     $('detectedEpVal').classList.remove('muted');
     $('detectedUrlVal').textContent = anime.pageUrl || '—';
   } else {
-    $('detectedTitleVal').textContent = 'Waiting for a media tab...';
-    $('detectedEpVal').textContent = 'Open a supported site or play an HTML5 video';
+    $('detectedTitleVal').textContent = 'No active media detected';
+    $('detectedEpVal').textContent = 'Open a supported site or start video playback';
     $('detectedEpVal').classList.add('muted');
     $('detectedUrlVal').textContent = '—';
   }
 }
 
 // ---------------------------------------------------------------------------
-// Whitelist / Blocklist Site List Rendering
+// Site Filtering & Add-Site Modal
 // ---------------------------------------------------------------------------
 
 const DOMAIN_MODE_DESCRIPTIONS = {
-  allowlist: 'Whitelist active — Auto-detect ONLY runs on the whitelisted websites below.',
-  blocklist: 'Blocklist active — Auto-detect runs everywhere EXCEPT the blocked websites below.',
-  all: 'All Sites active — Auto-detect runs everywhere automatically (still blocks Blocked sites below).',
+  all: 'All Sites active — Detection runs on all sites except those on your Blocklist.',
+  allowlist: 'Whitelist active — Detection runs only on sites listed in your Whitelist.',
+  blocklist: 'Blocklist active — Detection runs everywhere except sites on your Blocklist.',
 };
-
-const TRASH_SVG = `
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M3 6h18"/>
-    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
-    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
-  </svg>
-`;
 
 function renderDomainFilter(scraper) {
   const mode = scraper?.domainMode || 'allowlist';
@@ -314,32 +421,45 @@ function renderDomainFilter(scraper) {
     btn.classList.toggle('active', btn.dataset.domainMode === mode);
   });
 
-  if (mode === 'allowlist' || mode === 'blocklist') {
-    $('domainAddType').value = mode;
-  }
-
   $('domainModeDesc').textContent = DOMAIN_MODE_DESCRIPTIONS[mode] || DOMAIN_MODE_DESCRIPTIONS.allowlist;
 
   const container = $('domainListContainer');
-  container.innerHTML = '';
+  container.replaceChildren();
 
-  const combinedEntries = [
-    ...blocklist.map((domain, index) => ({ domain, index, listType: 'blocklist' })),
-    ...allowlist.map((domain, index) => ({ domain, index, listType: 'allowlist' })),
-  ];
+  let visibleEntries = [];
+  if (mode === 'allowlist') {
+    visibleEntries = allowlist.map((domain, index) => ({ domain, index, listType: 'allowlist' }));
+  } else if (mode === 'blocklist') {
+    visibleEntries = blocklist.map((domain, index) => ({ domain, index, listType: 'blocklist' }));
+  } else {
+    visibleEntries = [
+      ...blocklist.map((domain, index) => ({ domain, index, listType: 'blocklist' })),
+      ...allowlist.map((domain, index) => ({ domain, index, listType: 'allowlist' })),
+    ];
+  }
 
-  if (combinedEntries.length === 0) {
+  const query = domainSearchQuery.trim().toLowerCase();
+  const filteredEntries = query
+    ? visibleEntries.filter((entry) => entry.domain.toLowerCase().includes(query))
+    : visibleEntries;
+
+  if (filteredEntries.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'domain-empty';
-    empty.textContent =
-      mode === 'allowlist'
-        ? 'No whitelisted sites yet. Add a domain above (e.g. youtube.com, hianime.*).'
-        : 'No sites in your whitelist or blocklist yet. Add a domain above.';
+    if (query) {
+      empty.textContent = `No sites matching "${domainSearchQuery.trim()}".`;
+    } else if (mode === 'blocklist') {
+      empty.textContent = 'No blocked sites configured. Use Add Site to block a domain.';
+    } else if (mode === 'allowlist') {
+      empty.textContent = 'No whitelisted sites configured. Use Add Site to add a URL pattern.';
+    } else {
+      empty.textContent = 'No site rules configured yet. Use Add Site to add a URL pattern.';
+    }
     container.appendChild(empty);
     return;
   }
 
-  combinedEntries.forEach(({ domain, index, listType }) => {
+  filteredEntries.forEach(({ domain, index, listType }) => {
     const row = document.createElement('div');
     row.className = 'domain-item';
 
@@ -353,13 +473,10 @@ function renderDomainFilter(scraper) {
     const badge = document.createElement('span');
     if (listType === 'blocklist') {
       badge.className = 'domain-badge block';
-      badge.textContent = 'Blocked';
-    } else if (mode === 'allowlist') {
-      badge.className = 'domain-badge allow';
-      badge.textContent = 'Whitelisted';
+      badge.textContent = 'Blocklist';
     } else {
-      badge.className = 'domain-badge idle';
-      badge.textContent = 'Whitelisted (All Sites active)';
+      badge.className = 'domain-badge allow';
+      badge.textContent = 'Whitelist';
     }
 
     left.append(host, badge);
@@ -369,7 +486,7 @@ function renderDomainFilter(scraper) {
     removeBtn.type = 'button';
     removeBtn.title = `Remove ${domain}`;
     removeBtn.setAttribute('aria-label', `Remove ${domain}`);
-    removeBtn.innerHTML = TRASH_SVG;
+    removeBtn.appendChild(createTrashIconSvg());
     removeBtn.addEventListener('click', async () => {
       const nextScraper = { ...state.settings.scraper };
       if (listType === 'blocklist') {
@@ -386,6 +503,70 @@ function renderDomainFilter(scraper) {
   });
 }
 
+function openAddSiteModal() {
+  const modal = $('addSiteModal');
+  if (!modal) return;
+  const activeMode = state.settings?.scraper?.domainMode;
+  $('modalSiteListSelect').value = activeMode === 'blocklist' ? 'blocklist' : 'allowlist';
+  $('modalSiteUrlInput').value = '';
+  modal.hidden = false;
+  setTimeout(() => $('modalSiteUrlInput').focus(), 20);
+}
+
+function closeAddSiteModal() {
+  const modal = $('addSiteModal');
+  if (modal) modal.hidden = true;
+}
+
+function normalizeSitePattern(raw) {
+  let clean = String(raw || '').trim().toLowerCase();
+  if (!clean) return '';
+  if (clean === 'reanime.*') return 'https://reanime.cz*';
+  if (/^https?:\/\//i.test(clean)) {
+    return clean.replace(/^(https?:\/\/)www\./i, '$1');
+  }
+  clean = clean.replace(/^www\./i, '');
+  if (clean.includes('/')) return `https://${clean}`;
+  if (clean.endsWith('*')) return `https://${clean}`;
+  return `https://${clean}/*`;
+}
+
+async function addSitesFromModal() {
+  const raw = $('modalSiteUrlInput').value;
+  const incoming = raw
+    .split(',')
+    .map(normalizeSitePattern)
+    .filter(Boolean);
+  if (incoming.length === 0) return;
+
+  const targetType = $('modalSiteListSelect').value === 'blocklist' ? 'blocklist' : 'allowlist';
+  const scraper = state.settings?.scraper || {};
+  const allowlist = Array.isArray(scraper.allowlistDomains) ? scraper.allowlistDomains : [];
+  const blocklist = Array.isArray(scraper.blocklistDomains) ? scraper.blocklistDomains : [];
+
+  const nextScraper = {
+    ...scraper,
+    seeded: true,
+    patternFormatVersion: 2,
+    domainMode: scraper.domainMode || 'allowlist',
+    allowlistDomains:
+      targetType === 'allowlist'
+        ? Array.from(new Set([...incoming, ...allowlist]))
+        : allowlist.filter((d) => !incoming.includes(d)),
+    blocklistDomains:
+      targetType === 'blocklist'
+        ? Array.from(new Set([...incoming, ...blocklist]))
+        : blocklist.filter((d) => !incoming.includes(d)),
+  };
+
+  closeAddSiteModal();
+  await saveSettingsPatch({ scraper: nextScraper });
+  showFeedback(
+    'scraperSaveMsg',
+    `Added ${incoming.join(', ')} to ${targetType === 'blocklist' ? 'Blocklist' : 'Whitelist'}`
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Populate Forms & Lists
 // ---------------------------------------------------------------------------
@@ -394,18 +575,37 @@ function populateForms(status, settings) {
   state = { status, settings };
   if (!settings) return;
 
+  applyTheme(settings.theme || 'system');
+
   $('connStatusText').dataset.state = status?.state || 'disconnected';
-  $('connStatusText').textContent =
-    status?.state === 'connected' && status?.activeAnime?.title && settings.mode === 'auto'
-      ? `Watching: ${status.activeAnime.title}`
-      : status?.message || 'Disconnected';
+  if (status?.state === 'connected' && settings.mode === 'auto') {
+    if (status?.activeAnime?.isBrowsing && !status?.activeAnime?.hasVideo) {
+      $('connStatusText').textContent = settings.showBrowsingStatus ? 'Browsing catalog' : 'Connected';
+    } else if (status?.activeAnime?.title) {
+      $('connStatusText').textContent = `Watching: ${status.activeAnime.title}`;
+    } else {
+      $('connStatusText').textContent = status?.message || 'Connected';
+    }
+  } else {
+    $('connStatusText').textContent = status?.message || 'Disconnected';
+  }
   $('headerConnectBtn').textContent = status?.state === 'connected' ? 'Disconnect' : 'Connect';
 
-  const hasToken = Boolean(settings.token);
+  const hasToken = Boolean(settings.hasToken);
   $('stepTokenDot').classList.toggle('ok', hasToken);
   $('stepTokenText').textContent = hasToken
-    ? '1. Discord token linked'
-    : '1. Open Discord & Auto-Get Token';
+    ? '1. Discord Account Linked'
+    : '1. Link Discord Account';
+
+  const tokenBadge = $('connTokenStatusBadge');
+  if (tokenBadge) {
+    tokenBadge.className = hasToken ? 'domain-badge allow' : 'domain-badge idle';
+    tokenBadge.textContent = hasToken ? 'Token saved (encrypted)' : 'No token saved';
+  }
+  // Write-only token input: never populate saved credentials in the DOM
+  if ($('connToken')) {
+    $('connToken').value = '';
+  }
 
   const isCustom = settings.mode === 'custom';
   $('stepModeText').textContent = `2. Mode: ${isCustom ? 'Custom' : 'Auto Presence'}`;
@@ -417,7 +617,6 @@ function populateForms(status, settings) {
   $('studioModeAuto').classList.toggle('active', !isCustom);
   $('studioModeCustom').classList.toggle('active', isCustom);
 
-  // Mode-focused Studio cards (no messy overlap)
   $('studioAutoCard').hidden = isCustom;
   $('studioCustomCard').hidden = !isCustom;
 
@@ -426,6 +625,7 @@ function populateForms(status, settings) {
   $('studioAutoFetchCover').checked = settings.autoFetchCover !== false;
   $('studioShowProgress').checked = settings.showProgressBar !== false;
   $('studioClearPause').checked = Boolean(settings.clearOnPause);
+  $('studioBrowsingStatus').checked = Boolean(settings.showBrowsingStatus);
 
   $('studioActivityType').value = String(c.type ?? 3);
   $('streamUrlField').hidden = Number(c.type ?? 3) !== 1;
@@ -456,7 +656,6 @@ function populateForms(status, settings) {
   renderDomainFilter(sc);
   renderSiteRulesList(sc.siteRules || []);
 
-  $('connToken').value = settings.token || '';
   $('connAppId').value = settings.applicationId || '';
   $('extVersionBadge').textContent = `v${chrome.runtime.getManifest().version}`;
   $('connEnabled').checked = settings.enabled !== false;
@@ -464,13 +663,14 @@ function populateForms(status, settings) {
   $('connAutoFetchCover').checked = settings.autoFetchCover !== false;
   $('connShowProgress').checked = settings.showProgressBar !== false;
   $('connClearPause').checked = Boolean(settings.clearOnPause);
+  $('connBrowsingStatus').checked = Boolean(settings.showBrowsingStatus);
 
   if (status?.state === 'connected' && status?.user) {
     $('connAutoLinkBtn').textContent = `Linked as @${status.user.username} (Re-sync)`;
-  } else if (settings.token) {
-    $('connAutoLinkBtn').textContent = 'Open Discord & Re-sync Token';
+  } else if (hasToken) {
+    $('connAutoLinkBtn').textContent = 'Re-link Discord Account';
   } else {
-    $('connAutoLinkBtn').textContent = 'Open Discord & Auto-Get Token';
+    $('connAutoLinkBtn').textContent = 'Link Discord Account';
   }
 
   renderDiscordPreview();
@@ -478,9 +678,12 @@ function populateForms(status, settings) {
 
 function renderPresetsList(presets) {
   const container = $('presetsList');
-  container.innerHTML = '';
+  container.replaceChildren();
   if (presets.length === 0) {
-    container.innerHTML = '<div class="list-item-sub">No saved presets yet.</div>';
+    const empty = document.createElement('div');
+    empty.className = 'list-item-sub';
+    empty.textContent = 'No saved presets yet.';
+    container.appendChild(empty);
     return;
   }
 
@@ -529,9 +732,12 @@ function renderPresetsList(presets) {
 
 function renderSiteRulesList(rules) {
   const container = $('siteRulesList');
-  container.innerHTML = '';
+  container.replaceChildren();
   if (rules.length === 0) {
-    container.innerHTML = '<div class="list-item-sub">No per-site custom selector rules added.</div>';
+    const empty = document.createElement('div');
+    empty.className = 'list-item-sub';
+    empty.textContent = 'No site-specific selector rules configured.';
+    container.appendChild(empty);
     return;
   }
 
@@ -546,7 +752,7 @@ function renderSiteRulesList(rules) {
     title.textContent = rule.domain;
     const sub = document.createElement('div');
     sub.className = 'list-item-sub mono';
-    sub.textContent = `Title: ${rule.title || '—'} · Ep: ${rule.episode || '—'} · Cover: ${rule.cover || '—'}`;
+    sub.textContent = `Title: ${rule.title || '—'} · Ep: ${rule.episode || '—'} · Artwork: ${rule.cover || '—'}`;
     main.append(title, sub);
 
     const delBtn = document.createElement('button');
@@ -591,11 +797,9 @@ async function saveSettingsPatch(patch) {
 // ---------------------------------------------------------------------------
 
 $('studioModeAuto').addEventListener('click', () => {
-  switchTab('studio');
   saveSettingsPatch({ mode: 'auto' });
 });
 $('studioModeCustom').addEventListener('click', () => {
-  switchTab('studio');
   saveSettingsPatch({ mode: 'custom' });
 });
 
@@ -605,7 +809,12 @@ $('scanActiveTabBtn').addEventListener('click', async () => {
   setTimeout(async () => {
     await loadState();
     $('scanActiveTabBtn').textContent = 'Scan Active Tab';
-    showFeedback('autoSaveMsg', state.status?.activeAnime?.title ? 'Detected active stream' : 'No stream found on active tab');
+    showFeedback(
+      'autoSaveMsg',
+      state.status?.activeAnime?.title || state.status?.activeAnime?.isBrowsing
+        ? 'Detected active tab'
+        : 'No supported media found on active tab'
+    );
   }, 350);
 });
 
@@ -615,8 +824,9 @@ $('saveAutoSettingsBtn').addEventListener('click', async () => {
     autoFetchCover: $('studioAutoFetchCover').checked,
     showProgressBar: $('studioShowProgress').checked,
     clearOnPause: $('studioClearPause').checked,
+    showBrowsingStatus: $('studioBrowsingStatus').checked,
   });
-  showFeedback('autoSaveMsg', 'Saved');
+  showFeedback('autoSaveMsg', 'Preferences saved');
 });
 
 $('studioAutoFetchCover').addEventListener('change', (e) => {
@@ -627,6 +837,9 @@ $('studioShowProgress').addEventListener('change', (e) => {
 });
 $('studioClearPause').addEventListener('change', (e) => {
   saveSettingsPatch({ clearOnPause: e.target.checked });
+});
+$('studioBrowsingStatus').addEventListener('change', (e) => {
+  saveSettingsPatch({ showBrowsingStatus: e.target.checked });
 });
 
 $('studioActivityType').addEventListener('change', (e) => {
@@ -678,7 +891,7 @@ $('saveCustomPresenceBtn').addEventListener('click', async () => {
 $('savePresetBtn').addEventListener('click', async () => {
   const label = $('newPresetName').value.trim();
   if (!label) {
-    showFeedback('studioSaveMsg', 'Enter a preset name first');
+    showFeedback('studioSaveMsg', 'Enter a preset name');
     return;
   }
   const newPreset = {
@@ -692,7 +905,7 @@ $('savePresetBtn').addEventListener('click', async () => {
   showFeedback('studioSaveMsg', `Saved "${label}"`);
 });
 
-// Whitelist / Blocklist controls
+// Site Filtering controls
 document.querySelectorAll('.filter-pill').forEach((btn) => {
   btn.addEventListener('click', async () => {
     const nextMode = btn.dataset.domainMode;
@@ -705,7 +918,7 @@ document.querySelectorAll('.filter-pill').forEach((btn) => {
     showFeedback(
       'scraperSaveMsg',
       nextMode === 'all'
-        ? 'Filter set to All Sites'
+        ? 'Showing All Sites'
         : nextMode === 'allowlist'
         ? 'Whitelist mode active'
         : 'Blocklist mode active'
@@ -713,52 +926,33 @@ document.querySelectorAll('.filter-pill').forEach((btn) => {
   });
 });
 
-function normalizeDomain(raw) {
-  let clean = (raw || '').trim().toLowerCase();
-  clean = clean.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^www\./, '');
-  return clean;
-}
+$('domainSearchInput').addEventListener('input', (e) => {
+  domainSearchQuery = e.target.value || '';
+  if (state.settings?.scraper) {
+    renderDomainFilter(state.settings.scraper);
+  }
+});
 
-async function addDomainsFromInput() {
-  const raw = $('newDomainInput').value;
-  const incoming = raw
-    .split(',')
-    .map(normalizeDomain)
-    .filter(Boolean);
-  if (incoming.length === 0) return;
-
-  const targetType = $('domainAddType').value === 'blocklist' ? 'blocklist' : 'allowlist';
-  const scraper = state.settings?.scraper || {};
-  const allowlist = Array.isArray(scraper.allowlistDomains) ? scraper.allowlistDomains : [];
-  const blocklist = Array.isArray(scraper.blocklistDomains) ? scraper.blocklistDomains : [];
-
-  const nextScraper = {
-    ...scraper,
-    seeded: true,
-    domainMode: scraper.domainMode || 'allowlist',
-    allowlistDomains:
-      targetType === 'allowlist'
-        ? Array.from(new Set([...incoming, ...allowlist]))
-        : allowlist.filter((d) => !incoming.includes(d)),
-    blocklistDomains:
-      targetType === 'blocklist'
-        ? Array.from(new Set([...incoming, ...blocklist]))
-        : blocklist.filter((d) => !incoming.includes(d)),
-  };
-
-  $('newDomainInput').value = '';
-  await saveSettingsPatch({ scraper: nextScraper });
-  showFeedback(
-    'scraperSaveMsg',
-    `Added ${incoming.join(', ')} to ${targetType === 'blocklist' ? 'Blocklist' : 'Whitelist'}`
-  );
-}
-
-$('addDomainBtn').addEventListener('click', addDomainsFromInput);
-$('newDomainInput').addEventListener('keydown', (e) => {
+$('openAddSiteModalBtn').addEventListener('click', openAddSiteModal);
+$('closeAddSiteModalBtn').addEventListener('click', closeAddSiteModal);
+$('cancelAddSiteBtn').addEventListener('click', closeAddSiteModal);
+$('confirmAddSiteBtn').addEventListener('click', addSitesFromModal);
+$('modalSiteUrlInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    addDomainsFromInput();
+    addSitesFromModal();
+  } else if (e.key === 'Escape') {
+    closeAddSiteModal();
+  }
+});
+$('addSiteModal').addEventListener('click', (e) => {
+  if (e.target === $('addSiteModal')) {
+    closeAddSiteModal();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('addSiteModal').hidden) {
+    closeAddSiteModal();
   }
 });
 
@@ -778,7 +972,8 @@ $('saveSelectorsBtn').addEventListener('click', async () => {
 });
 
 $('addSiteRuleBtn').addEventListener('click', async () => {
-  const domain = normalizeDomain($('ruleDomain').value);
+  const rawHost = $('ruleDomain').value.trim().toLowerCase();
+  const domain = rawHost.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^www\./, '');
   if (!domain) return;
   const newRule = {
     domain,
@@ -805,7 +1000,7 @@ $('addSiteRuleBtn').addEventListener('click', async () => {
 $('connToggleManualBtn').addEventListener('click', () => {
   const isHidden = $('connManualBox').hidden;
   $('connManualBox').hidden = !isHidden;
-  $('connToggleManualBtn').textContent = isHidden ? 'Hide manual input' : 'Or paste token manually';
+  $('connToggleManualBtn').textContent = isHidden ? 'Hide manual input' : 'Enter token manually';
 });
 
 $('connAutoLinkBtn').addEventListener('click', async () => {
@@ -814,25 +1009,55 @@ $('connAutoLinkBtn').addEventListener('click', async () => {
   const res = await chrome.runtime.sendMessage({ type: 'AUTO_LINK_DISCORD' });
   $('connAutoLinkBtn').disabled = false;
   if (res?.linked) {
-    $('connAutoLinkHint').textContent = 'Token retrieved & connected automatically!';
+    $('connAutoLinkHint').textContent = 'Account linked and token stored encrypted.';
   } else if (res?.pendingLogin) {
-    $('connAutoLinkHint').textContent = res.message;
+    $('connAutoLinkHint').textContent = 'Sign in on discord.com/app to complete linking.';
   } else {
-    $('connAutoLinkHint').textContent = 'Open discord.com/app, sign in, and click again.';
+    $('connAutoLinkHint').textContent = 'Sign in to discord.com/app and try again.';
   }
   await loadState();
 });
 
-$('connToggleToken').addEventListener('click', () => {
-  const isPass = $('connToken').type === 'password';
-  $('connToken').type = isPass ? 'text' : 'password';
-  $('connToggleToken').textContent = isPass ? 'Hide' : 'Show';
+$('saveTokenOnlyBtn').addEventListener('click', async () => {
+  const token = $('connToken').value.trim();
+  if (!token) {
+    showFeedback('connSaveMsg', 'Enter a token to save or overwrite');
+    return;
+  }
+  const res = await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token });
+  $('connToken').value = '';
+  if (res?.ok) {
+    showFeedback('connSaveMsg', 'Token encrypted & saved');
+    await loadState();
+  } else {
+    showFeedback('connSaveMsg', res?.error || 'Could not save token');
+  }
+});
+
+$('clearTokenOnlyBtn').addEventListener('click', async () => {
+  $('connToken').value = '';
+  await chrome.runtime.sendMessage({ type: 'CLEAR_TOKEN' });
+  await loadState();
+  showFeedback('connSaveMsg', 'Saved token cleared');
+});
+
+$('testConnBtn').addEventListener('click', async () => {
+  const candidateToken = $('connToken').value.trim();
+  const res = await chrome.runtime.sendMessage({
+    type: 'TEST_CONNECTION',
+    ...(candidateToken ? { token: candidateToken } : {}),
+  });
+  if (res?.ok) {
+    showFeedback('connSaveMsg', `Verified as ${res.user.globalName} (@${res.user.username})`);
+  } else {
+    showFeedback('connSaveMsg', res?.error || 'Verification failed');
+  }
 });
 
 function setUpdateStatus(msg, isError = false) {
   const el = $('updateStatusMsg');
   el.textContent = msg;
-  el.style.color = isError ? '#dc2626' : '#16a34a';
+  el.style.color = isError ? 'var(--danger)' : 'var(--success)';
 }
 
 $('connEnabled').addEventListener('change', (e) => {
@@ -850,22 +1075,31 @@ $('connShowProgress').addEventListener('change', (e) => {
 $('connClearPause').addEventListener('change', (e) => {
   saveSettingsPatch({ clearOnPause: e.target.checked });
 });
+$('connBrowsingStatus').addEventListener('change', (e) => {
+  saveSettingsPatch({ showBrowsingStatus: e.target.checked });
+});
 
 $('saveConnBtn').addEventListener('click', async () => {
+  const candidateToken = $('connToken').value.trim();
+  if (candidateToken) {
+    await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token: candidateToken });
+    $('connToken').value = '';
+  }
   await saveSettingsPatch({
-    token: $('connToken').value.trim(),
     applicationId: $('connAppId').value.trim(),
+    theme: $('connThemeSelect').value,
     enabled: $('connEnabled').checked,
     autoConnect: $('connAutoConnect').checked,
     autoFetchCover: $('connAutoFetchCover').checked,
     showProgressBar: $('connShowProgress').checked,
     clearOnPause: $('connClearPause').checked,
+    showBrowsingStatus: $('connBrowsingStatus').checked,
   });
-  showFeedback('connSaveMsg', 'Saved');
+  showFeedback('connSaveMsg', 'Settings saved');
 });
 
 async function runUpdateCheck() {
-  setUpdateStatus('Checking GitHub for updates...');
+  setUpdateStatus('Checking for updates...');
   const res = await chrome.runtime.sendMessage({ type: 'CHECK_FOR_UPDATES' });
   if (!res?.ok) {
     setUpdateStatus(res?.error || 'Could not check for updates', true);
@@ -881,7 +1115,7 @@ async function runUpdateCheck() {
 
 $('checkUpdatesBtn').addEventListener('click', runUpdateCheck);
 
-// IndexedDB persistence for the user's local unpacked extension folder handle
+// IndexedDB persistence for local extension folder handle
 const EXT_FS_DB = 'represence-ext-fs';
 const EXT_FS_STORE = 'handles';
 const EXT_FS_KEY = 'local-extension-folder';
@@ -935,7 +1169,10 @@ function base64ToBytes(b64) {
 }
 
 async function writeBytesToFolder(rootDir, relPath, bytes) {
-  const parts = relPath.split('/').filter(Boolean);
+  const parts = String(relPath || '').split('/').filter(Boolean);
+  if (parts.length === 0 || parts.some((p) => p === '.' || p === '..' || p.includes('\0'))) {
+    throw new Error('Invalid file path in update bundle.');
+  }
   let dir = rootDir;
   for (let i = 0; i < parts.length - 1; i++) {
     dir = await dir.getDirectoryHandle(parts[i], { create: true });
@@ -956,7 +1193,7 @@ async function performFolderUpdate() {
   try {
     let dirHandle = await getSavedFolderHandle();
     if (!dirHandle) {
-      setUpdateStatus('Select your unpacked represence-extension folder once...');
+      setUpdateStatus('Select your unpacked extension folder to begin...');
       dirHandle = await window.showDirectoryPicker({
         mode: 'readwrite',
         id: 'represence-extension-folder',
@@ -974,7 +1211,7 @@ async function performFolderUpdate() {
       }
     }
 
-    setUpdateStatus('Downloading latest extension files from GitHub...');
+    setUpdateStatus('Downloading latest release files...');
     const res = await chrome.runtime.sendMessage({ type: 'FETCH_UPDATE_FILES' });
     if (!res?.ok || !Array.isArray(res.files) || res.files.length === 0) {
       throw new Error(res?.error || 'Could not download update files.');
@@ -988,9 +1225,7 @@ async function performFolderUpdate() {
       syncedCount += 1;
     }
 
-    setUpdateStatus(
-      `Updated ${syncedCount} files (v${res.version}) in "${dirHandle.name}". Reloading...`
-    );
+    setUpdateStatus(`Updated ${syncedCount} files (v${res.version}). Reloading...`);
     setTimeout(() => {
       chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
     }, 700);
@@ -998,7 +1233,7 @@ async function performFolderUpdate() {
     if (err instanceof DOMException && err.name === 'AbortError') {
       setUpdateStatus('Folder selection cancelled.');
     } else {
-      setUpdateStatus(err instanceof Error ? err.message : 'Folder sync failed.', true);
+      setUpdateStatus(err instanceof Error ? err.message : 'Update sync failed.', true);
     }
   } finally {
     $('syncGithubUpdateBtn').disabled = false;
@@ -1012,19 +1247,9 @@ $('reloadExtBtn').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' });
 });
 
-$('testConnBtn').addEventListener('click', async () => {
-  await chrome.storage.local.set({ token: $('connToken').value.trim() });
-  const res = await chrome.runtime.sendMessage({ type: 'TEST_CONNECTION' });
-  if (res?.ok) {
-    showFeedback('connSaveMsg', `Verified as ${res.user.globalName} (@${res.user.username})`);
-  } else {
-    showFeedback('connSaveMsg', res?.error || 'Verification failed');
-  }
-});
-
 $('forceClearBtn').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'CLEAR_PRESENCE' });
-  showFeedback('connSaveMsg', 'Presence cleared');
+  showFeedback('connSaveMsg', 'Activity cleared');
 });
 
 $('headerConnectBtn').addEventListener('click', async () => {
@@ -1040,10 +1265,17 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'STATUS_BROADCAST') {
     state.status = msg.status;
     $('connStatusText').dataset.state = msg.status.state || 'disconnected';
-    $('connStatusText').textContent =
-      msg.status?.state === 'connected' && msg.status?.activeAnime?.title && state.settings?.mode === 'auto'
-        ? `Watching: ${msg.status.activeAnime.title}`
-        : msg.status.message || 'Disconnected';
+    if (msg.status?.state === 'connected' && state.settings?.mode === 'auto') {
+      if (msg.status?.activeAnime?.isBrowsing && !msg.status?.activeAnime?.hasVideo) {
+        $('connStatusText').textContent = state.settings?.showBrowsingStatus ? 'Browsing catalog' : 'Connected';
+      } else if (msg.status?.activeAnime?.title) {
+        $('connStatusText').textContent = `Watching: ${msg.status.activeAnime.title}`;
+      } else {
+        $('connStatusText').textContent = msg.status.message || 'Connected';
+      }
+    } else {
+      $('connStatusText').textContent = msg.status.message || 'Disconnected';
+    }
     $('headerConnectBtn').textContent = msg.status.state === 'connected' ? 'Disconnect' : 'Connect';
     $('stepConnText').textContent =
       msg.status?.state === 'connected'
@@ -1051,7 +1283,7 @@ chrome.runtime.onMessage.addListener((msg) => {
         : `3. ${msg.status?.message || 'Disconnected'}`;
     if (msg.status?.state === 'connected' && msg.status?.user) {
       $('connAutoLinkBtn').textContent = `Linked as @${msg.status.user.username} (Re-sync)`;
-      $('connAutoLinkHint').textContent = 'Token retrieved & connected automatically.';
+      $('connAutoLinkHint').textContent = 'Account linked and token stored encrypted.';
     }
     renderDetectedAnimeBox(msg.status);
     renderDiscordPreview();
@@ -1061,13 +1293,16 @@ chrome.runtime.onMessage.addListener((msg) => {
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || savingLocalPatch) return;
   const relevantKeys = [
-    'token',
+    'hasToken',
+    'encryptedToken',
     'applicationId',
     'enabled',
     'autoConnect',
     'showProgressBar',
     'clearOnPause',
     'autoFetchCover',
+    'showBrowsingStatus',
+    'theme',
     'mode',
     'autoActivityName',
     'customPresence',
@@ -1083,6 +1318,8 @@ const initialParams = new URLSearchParams(window.location.search);
 const initialTab = initialParams.get('tab');
 if (initialTab && ['studio', 'scraper', 'connection'].includes(initialTab)) {
   switchTab(initialTab);
+} else {
+  updateModeSwitcherVisibility();
 }
 
 loadState().then(() => {

@@ -152,12 +152,15 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
           let count = 0;
           for (const file of files) {
-            if (!file?.path || !file?.base64) continue;
+            if (!file?.path || !file?.base64 || typeof file.path !== 'string') continue;
+            const parts = file.path.split('/').filter(Boolean);
+            if (parts.length === 0 || parts.some((p) => p === '.' || p === '..' || p.includes('\0'))) {
+              continue;
+            }
             const bin = atob(String(file.base64).replace(/\s+/g, ''));
             const bytes = new Uint8Array(bin.length);
             for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
 
-            const parts = file.path.split('/').filter(Boolean);
             let dir = dirHandle;
             for (let i = 0; i < parts.length - 1; i++) {
               dir = await dir.getDirectoryHandle(parts[i], { create: true });

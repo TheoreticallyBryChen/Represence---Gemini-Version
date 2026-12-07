@@ -8,6 +8,7 @@ const ACTIVITY_TYPE_VERBS = {
 
 const els = {
   statusLabel: document.getElementById('statusLabel'),
+  popupThemeBtn: document.getElementById('popupThemeBtn'),
   openOptionsBtn: document.getElementById('openOptionsBtn'),
   updateBanner: document.getElementById('updateBanner'),
   updateBannerText: document.getElementById('updateBannerText'),
@@ -31,13 +32,14 @@ const els = {
   toggleManualTokenBtn: document.getElementById('toggleManualTokenBtn'),
   manualTokenBox: document.getElementById('manualTokenBox'),
   tokenInput: document.getElementById('tokenInput'),
-  toggleTokenVisBtn: document.getElementById('toggleTokenVisBtn'),
+  popupTokenBadge: document.getElementById('popupTokenBadge'),
   saveTokenBtn: document.getElementById('saveTokenBtn'),
   clearTokenBtn: document.getElementById('clearTokenBtn'),
   tokenHint: document.getElementById('tokenHint'),
   toggleEnabled: document.getElementById('toggleEnabled'),
   toggleProgress: document.getElementById('toggleProgress'),
   toggleClearPause: document.getElementById('toggleClearPause'),
+  toggleBrowsingStatus: document.getElementById('toggleBrowsingStatus'),
   connectBtn: document.getElementById('connectBtn'),
   disconnectClearBtn: document.getElementById('disconnectClearBtn'),
 };
@@ -58,12 +60,55 @@ function formatDuration(sec) {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
+function safeImageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+function applyPopupTheme(theme) {
+  const mode = theme === 'light' || theme === 'dark' ? theme : 'system';
+  if (mode === 'system') {
+    document.documentElement.removeAttribute('data-theme');
+  } else {
+    document.documentElement.setAttribute('data-theme', mode);
+  }
+  if (els.popupThemeBtn) {
+    els.popupThemeBtn.textContent = mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'System';
+  }
+}
+
+function renderPopupButtons(labels) {
+  els.previewButtons.replaceChildren();
+  if (!labels || labels.length === 0) {
+    els.previewButtons.hidden = true;
+    return;
+  }
+  labels.forEach((label) => {
+    const div = document.createElement('div');
+    div.className = 'preview-btn-item';
+    div.textContent = label;
+    els.previewButtons.appendChild(div);
+  });
+  els.previewButtons.hidden = false;
+}
+
 function renderStatus(status, settings) {
   if (!status) return;
   els.statusLabel.dataset.state = status.state || 'disconnected';
 
-  if (status.state === 'connected' && status.activeAnime?.title && settings?.mode === 'auto') {
-    els.statusLabel.textContent = `Watching: ${status.activeAnime.title}`;
+  if (status.state === 'connected' && settings?.mode === 'auto') {
+    if (status.activeAnime?.isBrowsing && !status.activeAnime?.hasVideo) {
+      els.statusLabel.textContent = settings.showBrowsingStatus ? 'Browsing catalog' : 'Connected';
+    } else if (status.activeAnime?.title) {
+      els.statusLabel.textContent = `Watching: ${status.activeAnime.title}`;
+    } else {
+      els.statusLabel.textContent = status.message || 'Connected';
+    }
   } else {
     els.statusLabel.textContent = status.message || 'Disconnected';
   }
@@ -81,11 +126,13 @@ function renderPreview(status, settings) {
     els.previewDetails.textContent = c.details || 'Custom Presence';
     els.previewState.textContent = c.state || '';
 
-    if (c.largeImageUrl) {
-      els.previewArtImg.src = c.largeImageUrl;
+    const safeLarge = safeImageUrl(c.largeImageUrl);
+    if (safeLarge) {
+      els.previewArtImg.src = safeLarge;
       els.previewArtImg.hidden = false;
       els.previewArtFallback.hidden = true;
     } else {
+      els.previewArtImg.removeAttribute('src');
       els.previewArtImg.hidden = true;
       els.previewArtFallback.hidden = false;
     }
@@ -97,38 +144,47 @@ function renderPreview(status, settings) {
     } else if (c.timestampMode === 'countdown') {
       els.previewTimer.textContent = `${c.countdownMinutes || 24}m left`;
     } else {
-      els.previewTimer.textContent = 'No timer';
+      els.previewTimer.textContent = '';
     }
 
     const btns = [c.button1Label, c.button2Label].filter((b) => b && b.trim());
-    if (btns.length > 0) {
-      els.previewButtons.innerHTML = '';
-      btns.forEach((label) => {
-        const div = document.createElement('div');
-        div.className = 'preview-btn-item';
-        div.textContent = label;
-        els.previewButtons.appendChild(div);
-      });
-      els.previewButtons.hidden = false;
-    } else {
-      els.previewButtons.hidden = true;
-    }
+    renderPopupButtons(btns);
     return;
   }
 
   // Auto Presence mode preview
   const anime = status?.activeAnime;
   const headerTarget = (settings.autoActivityName || anime?.siteName || '').trim();
-  if (!anime || !anime.title) {
-    els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
-    els.previewTitle.textContent = 'No active stream detected';
-    els.previewDetails.textContent = 'Open a supported site or switch to Custom';
-    els.previewState.textContent = 'Waiting for HTML5 video';
-    els.previewTimer.textContent = '00:00';
+
+  if (anime?.isBrowsing && !anime?.hasVideo) {
+    els.previewTypeLabel.textContent = headerTarget ? `Playing ${headerTarget}` : 'Playing Represence';
+    els.previewTitle.textContent = settings.showBrowsingStatus ? 'Browsing catalog' : 'Browsing status hidden';
+    els.previewDetails.textContent = settings.showBrowsingStatus
+      ? 'Looking for something to watch'
+      : 'Enable browsing status below to share';
+    els.previewState.textContent = '';
+    els.previewTimer.textContent = settings.showBrowsingStatus
+      ? `${formatDuration((Date.now() - (anime.startedAt || Date.now())) / 1000)}`
+      : '';
+    els.previewArtImg.removeAttribute('src');
     els.previewArtImg.hidden = true;
     els.previewArtFallback.hidden = false;
     els.previewProgressWrap.hidden = true;
-    els.previewButtons.hidden = true;
+    renderPopupButtons([]);
+    return;
+  }
+
+  if (!anime || !anime.title) {
+    els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
+    els.previewTitle.textContent = 'No active media';
+    els.previewDetails.textContent = 'Open a supported site or choose Custom';
+    els.previewState.textContent = 'Idle';
+    els.previewTimer.textContent = '';
+    els.previewArtImg.removeAttribute('src');
+    els.previewArtImg.hidden = true;
+    els.previewArtFallback.hidden = false;
+    els.previewProgressWrap.hidden = true;
+    renderPopupButtons([]);
     return;
   }
 
@@ -151,22 +207,28 @@ function renderPreview(status, settings) {
       timePart = formatDuration(anime.currentTime);
     }
     const combined = [descPart, timePart].filter(Boolean).join(' · ');
-    els.previewDetails.textContent = combined ? `${combined} (Paused)` : '(Paused)';
+    els.previewDetails.textContent = combined ? `${combined} (Paused)` : 'Paused';
+    els.previewState.textContent = 'Paused';
   } else {
     els.previewDetails.textContent = descPart;
+    els.previewState.textContent = 'Playing';
   }
-  els.previewState.textContent = anime.isPaused ? '(Paused)' : 'Playing';
 
-  if (anime.coverUrl) {
-    els.previewArtImg.src = anime.coverUrl;
+  const safeCover = safeImageUrl(anime.coverUrl);
+  if (safeCover) {
+    els.previewArtImg.src = safeCover;
     els.previewArtImg.hidden = false;
     els.previewArtFallback.hidden = true;
   } else {
+    els.previewArtImg.removeAttribute('src');
     els.previewArtImg.hidden = true;
     els.previewArtFallback.hidden = false;
   }
 
-  if (hasDuration) {
+  if (anime.isPaused) {
+    els.previewProgressWrap.hidden = true;
+    els.previewTimer.textContent = '';
+  } else if (hasDuration) {
     const pct = Math.min(100, Math.max(0, (anime.currentTime / anime.duration) * 100));
     els.previewProgressFill.style.width = `${pct.toFixed(1)}%`;
     els.previewProgressWrap.hidden = false;
@@ -176,16 +238,11 @@ function renderPreview(status, settings) {
     els.previewTimer.textContent = formatDuration(anime.currentTime);
   }
 
-  els.previewButtons.innerHTML = '';
-  const btn = document.createElement('div');
-  btn.className = 'preview-btn-item';
-  btn.textContent = 'Watch Now';
-  els.previewButtons.appendChild(btn);
-  els.previewButtons.hidden = false;
+  renderPopupButtons(['Watch Now']);
 }
 
 function renderPresets(presets, activeCustom) {
-  els.quickPresetSelect.innerHTML = '';
+  els.quickPresetSelect.replaceChildren();
   const placeholder = document.createElement('option');
   placeholder.value = '';
   placeholder.textContent = 'Select a saved preset...';
@@ -206,18 +263,27 @@ function renderAll(status, settings) {
   currentState = { status, settings };
   if (!settings) return;
 
+  applyPopupTheme(settings.theme || 'system');
+
   const isCustom = settings.mode === 'custom';
   els.modeAutoBtn.classList.toggle('active', !isCustom);
   els.modeCustomBtn.classList.toggle('active', isCustom);
   els.customQuickSection.hidden = !isCustom;
 
-  if (document.activeElement !== els.tokenInput) {
-    els.tokenInput.value = settings.token || '';
+  const hasToken = Boolean(settings.hasToken);
+  if (els.popupTokenBadge) {
+    els.popupTokenBadge.textContent = hasToken ? 'Token saved (encrypted)' : 'No token saved';
+    els.popupTokenBadge.classList.toggle('saved', hasToken);
   }
+  // Write-only token input: never populate saved credentials in the DOM
+  els.tokenInput.value = '';
 
   els.toggleEnabled.checked = settings.enabled !== false;
   els.toggleProgress.checked = settings.showProgressBar !== false;
   els.toggleClearPause.checked = Boolean(settings.clearOnPause);
+  if (els.toggleBrowsingStatus) {
+    els.toggleBrowsingStatus.checked = Boolean(settings.showBrowsingStatus);
+  }
 
   renderPresets(settings.presets, settings.customPresence);
   renderStatus(status, settings);
@@ -225,11 +291,13 @@ function renderAll(status, settings) {
 
   if (status?.state === 'connected' && status?.user) {
     els.autoLinkBtn.textContent = `Linked as @${status.user.username} (Re-sync)`;
-    els.tokenHint.textContent = 'Token retrieved & connected automatically.';
-  } else if (settings.token) {
-    els.autoLinkBtn.textContent = 'Open Discord & Re-sync Token';
+    els.tokenHint.textContent = 'Account linked and token stored encrypted.';
+  } else if (hasToken) {
+    els.autoLinkBtn.textContent = 'Re-link Discord Account';
+    els.tokenHint.textContent = 'Encrypted token saved locally.';
   } else {
-    els.autoLinkBtn.textContent = 'Open Discord & Auto-Get Token';
+    els.autoLinkBtn.textContent = 'Link Discord Account';
+    els.tokenHint.textContent = 'Opens Discord Web to link your session securely.';
   }
 }
 
@@ -250,6 +318,13 @@ async function updateSettings(patch) {
 els.openOptionsBtn.addEventListener('click', () => chrome.runtime.openOptionsPage());
 els.editInStudioBtn.addEventListener('click', () => chrome.runtime.openOptionsPage());
 
+els.popupThemeBtn?.addEventListener('click', () => {
+  const current = currentState.settings?.theme || 'system';
+  const next = current === 'system' ? 'light' : current === 'light' ? 'dark' : 'system';
+  applyPopupTheme(next);
+  updateSettings({ theme: next });
+});
+
 els.modeAutoBtn.addEventListener('click', () => updateSettings({ mode: 'auto' }));
 els.modeCustomBtn.addEventListener('click', () => updateSettings({ mode: 'custom' }));
 
@@ -265,36 +340,40 @@ els.autoLinkBtn.addEventListener('click', async () => {
   const res = await chrome.runtime.sendMessage({ type: 'AUTO_LINK_DISCORD' });
   els.autoLinkBtn.disabled = false;
   if (res?.linked) {
-    els.tokenHint.textContent = 'Token retrieved & connected automatically!';
+    els.tokenHint.textContent = 'Account linked and token stored encrypted.';
   } else if (res?.pendingLogin) {
-    els.tokenHint.textContent = res.message;
+    els.tokenHint.textContent = 'Sign in on discord.com/app to complete linking.';
   } else {
-    els.tokenHint.textContent = 'Open discord.com/app, sign in, and click again.';
+    els.tokenHint.textContent = 'Sign in to discord.com/app and try again.';
   }
   await refreshState();
 });
 
-els.toggleTokenVisBtn.addEventListener('click', () => {
-  const isPass = els.tokenInput.type === 'password';
-  els.tokenInput.type = isPass ? 'text' : 'password';
-  els.toggleTokenVisBtn.textContent = isPass ? 'Hide' : 'Show';
-});
-
 els.saveTokenBtn.addEventListener('click', async () => {
   const token = els.tokenInput.value.trim();
-  await updateSettings({ token });
-  els.tokenHint.textContent = token ? 'Token saved in local extension storage.' : 'Token cleared.';
+  els.tokenInput.value = '';
+  if (!token) {
+    els.tokenHint.textContent = 'Enter a token to save or overwrite.';
+    return;
+  }
+  const res = await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token });
+  els.tokenHint.textContent = res?.ok ? 'Token encrypted & saved locally.' : res?.error || 'Could not save token.';
+  await refreshState();
 });
 
 els.clearTokenBtn.addEventListener('click', async () => {
   els.tokenInput.value = '';
-  await updateSettings({ token: '' });
-  els.tokenHint.textContent = 'Token removed from chrome.storage.local.';
+  await chrome.runtime.sendMessage({ type: 'CLEAR_TOKEN' });
+  els.tokenHint.textContent = 'Saved token cleared.';
+  await refreshState();
 });
 
 els.toggleEnabled.addEventListener('change', (e) => updateSettings({ enabled: e.target.checked }));
 els.toggleProgress.addEventListener('change', (e) => updateSettings({ showProgressBar: e.target.checked }));
 els.toggleClearPause.addEventListener('change', (e) => updateSettings({ clearOnPause: e.target.checked }));
+els.toggleBrowsingStatus?.addEventListener('change', (e) =>
+  updateSettings({ showBrowsingStatus: e.target.checked })
+);
 
 els.quickPresetSelect.addEventListener('change', async (e) => {
   const id = e.target.value;
@@ -355,11 +434,14 @@ chrome.runtime.onMessage.addListener((msg) => {
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local') return;
   const relevantKeys = [
-    'token',
+    'hasToken',
+    'encryptedToken',
     'enabled',
     'showProgressBar',
     'clearOnPause',
     'autoFetchCover',
+    'showBrowsingStatus',
+    'theme',
     'mode',
     'autoActivityName',
     'customPresence',

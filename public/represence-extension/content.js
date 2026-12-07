@@ -7,26 +7,27 @@
   window.__REPRESENCE_INITIALIZED__ = true;
 
   const isTopFrame = window === window.top;
+  const scriptInitTime = Date.now();
   const DEFAULT_ALLOWLIST_DOMAINS = [
-    'reanime.*',
-    'hianime.*',
-    'hianimez.*',
-    'aniwatch.*',
-    'zoro.*',
-    'kaido.*',
-    'crunchyroll.com',
-    'netflix.com',
-    'animekai.*',
-    'anikai.*',
-    'miruro.*',
-    '9anime.*',
-    'aniwave.*',
-    'gogoanime.*',
-    'animepahe.*',
-    'kickassanime.*',
-    'allanime.*',
-    'bilibili.*',
-    'youtube.com',
+    'https://reanime.cz*',
+    'https://hianime.*',
+    'https://hianimez.*',
+    'https://aniwatch.*',
+    'https://zoro.*',
+    'https://kaido.*',
+    'https://crunchyroll.com/*',
+    'https://netflix.com/*',
+    'https://animekai.*',
+    'https://anikai.*',
+    'https://miruro.*',
+    'https://9anime.*',
+    'https://aniwave.*',
+    'https://gogoanime.*',
+    'https://animepahe.*',
+    'https://kickassanime.*',
+    'https://allanime.*',
+    'https://bilibili.*',
+    'https://youtube.com/*',
   ];
 
   let scraperConfig = {
@@ -341,44 +342,79 @@
       .trim();
   }
 
-  function matchesDomainPattern(host, rawPattern) {
-    const h = String(host || '').toLowerCase().replace(/^www\./, '');
-    const p = String(rawPattern || '')
+  function matchesDomainPattern(rawUrlOrHost, rawPattern) {
+    let targetHost = '';
+    let targetPath = '/';
+    const rawInput = String(rawUrlOrHost || '').trim().toLowerCase();
+    if (/^https?:\/\//i.test(rawInput)) {
+      try {
+        const parsed = new URL(rawInput);
+        targetHost = parsed.hostname.toLowerCase().replace(/^www\./, '');
+        targetPath = `${parsed.pathname || '/'}${parsed.search || ''}`.toLowerCase();
+      } catch {
+        targetHost = rawInput.replace(/^www\./, '');
+      }
+    } else {
+      targetHost = rawInput.replace(/^www\./, '');
+    }
+
+    const cleanedPattern = String(rawPattern || '')
       .trim()
       .toLowerCase()
       .replace(/^https?:\/\//i, '')
-      .replace(/\/.*$/, '')
       .replace(/^www\./, '');
-    if (!h || !p) return false;
-    if (p.includes('*')) {
-      const escaped = p
+    if (!targetHost || !cleanedPattern) return false;
+
+    const slashIdx = cleanedPattern.indexOf('/');
+    const hostPatRaw = slashIdx === -1 ? cleanedPattern : cleanedPattern.slice(0, slashIdx);
+    const pathPatRaw = slashIdx === -1 ? '' : cleanedPattern.slice(slashIdx);
+
+    const normalizedHostPat =
+      hostPatRaw.endsWith('*') && hostPatRaw.includes('.') && !hostPatRaw.endsWith('.*')
+        ? hostPatRaw.slice(0, -1)
+        : hostPatRaw;
+
+    let hostMatches = false;
+    if (normalizedHostPat.includes('*')) {
+      const escaped = normalizedHostPat
         .split('*')
         .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
         .join('[a-z0-9.-]+');
-      return new RegExp(`(?:^|\\.)${escaped}$`, 'i').test(h);
+      hostMatches = new RegExp(`(?:^|\\.)${escaped}$`, 'i').test(targetHost);
+    } else {
+      hostMatches = targetHost === normalizedHostPat || targetHost.endsWith(`.${normalizedHostPat}`);
     }
-    return h === p || h.endsWith(`.${p}`);
+
+    if (!hostMatches) return false;
+    if (!pathPatRaw || pathPatRaw === '/*' || pathPatRaw === '*') return true;
+
+    const escapedPath = pathPatRaw
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*');
+    return new RegExp(`^${escapedPath}`, 'i').test(targetPath);
   }
 
   function isDomainExplicitlyAllowlisted() {
     if (!isTopFrame) return false;
-    const host = location.hostname.toLowerCase();
+    const url = location.href.toLowerCase();
     const allowList = (scraperConfig.allowlistDomains || scraperConfig.domains || []).filter(Boolean);
-    return scraperConfig.domainMode === 'allowlist' && allowList.some((d) => matchesDomainPattern(host, d));
+    return allowList.some((d) => matchesDomainPattern(url, d));
   }
 
   function isDomainAllowed() {
-    // Child iframes host third-party video embeds (e.g., megacloud, kwik) — let background.js check tab URL
+    // Child iframes host third-party video embeds — background checks full tab URL
     if (!isTopFrame) return true;
-    const host = location.hostname.toLowerCase();
+    const url = location.href.toLowerCase();
+    if (!/^https?:\/\//i.test(url)) return false;
     const allowList = (scraperConfig.allowlistDomains || scraperConfig.domains || []).filter(Boolean);
     const blockList = (scraperConfig.blocklistDomains || []).filter(Boolean);
 
-    if (blockList.some((d) => matchesDomainPattern(host, d))) {
+    if (blockList.some((d) => matchesDomainPattern(url, d))) {
       return false;
     }
     if (scraperConfig.domainMode === 'allowlist') {
-      return allowList.some((d) => matchesDomainPattern(host, d));
+      return allowList.some((d) => matchesDomainPattern(url, d));
     }
     return true;
   }
@@ -490,19 +526,40 @@
 
   let lastSentKey = '';
 
-  function looksLikeAnimeOrStreamPage(meta, video) {
-    if (video && (video.duration > 20 || video.readyState >= 1 || !video.paused || Boolean(video.currentSrc || video.src))) {
-      return true;
-    }
-    if (isDomainExplicitlyAllowlisted() && meta.title) return true;
-    const host = location.hostname.toLowerCase();
-    if (SITE_ADAPTERS.some((a) => a.match(host)) && (meta.title || video)) return true;
-    const rule = getMatchingCustomRule();
-    if ((rule.title || rule.episode) && meta.title) return true;
+  function hasActiveVideoElement(video) {
+    return Boolean(
+      video &&
+        (video.duration > 20 ||
+          video.readyState >= 1 ||
+          !video.paused ||
+          Boolean(video.currentSrc || video.src))
+    );
+  }
 
+  function isWatchOrPlaybackUrl() {
+    const pathAndQuery = `${location.pathname} ${location.search}`;
+    return /\/(watch|episode|ep[\s\-_]*\d+|shorts|live|embed|play|v)\b|[?&](?:v|ep|episode)=/i.test(
+      pathAndQuery
+    );
+  }
+
+  function isKnownMediaSite() {
+    const host = location.hostname.toLowerCase();
+    const rule = getMatchingCustomRule();
+    return (
+      isDomainExplicitlyAllowlisted() ||
+      SITE_ADAPTERS.some((a) => a.match(host)) ||
+      Boolean(rule.title || rule.episode)
+    );
+  }
+
+  function looksLikePlaybackPage(meta, video) {
+    if (hasActiveVideoElement(video)) return true;
     const hasEmbedIframe = Boolean(document.querySelector('iframe[src], iframe[data-src]'));
+    if (meta.episode) return true;
+    if (isKnownMediaSite() && (hasEmbedIframe || isWatchOrPlaybackUrl())) return true;
     const textHint = `${document.title} ${location.pathname} ${location.search}`;
-    if (meta.title && (hasEmbedIframe || meta.episode) && (meta.episode || /(episode|ep[\s\-_]*\d+|watch|anime|stream|play)/i.test(textHint))) {
+    if (meta.title && hasEmbedIframe && /(episode|ep[\s\-_]*\d+|watch|stream|play)/i.test(textHint)) {
       return true;
     }
     return false;
@@ -517,6 +574,17 @@
     }
   }
 
+  function computePausedState(video) {
+    if (!video) return false;
+    if (video.ended) return true;
+    if (!video.paused) return false;
+    // Avoid reporting newly mounted unbuffered videos as "Paused" on initial startup before playback starts
+    if (video.currentTime === 0 && video.readyState < 2 && Date.now() - scriptInitTime < 4500) {
+      return false;
+    }
+    return true;
+  }
+
   function reportPresence({ force = false, seeked = false } = {}) {
     if (!chrome?.runtime?.id) return;
     if (!scraperConfig.enabled || !isDomainAllowed()) return;
@@ -524,17 +592,25 @@
     const video = findPrimaryVideo();
     const meta = isTopFrame ? scrapeMetadata() : {};
 
-    if (isTopFrame && !looksLikeAnimeOrStreamPage(meta, video)) return;
     if (!isTopFrame && !video) return;
 
-    const isPaused = video ? Boolean(video.paused || video.ended) : false;
+    const isPlayback = looksLikePlaybackPage(meta, video);
+    const isBrowsing = Boolean(isTopFrame && !isPlayback && !video && isKnownMediaSite());
+
+    if (isTopFrame && !isPlayback && !isBrowsing) return;
+
+    const hasVideo = Boolean(video);
+    const duration = video && Number.isFinite(video.duration) ? Number(video.duration) : 0;
+    const currentTime = video ? Number(video.currentTime || 0) : 0;
+    const isPaused = computePausedState(video);
+
     const stateKey = isTopFrame
-      ? `${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${isPaused}|${video ? 1 : 0}`
-      : `${isPaused}|${video ? 1 : 0}`;
+      ? `${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${isPaused}|${hasVideo ? 1 : 0}|${duration > 0 ? 1 : 0}|${isBrowsing ? 1 : 0}`
+      : `${isPaused}|${hasVideo ? 1 : 0}|${duration > 0 ? 1 : 0}`;
     const stateChanged = stateKey !== lastSentKey;
 
     const now = Date.now();
-    if (!force && !stateChanged && now - lastReportTime < 3500) return;
+    if (!force && !stateChanged && now - lastReportTime < 450) return;
 
     lastReportTime = now;
     lastSentKey = stateKey;
@@ -542,12 +618,14 @@
     safeSendMessage({
       type: 'ANIME_MEDIA_UPDATE',
       payload: {
-        ...meta,
-        hasVideo: Boolean(video),
-        currentTime: video ? Number(video.currentTime || 0) : 0,
-        duration: video && Number.isFinite(video.duration) ? Number(video.duration) : 0,
+        ...(isTopFrame ? meta : {}),
+        hasVideo,
+        isBrowsing,
+        currentTime,
+        duration,
         isPaused,
         seeked,
+        forceSync: Boolean(force || stateChanged),
       },
     });
   }
@@ -558,16 +636,31 @@
     trackedVideo = video;
 
     const onPlay = () => reportPresence({ force: true });
+    const onPlaying = () => reportPresence({ force: true });
     const onPause = () => reportPresence({ force: true });
     const onSeeked = () => reportPresence({ force: true, seeked: true });
     const onLoadedMeta = () => reportPresence({ force: true });
+    const onDurationChange = () => reportPresence({ force: true });
+    const onCanPlay = () => reportPresence({ force: true });
     const onTimeUpdate = () => reportPresence({ force: false });
 
-    video.__represenceHandlers = { onPlay, onPause, onSeeked, onLoadedMeta, onTimeUpdate };
+    video.__represenceHandlers = {
+      onPlay,
+      onPlaying,
+      onPause,
+      onSeeked,
+      onLoadedMeta,
+      onDurationChange,
+      onCanPlay,
+      onTimeUpdate,
+    };
     video.addEventListener('play', onPlay);
+    video.addEventListener('playing', onPlaying);
     video.addEventListener('pause', onPause);
     video.addEventListener('seeked', onSeeked);
     video.addEventListener('loadedmetadata', onLoadedMeta);
+    video.addEventListener('durationchange', onDurationChange);
+    video.addEventListener('canplay', onCanPlay);
     video.addEventListener('ended', onPause);
     video.addEventListener('timeupdate', onTimeUpdate);
 
@@ -581,9 +674,12 @@
     }
     const h = trackedVideo.__represenceHandlers;
     trackedVideo.removeEventListener('play', h.onPlay);
+    trackedVideo.removeEventListener('playing', h.onPlaying);
     trackedVideo.removeEventListener('pause', h.onPause);
     trackedVideo.removeEventListener('seeked', h.onSeeked);
     trackedVideo.removeEventListener('loadedmetadata', h.onLoadedMeta);
+    trackedVideo.removeEventListener('durationchange', h.onDurationChange);
+    trackedVideo.removeEventListener('canplay', h.onCanPlay);
     trackedVideo.removeEventListener('ended', h.onPause);
     trackedVideo.removeEventListener('timeupdate', h.onTimeUpdate);
     delete trackedVideo.__represenceHandlers;
@@ -594,6 +690,8 @@
     if (!chrome?.runtime?.id) return;
     if (isTopFrame && location.href !== lastUrl) {
       lastUrl = location.href;
+      lastSentKey = '';
+      lastReportTime = 0;
       safeSendMessage({ type: 'ANIME_MEDIA_CLEARED' });
     }
     const video = findPrimaryVideo();
