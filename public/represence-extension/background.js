@@ -19,18 +19,7 @@ const KEYSTORE_STORE = 'keys';
 const KEYSTORE_KEY_ID = 'token-aes-gcm-v1';
 const LEGACY_KEYSTORE_KEY_ID = 'master-aes-gcm-key';
 
-const ALLOWED_PLATFORMS = new Set([
-  '',
-  'youtube',
-  'ps5',
-  'ps4',
-  'xbox',
-  'desktop',
-  'ios',
-  'android',
-  'samsung',
-  'embedded',
-]);
+const ALLOWED_PLATFORMS = new Set(['', 'ps5', 'ps4', 'xbox']);
 const ALLOWED_PAUSED_TS_MODES = new Set(['hide', 'line2', 'discord']);
 const ALLOWED_THEMES = new Set(['system', 'light', 'dark']);
 
@@ -122,6 +111,12 @@ const DEFAULT_SETTINGS = {
   autoActivityName: '',
   autoActivityPlatform: '',
   autoNameMigrated: true,
+  watchLinkEnabled: true,
+  watchButtonLabel: 'Watch Together',
+  watchLinkUrl: '',
+  showWatchButton: true,
+  linkMediaTitle: true,
+  linkCoverImage: true,
   customPresence: DEFAULT_CUSTOM_PRESENCE,
   presets: [
     {
@@ -631,6 +626,11 @@ async function getSettings() {
     rawCustom.platform = '';
   }
 
+  const resolvedWatchButtonLabel =
+    typeof stored.watchButtonLabel === 'string' && stored.watchButtonLabel.trim()
+      ? stored.watchButtonLabel.trim().slice(0, 32)
+      : 'Watch Together';
+
   return {
     ...DEFAULT_SETTINGS,
     ...stored,
@@ -643,6 +643,12 @@ async function getSettings() {
     theme,
     manuallyDisconnected: Boolean(stored.manuallyDisconnected),
     applicationId: migratedAppId,
+    watchLinkEnabled: stored.watchLinkEnabled !== false,
+    watchButtonLabel: resolvedWatchButtonLabel,
+    watchLinkUrl: typeof stored.watchLinkUrl === 'string' ? stored.watchLinkUrl.trim() : '',
+    showWatchButton: stored.showWatchButton !== false,
+    linkMediaTitle: stored.linkMediaTitle !== false,
+    linkCoverImage: stored.linkCoverImage !== false,
     customPresence: rawCustom,
     presets: Array.isArray(stored.presets) ? stored.presets : DEFAULT_SETTINGS.presets,
     scraper: normalizedScraper,
@@ -1481,6 +1487,18 @@ async function buildAutoPresenceActivity(settings) {
     ? settings.autoActivityPlatform
     : '';
 
+  const customWatchUrl = sanitizePublicUrl(settings.watchLinkUrl);
+  const activeMediaUrl = sanitizePublicUrl(media.pageUrl);
+  const resolvedWatchUrl =
+    settings.watchLinkEnabled !== false ? customWatchUrl || activeMediaUrl : '';
+  const showWatchBtn = Boolean(resolvedWatchUrl && settings.showWatchButton !== false);
+  const linkTitle = Boolean(resolvedWatchUrl && settings.linkMediaTitle !== false);
+  const linkCover = Boolean(resolvedWatchUrl && settings.linkCoverImage !== false);
+  const watchBtnLabel = truncateText(
+    (settings.watchButtonLabel || 'Watch Together').trim() || 'Watch Together',
+    32
+  );
+
   // Non-playback browsing status (main/catalog pages)
   if (media.isBrowsing && !media.hasVideo) {
     if (!settings.showBrowsingStatus) {
@@ -1491,6 +1509,7 @@ async function buildAutoPresenceActivity(settings) {
       name: truncateText(activityName, 128),
       type: 0, // Non-watching browsing status
       details: 'Browsing catalog',
+      ...(linkTitle && activeMediaUrl ? { details_url: activeMediaUrl } : {}),
       state: truncateText(
         detectedSite ? `Looking for something to watch on ${detectedSite}` : 'Looking for something to watch',
         128
@@ -1501,12 +1520,11 @@ async function buildAutoPresenceActivity(settings) {
       browseActivity.platform = platform;
     }
 
-    if (userAppId) {
+    if (userAppId && activeMediaUrl) {
       browseActivity.application_id = userAppId;
-      const safeUrl = sanitizePublicUrl(media.pageUrl);
-      if (safeUrl) {
+      if (settings.showWatchButton !== false) {
         browseActivity.buttons = ['Open Page'];
-        browseActivity.metadata = { button_urls: [safeUrl] };
+        browseActivity.metadata = { button_urls: [activeMediaUrl] };
       }
     }
 
@@ -1557,6 +1575,7 @@ async function buildAutoPresenceActivity(settings) {
     name: truncateText(activityName, 128),
     type: 3, // Watching
     details: truncateText(media.title, 128),
+    ...(linkTitle ? { details_url: resolvedWatchUrl } : {}),
     ...(stateLine ? { state: stateLine } : {}),
   };
 
@@ -1639,7 +1658,8 @@ async function buildAutoPresenceActivity(settings) {
     }
   }
 
-  const effectiveAppId = userAppId || (resolvedLarge ? ASSET_RELAY_APP_ID : '');
+  const effectiveAppId =
+    userAppId || (resolvedLarge || showWatchBtn ? ASSET_RELAY_APP_ID : '');
   if (effectiveAppId) {
     activity.application_id = effectiveAppId;
   }
@@ -1648,14 +1668,14 @@ async function buildAutoPresenceActivity(settings) {
     activity.assets = {
       large_image: resolvedLarge,
       large_text: truncateText(media.title, 128),
+      ...(linkCover ? { large_url: resolvedWatchUrl } : {}),
     };
   }
 
-  const safeUrl = sanitizePublicUrl(media.pageUrl);
-  if (effectiveAppId && safeUrl) {
-    activity.buttons = ['Watch Now'];
+  if (effectiveAppId && showWatchBtn) {
+    activity.buttons = [watchBtnLabel];
     activity.metadata = {
-      button_urls: [safeUrl],
+      button_urls: [resolvedWatchUrl],
     };
   }
 
@@ -2238,6 +2258,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (activeTrackedTabId === tabId && hasDisplayable) {
         setStatus({ activeMedia: merged });
         const stateChanged =
+          existing.pageUrl !== merged.pageUrl ||
           existing.isPaused !== merged.isPaused ||
           existing.hasVideo !== merged.hasVideo ||
           existing.isBrowsing !== merged.isBrowsing ||
@@ -2906,8 +2927,28 @@ async function fetchPublicManifest(ref = GITHUB_BRANCH) {
   return { ok: false, status: lastStatus };
 }
 
+function isStrictSemverVersion(ver) {
+  return /^\d+\.\d+(?:\.\d+)*$/.test(String(ver || '').trim());
+}
+
 async function checkGitHubForUpdate() {
   const currentVersion = chrome.runtime.getManifest().version;
+  const versionsRes = await fetchAvailableVersions();
+  if (versionsRes?.ok) {
+    const publishedTop = versionsRes.versions.find((v) => !v.isInstalledOnly) || null;
+    if (publishedTop) {
+      return {
+        ok: true,
+        currentVersion,
+        latestVersion: publishedTop.version,
+        updateAvailable: isNewerVersion(publishedTop.version, currentVersion),
+        prefix: GITHUB_SUBPATH,
+        ref: publishedTop.ref,
+        source: 'github-releases',
+      };
+    }
+  }
+
   try {
     const hit = await fetchPublicManifest(GITHUB_BRANCH);
     if (!hit.ok) {
@@ -2927,6 +2968,7 @@ async function checkGitHubForUpdate() {
       latestVersion,
       updateAvailable: isNewerVersion(latestVersion, currentVersion),
       prefix: hit.prefix,
+      ref: GITHUB_BRANCH,
       source: 'github',
     };
   } catch (err) {
@@ -2965,184 +3007,122 @@ function pickReleaseDownloadUrl(rel) {
   return `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 }
 
-async function fetchManifestVersionAtRef(ref) {
-  const prefixes = GITHUB_SUBPATH ? [GITHUB_SUBPATH, ''] : [''];
-  for (const prefix of prefixes) {
-    const rel = prefix ? `${prefix}/manifest.json` : 'manifest.json';
-    const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${encodeURIComponent(ref)}/${rel}`;
-    try {
-      const r = await fetch(rawUrl, { cache: 'no-store' });
-      if (r.ok) {
-        const manifest = await r.json();
-        if (manifest?.version) {
-          return String(manifest.version).replace(/^v/i, '').trim();
-        }
-      }
-    } catch {
-      // Ignore transient raw fetch errors
-    }
-  }
-  return '';
-}
-
-function extractVersionFromCommitMessage(msg) {
-  const firstLine = String(msg || '').split('\n')[0] || '';
-  const match = firstLine.match(/\bv(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b/i);
-  return match ? match[1] : '';
-}
-
 async function fetchAvailableVersions() {
   const currentVersion = chrome.runtime.getManifest().version;
   const ghHeaders = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
   };
-  const manifestPath = GITHUB_SUBPATH ? `${GITHUB_SUBPATH}/manifest.json` : 'manifest.json';
 
-  const [releasesResult, tagsResult, commitsResult, branchCheck] = await Promise.all([
-    fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=50`, {
-      headers: ghHeaders,
-      cache: 'no-store',
-    })
-      .then(async (r) => (r.ok ? r.json() : []))
-      .catch(() => []),
-    fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/tags?per_page=50`, {
-      headers: ghHeaders,
-      cache: 'no-store',
-    })
-      .then(async (r) => (r.ok ? r.json() : []))
-      .catch(() => []),
-    fetch(
-      `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/commits?path=${encodeURIComponent(manifestPath)}&per_page=30`,
-      {
+  let releasesResult = [];
+  let tagsResult = [];
+  let lastHttpError = 0;
+
+  try {
+    const [relRes, tagRes] = await Promise.all([
+      fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=100`, {
         headers: ghHeaders,
         cache: 'no-store',
-      }
-    )
-      .then(async (r) => (r.ok ? r.json() : []))
-      .catch(() => []),
-    checkGitHubForUpdate(),
-  ]);
+      }),
+      fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/tags?per_page=100`, {
+        headers: ghHeaders,
+        cache: 'no-store',
+      }),
+    ]);
+
+    if (relRes.ok) {
+      const parsed = await relRes.json();
+      if (Array.isArray(parsed)) releasesResult = parsed;
+    } else {
+      lastHttpError = relRes.status;
+    }
+
+    if (tagRes.ok) {
+      const parsed = await tagRes.json();
+      if (Array.isArray(parsed)) tagsResult = parsed;
+    } else if (!lastHttpError) {
+      lastHttpError = tagRes.status;
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      currentVersion,
+      error: err instanceof Error ? err.message : 'Network error loading releases and tags.',
+      versions: [],
+    };
+  }
 
   const byVersion = new Map();
 
-  // 1. Live branch HEAD version (latest on main)
-  if (branchCheck?.ok && branchCheck.latestVersion) {
-    const branchVer = String(branchCheck.latestVersion).replace(/^v/i, '').trim();
-    if (branchVer) {
-      byVersion.set(branchVer, {
-        version: branchVer,
-        ref: GITHUB_BRANCH,
-        releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`,
+  // 1. Published GitHub Releases (non-draft)
+  for (const rel of releasesResult) {
+    if (!rel || rel.draft || !rel.tag_name) continue;
+    const tagName = String(rel.tag_name).trim();
+    const version = tagName.replace(/^v/i, '').trim();
+    if (!isStrictSemverVersion(version)) continue;
+
+    byVersion.set(version, {
+      version,
+      ref: tagName,
+      releaseUrl: pickReleaseDownloadUrl(rel),
+      publishedAt: rel.published_at || '',
+      prerelease: Boolean(rel.prerelease),
+      isInstalledOnly: false,
+    });
+  }
+
+  // 2. Git Tags (adds tags that don't have an explicit Release object or fills in ref)
+  for (const tag of tagsResult) {
+    const rawName = String(tag?.name || '').trim();
+    const version = rawName.replace(/^v/i, '').trim();
+    if (!isStrictSemverVersion(version)) continue;
+
+    if (!byVersion.has(version)) {
+      byVersion.set(version, {
+        version,
+        ref: rawName,
+        releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${encodeURIComponent(rawName)}`,
         publishedAt: '',
         prerelease: false,
+        isInstalledOnly: false,
       });
     }
   }
 
-  // 2. Historical manifest.json commits (covers auto-bumped versions without separate tags/releases)
-  if (Array.isArray(commitsResult) && commitsResult.length > 0) {
-    const commitSlice = commitsResult.slice(0, 25);
-    const commitEntries = await Promise.all(
-      commitSlice.map(async (c) => {
-        const sha = c?.sha;
-        if (!sha) return null;
-        const rawVer = await fetchManifestVersionAtRef(sha);
-        const version = rawVer || extractVersionFromCommitMessage(c?.commit?.message);
-        if (!version) return null;
-        return {
-          version,
-          sha,
-          date: c?.commit?.committer?.date || c?.commit?.author?.date || '',
-        };
-      })
-    );
-
-    for (const item of commitEntries) {
-      if (!item) continue;
-      if (!byVersion.has(item.version)) {
-        byVersion.set(item.version, {
-          version: item.version,
-          ref: item.sha,
-          releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/tree/${encodeURIComponent(item.sha)}/${GITHUB_SUBPATH}`,
-          publishedAt: item.date,
-          prerelease: false,
-        });
-      }
-    }
+  if (byVersion.size === 0 && lastHttpError) {
+    const error =
+      lastHttpError === 403
+        ? 'GitHub API rate limit reached. Please try again in a minute.'
+        : `GitHub API returned HTTP ${lastHttpError}.`;
+    return { ok: false, currentVersion, error, versions: [] };
   }
 
-  // 3. Published GitHub Releases (attach downloadable .zip links or add any release-only versions)
-  if (Array.isArray(releasesResult)) {
-    for (const rel of releasesResult) {
-      if (!rel || rel.draft || !rel.tag_name) continue;
-      const tagVersion = String(rel.tag_name).replace(/^v/i, '').trim();
-      if (!tagVersion) continue;
-      const releaseUrl = pickReleaseDownloadUrl(rel);
-      const existing = byVersion.get(tagVersion);
-      if (existing) {
-        if (releaseUrl) existing.releaseUrl = releaseUrl;
-        if (rel.published_at) existing.publishedAt = rel.published_at;
-        existing.prerelease = Boolean(rel.prerelease);
-      } else {
-        const verifiedVer = (await fetchManifestVersionAtRef(rel.tag_name)) || tagVersion;
-        if (!byVersion.has(verifiedVer)) {
-          byVersion.set(verifiedVer, {
-            version: verifiedVer,
-            ref: rel.tag_name,
-            releaseUrl,
-            publishedAt: rel.published_at || '',
-            prerelease: Boolean(rel.prerelease),
-          });
-        }
-      }
-    }
-  }
-
-  // 4. Git Tags fallback
-  if (Array.isArray(tagsResult)) {
-    for (const tag of tagsResult) {
-      const rawName = String(tag?.name || '').trim();
-      const tagVersion = rawName.replace(/^v/i, '').trim();
-      if (!tagVersion || !/^\d+\.\d+/.test(tagVersion)) continue;
-      if (!byVersion.has(tagVersion)) {
-        const ref = tag?.commit?.sha || rawName;
-        const verifiedVer = (await fetchManifestVersionAtRef(ref)) || tagVersion;
-        if (!byVersion.has(verifiedVer)) {
-          byVersion.set(verifiedVer, {
-            version: verifiedVer,
-            ref,
-            releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${encodeURIComponent(rawName)}`,
-            publishedAt: '',
-            prerelease: false,
-          });
-        }
-      }
-    }
-  }
-
-  // 5. Always include currently installed version
+  // 3. Ensure currently installed local version is still represented in the list
   if (!byVersion.has(currentVersion)) {
     byVersion.set(currentVersion, {
       version: currentVersion,
-      ref: GITHUB_BRANCH,
+      ref: '',
       releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`,
       publishedAt: '',
       prerelease: false,
+      isInstalledOnly: true,
     });
   }
 
-  const versions = Array.from(byVersion.values())
-    .sort((a, b) => compareVersionsDesc(a.version, b.version))
-    .map((entry, idx) => ({
-      ...entry,
-      isCurrent: entry.version === currentVersion,
-      isNewer: isNewerVersion(entry.version, currentVersion),
-      isOlder: isNewerVersion(currentVersion, entry.version),
-      isLatest: idx === 0,
-    }));
+  const sorted = Array.from(byVersion.values()).sort((a, b) =>
+    compareVersionsDesc(a.version, b.version)
+  );
+  const topPublished = sorted.find((v) => !v.isInstalledOnly) || sorted[0];
 
-  const topVersion = versions[0]?.version || branchCheck?.latestVersion || currentVersion;
+  const versions = sorted.map((entry) => ({
+    ...entry,
+    isCurrent: entry.version === currentVersion,
+    isNewer: !entry.isInstalledOnly && isNewerVersion(entry.version, currentVersion),
+    isOlder: isNewerVersion(currentVersion, entry.version),
+    isLatest: Boolean(topPublished && entry.version === topPublished.version && !entry.isInstalledOnly),
+  }));
+
+  const topVersion = topPublished?.version || currentVersion;
   return {
     ok: true,
     currentVersion,
@@ -3152,25 +3132,26 @@ async function fetchAvailableVersions() {
   };
 }
 
-async function fetchGitHubUpdateBundle(targetRef = GITHUB_BRANCH, expectedVersion = '') {
-  const manifestRes = await fetchPublicManifest(targetRef);
-  let resolvedRef = targetRef;
+async function fetchGitHubUpdateBundle(targetRef = '', expectedVersion = '') {
+  const effectiveRef = targetRef || (expectedVersion ? `v${expectedVersion.replace(/^v/i, '')}` : GITHUB_BRANCH);
+  const manifestRes = await fetchPublicManifest(effectiveRef);
+  let resolvedRef = effectiveRef;
   let prefix = manifestRes.ok ? manifestRes.prefix : GITHUB_SUBPATH;
   let resolvedVersion = manifestRes.ok
     ? String(manifestRes.manifest.version || expectedVersion || chrome.runtime.getManifest().version)
     : expectedVersion;
 
-  if (!manifestRes.ok && targetRef !== GITHUB_BRANCH) {
+  if (!manifestRes.ok && !targetRef && !expectedVersion) {
     const fallbackCheck = await checkGitHubForUpdate();
     if (!fallbackCheck.ok) return fallbackCheck;
-    resolvedRef = GITHUB_BRANCH;
+    resolvedRef = fallbackCheck.ref || GITHUB_BRANCH;
     prefix = fallbackCheck.prefix;
     resolvedVersion = fallbackCheck.latestVersion;
   } else if (!manifestRes.ok) {
     return {
       ok: false,
       currentVersion: chrome.runtime.getManifest().version,
-      error: `Release manifest not found (${GITHUB_OWNER}/${GITHUB_REPO}, ${targetRef}).`,
+      error: `Release files not found for tag ${effectiveRef}.`,
     };
   }
 
@@ -3332,6 +3313,7 @@ async function attemptSilentAutoUpdate({
   const cleanTargetVersion = String(targetVersion || '').replace(/^v/i, '').trim();
   const hasExplicitTarget = Boolean(cleanTargetVersion || targetRef);
 
+  let resolvedDefaultRef = targetRef;
   if (!hasExplicitTarget) {
     const check = await checkGitHubForUpdate();
     if (!check.ok) {
@@ -3346,6 +3328,7 @@ async function attemptSilentAutoUpdate({
         latestVersion: check.latestVersion,
       };
     }
+    resolvedDefaultRef = check.ref || `v${check.latestVersion}`;
   } else if (cleanTargetVersion === currentVersion && !forceEvenIfSame) {
     return {
       ok: true,
@@ -3356,7 +3339,7 @@ async function attemptSilentAutoUpdate({
     };
   }
 
-  const desiredRef = targetRef || (cleanTargetVersion ? `v${cleanTargetVersion}` : GITHUB_BRANCH);
+  const desiredRef = resolvedDefaultRef || (cleanTargetVersion ? `v${cleanTargetVersion}` : GITHUB_BRANCH);
   const bundle = await fetchGitHubUpdateBundle(desiredRef, cleanTargetVersion);
   const resolvedVersion = bundle?.version || cleanTargetVersion || currentVersion;
 

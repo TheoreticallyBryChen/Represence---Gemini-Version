@@ -1,0 +1,184 @@
+name: Fix Extension Version Jump
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseline_version:
+        description: 'Highest clean release version to preserve (e.g. 1.0.7)'
+        required: true
+        default: '1.0.7'
+      target_version:
+        description: 'Exact version to restore and release next (e.g. 1.0.8)'
+        required: true
+        default: '1.0.8'
+
+permissions:
+  contents: write
+
+jobs:
+  repair-extension-versioning:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Clean up jumped GitHub Releases and Tags above baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPO: ${{ github.repository }}
+          BASELINE_VER: ${{ inputs.baseline_version }}
+          TARGET_VER: ${{ inputs.target_version }}
+        run: |
+          git fetch --tags origin --prune || true
+          node - <<'EOF'
+          const { execFileSync } = require('node:child_process');
+
+          const repo = process.env.GITHUB_REPO;
+          const token = process.env.GH_TOKEN;
+          const baseline = String(process.env.BASELINE_VER || '1.0.7').replace(/^v/i, '').trim();
+          const target = String(process.env.TARGET_VER || '1.0.8').replace(/^v/i, '').trim();
+
+          if (!/^\d+\.\d+\.\d+$/.test(baseline) || !/^\d+\.\d+\.\d+$/.test(target)) {
+            throw new Error(`Versions must use X.Y.Z format (got baseline=${baseline}, target=${target})`);
+          }
+
+          function cmpSemver(a, b) {
+            const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+            const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+            for (let i = 0; i < 3; i++) {
+              if (pa[i] !== pb[i]) return pa[i] - pb[i];
+            }
+            return 0;
+          }
+
+          if (cmpSemver(target, baseline) <= 0) {
+            throw new Error(`target_version (${target}) must be greater than baseline_version (${baseline})`);
+          }
+
+          const headers = {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${token}`,
+            'X-GitHub-Api-Version': '2022-11-28',
+            'User-Agent': 'represence-version-repair',
+          };
+
+          async function run() {
+            // 1. Delete releases strictly newer than baseline
+            const relRes = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, { headers });
+            if (!relRes.ok) {
+              throw new Error(`Failed to list releases: HTTP ${relRes.status}`);
+            }
+            const releases = await relRes.json();
+            for (const rel of releases) {
+              const rawTag = String(rel.tag_name || '').trim();
+              const ver = rawTag.replace(/^v/i, '').trim();
+              if (/^\d+\.\d+\.\d+$/.test(ver) && cmpSemver(ver, baseline) > 0) {
+                console.log(`Deleting jumped release ${rawTag} (id ${rel.id})`);
+                const del = await fetch(`https://api.github.com/repos/${repo}/releases/${rel.id}`, {
+                  method: 'DELETE',
+                  headers,
+                });
+                if (!del.ok && del.status !== 404) {
+                  throw new Error(`Failed deleting release ${rel.id}: HTTP ${del.status}`);
+                }
+              }
+            }
+
+            // 2. Delete remote + local tags strictly newer than baseline
+            const localTags = execFileSync('git', ['tag', '-l'], { encoding: 'utf8' })
+              .split(/\r?\n/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+            for (const rawTag of localTags) {
+              const ver = rawTag.replace(/^v/i, '').trim();
+              if (/^\d+\.\d+\.\d+$/.test(ver) && cmpSemver(ver, baseline) > 0) {
+                console.log(`Deleting jumped tag ${rawTag}`);
+                try {
+                  execFileSync('git', ['push', 'origin', '--delete', rawTag], { stdio: 'inherit' });
+                } catch {
+                  // Ignore if already absent remotely
+                }
+                execFileSync('git', ['tag', '-d', rawTag], { stdio: 'inherit' });
+              }
+            }
+          }
+
+          run().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
+
+      - name: Update extension files to target version
+        env:
+          TARGET_VER: ${{ inputs.target_version }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const ver = String(process.env.TARGET_VER || '1.0.8').replace(/^v/i, '').trim();
+
+          const manifestPath = './public/represence-extension/manifest.json';
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          manifest.version = ver;
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+
+          const optPath = './public/represence-extension/options.html';
+          if (fs.existsSync(optPath)) {
+            const opt = fs.readFileSync(optPath, 'utf8').replace(
+              /(id="extVersionBadge"[^>]*>)v\d+\.\d+\.\d+/g,
+              `$1v${ver}`
+            );
+            fs.writeFileSync(optPath, opt);
+          }
+
+          const updaterPath = './lib/github-updater.ts';
+          if (fs.existsSync(updaterPath)) {
+            const up = fs.readFileSync(updaterPath, 'utf8').replace(/'\d+\.\d+\.\d+'/g, `'${ver}'`);
+            fs.writeFileSync(updaterPath, up);
+          }
+          EOF
+
+      - name: Package repaired .zip extension releases
+        env:
+          TARGET_VER: ${{ inputs.target_version }}
+        run: |
+          VER=$(echo "${{ inputs.target_version }}" | sed 's/^v//')
+          mkdir -p dist
+          (cd public && zip -r "../dist/represence-extension-v${VER}.zip" represence-extension)
+          (cd public/represence-extension && zip -r "../../dist/represence-cws-v${VER}.zip" . -x "README.md" "icons/generate-icons.html")
+
+      - name: Commit repaired version on main
+        env:
+          TARGET_VER: ${{ inputs.target_version }}
+        run: |
+          VER=$(echo "${{ inputs.target_version }}" | sed 's/^v//')
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/represence-extension/manifest.json public/represence-extension/options.html lib/github-updater.ts
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(extension): repair release sequence to v${VER} [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - name: Publish clean GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ inputs.target_version }}
+          name: Represence v${{ inputs.target_version }}
+          generate_release_notes: true
+          body: |
+            ### Manual Install / Update in Chrome
+            1. Download **`represence-extension-v${{ inputs.target_version }}.zip`** below and extract it (Chrome blocks drag-and-drop `.crx` installs outside the Chrome Web Store with `CRX_REQUIRED_PROOF_MISSING`).
+            2. Open `chrome://extensions`, enable **Developer mode**, and select **Load unpacked** on the extracted `represence-extension` folder (or link the folder once in **Updates & Maintenance** for silent updates).
+          files: |
+            dist/represence-extension-v${{ inputs.target_version }}.zip
+            dist/represence-cws-v${{ inputs.target_version }}.zip

@@ -6,40 +6,16 @@ const ACTIVITY_TYPE_VERBS = {
   5: 'Competing in',
 };
 
-const YOUTUBE_LOGO_PATH =
-  'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z';
-
 const PLAYSTATION_LOGO_PATH =
   'M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z';
 
 const XBOX_LOGO_PATH =
   'M4.797 15.485c1.124-2.52 3.2-5.44 4.487-6.962-1.248-1.246-2.162-1.931-2.818-2.3A7.977 7.977 0 0 0 4 12c0 1.25.286 2.432.797 3.485zm4.051-10.84C10.448 5.05 12 5.959 12 5.959v-.005s1.552-.904 3.151-1.31A7.974 7.974 0 0 0 12 4c-1.12 0-2.185.23-3.152.645zm8.686 1.578c-.655.37-1.568 1.055-2.816 2.3 1.287 1.523 3.362 4.441 4.486 6.961A7.968 7.968 0 0 0 20 12c0-2.27-.946-4.32-2.466-5.777zm.408 11.133c-1.403-2.236-4.09-4.944-5.942-6.343-1.85 1.4-4.539 4.108-5.941 6.345A7.98 7.98 0 0 0 12 20a7.98 7.98 0 0 0 5.942-2.644zM12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z';
 
-const DESKTOP_LOGO_PATH =
-  'M4 3a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7v2H8a1 1 0 1 0 0 2h8a1 1 0 1 0 0-2h-3v-2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H4zm0 2h16v10H4V5z';
-
-const IOS_LOGO_PATH =
-  'M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83zM13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z';
-
-const ANDROID_LOGO_PATH =
-  'M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z';
-
-const SAMSUNG_LOGO_PATH =
-  'M7 2a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H7zm3.5 1.25h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1 0-1zM7 5.5h10v13.5H7V5.5z';
-
-const EMBEDDED_LOGO_PATH =
-  'M13.13 22.19L11.5 18.36C13.07 17.78 14.54 17 15.9 16.09L13.13 22.19zM5.64 12.5L1.81 10.87L7.91 8.1C7 9.46 6.22 10.93 5.64 12.5zM21.61 2.39C21.61 2.39 16.66.27 11 5.93C8.81 8.12 7.5 10.53 6.65 12.64C6.37 13.39 6.56 14.21 7.11 14.77L9.24 16.89C9.79 17.45 10.61 17.63 11.36 17.35C13.5 16.53 15.88 15.19 18.07 13C23.73 7.34 21.61 2.39 21.61 2.39zM14.54 9.46C13.76 8.68 13.76 7.41 14.54 6.63C15.32 5.85 16.59 5.85 17.37 6.63C18.14 7.41 18.15 8.68 17.37 9.46C16.59 10.24 15.32 10.24 14.54 9.46zM6.24 22L9.88 18.36C9.54 18.27 9.21 18.12 8.91 17.91L4.83 22H6.24zM2 22H3.41L8.18 17.24L6.76 15.83L2 20.59V22zM2 19.17L6.09 15.09C5.88 14.79 5.73 14.46 5.64 14.12L2 17.76V19.17z';
-
 const PLATFORM_META = {
-  youtube: { label: 'YouTube', paths: [YOUTUBE_LOGO_PATH] },
   ps5: { label: 'PlayStation 5', paths: [PLAYSTATION_LOGO_PATH] },
   ps4: { label: 'PlayStation 4', paths: [PLAYSTATION_LOGO_PATH] },
   xbox: { label: 'Xbox', paths: [XBOX_LOGO_PATH] },
-  desktop: { label: 'Desktop', paths: [DESKTOP_LOGO_PATH] },
-  ios: { label: 'iOS', paths: [IOS_LOGO_PATH] },
-  android: { label: 'Android', paths: [ANDROID_LOGO_PATH] },
-  samsung: { label: 'Samsung', paths: [SAMSUNG_LOGO_PATH] },
-  embedded: { label: 'Embedded', paths: [EMBEDDED_LOGO_PATH] },
 };
 
 const els = {
@@ -55,6 +31,7 @@ const els = {
   previewTypeLabel: document.getElementById('previewTypeLabel'),
   previewPlatformBadge: document.getElementById('previewPlatformBadge'),
   previewTimer: document.getElementById('previewTimer'),
+  previewArtLink: document.getElementById('previewArtLink'),
   previewArtImg: document.getElementById('previewArtImg'),
   previewArtFallback: document.getElementById('previewArtFallback'),
   previewTitle: document.getElementById('previewTitle'),
@@ -346,17 +323,62 @@ function renderPlatformBadge(platformKey) {
   target.hidden = false;
 }
 
-function setButtons(labels) {
+function setPopupTitle(text, linkUrl) {
+  const el = els.previewTitle;
+  const safeHref = isSafeHttpUrl(linkUrl) ? linkUrl.trim() : '';
+  if (safeHref) {
+    const a = document.createElement('a');
+    a.className = 'preview-title-link';
+    a.href = safeHref;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.title = safeHref;
+    a.textContent = text;
+    el.replaceChildren(a);
+  } else {
+    el.textContent = text;
+  }
+}
+
+function setPopupArtLink(linkUrl, tooltip) {
+  const linkEl = els.previewArtLink;
+  if (!linkEl) return;
+  const safeHref = isSafeHttpUrl(linkUrl) ? linkUrl.trim() : '';
+  if (safeHref) {
+    linkEl.href = safeHref;
+    linkEl.title = tooltip || safeHref;
+  } else {
+    linkEl.removeAttribute('href');
+    linkEl.removeAttribute('title');
+  }
+}
+
+function setButtons(items) {
   els.previewButtons.replaceChildren();
-  if (!labels || labels.length === 0) {
+  const normalized = (items || [])
+    .map((item) =>
+      typeof item === 'string'
+        ? { label: item.trim(), url: '' }
+        : { label: String(item?.label || '').trim(), url: String(item?.url || '').trim() }
+    )
+    .filter((item) => item.label.length > 0);
+
+  if (normalized.length === 0) {
     els.previewButtons.hidden = true;
     return;
   }
-  labels.forEach((label) => {
-    const div = document.createElement('div');
-    div.className = 'preview-btn-item';
-    div.textContent = label;
-    els.previewButtons.appendChild(div);
+  normalized.forEach(({ label, url }) => {
+    const safeUrl = isSafeHttpUrl(url) ? url : '';
+    const el = document.createElement(safeUrl ? 'a' : 'div');
+    el.className = 'preview-btn-item';
+    el.textContent = label;
+    if (safeUrl) {
+      el.href = safeUrl;
+      el.target = '_blank';
+      el.rel = 'noopener noreferrer';
+      el.title = safeUrl;
+    }
+    els.previewButtons.appendChild(el);
   });
   els.previewButtons.hidden = false;
 }
@@ -383,10 +405,16 @@ function renderPreview(status, settings) {
     const verb = ACTIVITY_TYPE_VERBS[Number(c.type ?? 3)] || 'Watching';
     els.previewTypeLabel.textContent = `${verb} ${c.name || 'Represence'}`;
     renderPlatformBadge(c.platform || '');
-    els.previewTitle.textContent = c.name || 'Represence';
-    els.previewDetails.textContent = c.details || 'Custom Presence';
-    els.previewState.textContent = c.state || '';
+    const line1 = (c.details || '').trim();
+    const line2 = (c.state || '').trim();
+    setPopupTitle(line1, line1 ? c.detailsUrl : '');
+    els.previewTitle.hidden = !line1;
+    els.previewDetails.textContent = line2;
+    els.previewDetails.hidden = !line2;
+    els.previewState.textContent = '';
+    els.previewState.hidden = true;
 
+    setPopupArtLink(c.largeImageLinkUrl, c.largeImageText || c.largeImageLinkUrl);
     if (isSafeHttpUrl(c.largeImageUrl)) {
       els.previewArtImg.src = c.largeImageUrl;
       els.previewArtImg.hidden = false;
@@ -406,7 +434,10 @@ function renderPreview(status, settings) {
       els.previewTimer.textContent = 'No timer';
     }
 
-    const btns = [c.button1Label, c.button2Label].filter((b) => b && b.trim());
+    const btns = [
+      c.button1Label?.trim() ? { label: c.button1Label.trim(), url: c.button1Url } : null,
+      c.button2Label?.trim() ? { label: c.button2Label.trim(), url: c.button2Url } : null,
+    ].filter(Boolean);
     setButtons(btns);
     return;
   }
@@ -416,27 +447,48 @@ function renderPreview(status, settings) {
   const headerTarget = (settings.autoActivityName || media?.siteName || '').trim();
   renderPlatformBadge(settings.autoActivityPlatform || '');
 
+  const watchLinkEnabled = settings.watchLinkEnabled !== false;
+  const safeCustomWatchUrl = isSafeHttpUrl(settings.watchLinkUrl) ? settings.watchLinkUrl.trim() : '';
+  const safeActiveMediaUrl = isSafeHttpUrl(media?.pageUrl) ? media.pageUrl.trim() : '';
+  const resolvedWatchUrl = watchLinkEnabled ? safeCustomWatchUrl || safeActiveMediaUrl : '';
+  const watchBtnLabel = (settings.watchButtonLabel || 'Watch Together').trim() || 'Watch Together';
+  const showWatchBtnSetting = settings.showWatchButton !== false;
+  const linkTitleSetting = settings.linkMediaTitle !== false;
+  const linkCoverSetting = settings.linkCoverImage !== false;
+
   if (media?.isBrowsing && !media?.hasVideo) {
     els.previewTypeLabel.textContent = headerTarget ? `Playing ${headerTarget}` : 'Playing Represence';
-    els.previewTitle.textContent = 'Browsing catalog';
+    setPopupTitle('Browsing catalog', linkTitleSetting ? safeActiveMediaUrl : '');
+    els.previewTitle.hidden = false;
     els.previewDetails.textContent = media.siteName
       ? `Looking for something to watch on ${media.siteName}`
       : 'Looking for something to watch';
+    els.previewDetails.hidden = false;
     els.previewState.textContent = 'Catalog';
+    els.previewState.hidden = false;
     els.previewTimer.textContent = '';
+    setPopupArtLink('', '');
     els.previewArtImg.hidden = true;
     els.previewArtFallback.hidden = false;
     els.previewProgressWrap.hidden = true;
-    setButtons(settings.applicationId ? ['Open Page'] : []);
+    setButtons(
+      settings.applicationId && showWatchBtnSetting && safeActiveMediaUrl
+        ? [{ label: 'Open Page', url: safeActiveMediaUrl }]
+        : []
+    );
     return;
   }
 
   if (!media || !media.title) {
     els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
-    els.previewTitle.textContent = 'No active playback detected';
+    setPopupTitle('No active playback detected', '');
+    els.previewTitle.hidden = false;
     els.previewDetails.textContent = 'Open a supported site or switch to Custom';
+    els.previewDetails.hidden = false;
     els.previewState.textContent = 'Idle';
+    els.previewState.hidden = false;
     els.previewTimer.textContent = '00:00';
+    setPopupArtLink('', '');
     els.previewArtImg.hidden = true;
     els.previewArtFallback.hidden = false;
     els.previewProgressWrap.hidden = true;
@@ -445,7 +497,12 @@ function renderPreview(status, settings) {
   }
 
   els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
-  els.previewTitle.textContent = media.title;
+  setPopupTitle(media.title, linkTitleSetting ? resolvedWatchUrl : '');
+  els.previewTitle.hidden = false;
+  setPopupArtLink(
+    linkCoverSetting ? resolvedWatchUrl : '',
+    linkCoverSetting && resolvedWatchUrl ? media.title || resolvedWatchUrl : ''
+  );
   const pausedMode = settings.pausedTimestampMode || 'hide';
   const hasRawDuration = Number.isFinite(media.duration) && media.duration > 0;
   const hasDuration = (settings.showProgressBar || (media.isPaused && pausedMode === 'discord')) && hasRawDuration;
@@ -473,7 +530,9 @@ function renderPreview(status, settings) {
   } else {
     els.previewDetails.textContent = descPart;
   }
+  els.previewDetails.hidden = !els.previewDetails.textContent;
   els.previewState.textContent = media.isPaused ? 'Paused' : 'Playing';
+  els.previewState.hidden = false;
 
   if (isSafeHttpUrl(media.coverUrl)) {
     els.previewArtImg.src = media.coverUrl;
@@ -510,7 +569,9 @@ function renderPreview(status, settings) {
     els.previewTimer.textContent = formatDuration(displayElapsed);
   }
 
-  setButtons(['Watch Now']);
+  setButtons(
+    showWatchBtnSetting && resolvedWatchUrl ? [{ label: watchBtnLabel, url: resolvedWatchUrl }] : []
+  );
 }
 
 function renderPresets(presets, activeCustom) {
@@ -793,6 +854,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     'mode',
     'autoActivityName',
     'autoActivityPlatform',
+    'watchLinkEnabled',
+    'watchButtonLabel',
+    'watchLinkUrl',
+    'showWatchButton',
+    'linkMediaTitle',
+    'linkCoverImage',
     'customPresence',
     'presets',
   ];

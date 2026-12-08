@@ -103,15 +103,9 @@
                   <label for="autoActivityPlatform">Activity Platform Badge</label>
                   <select id="autoActivityPlatform" class="input">
                     <option value="">None (Default)</option>
-                    <option value="youtube">YouTube</option>
                     <option value="ps5">PlayStation 5</option>
                     <option value="ps4">PlayStation 4</option>
                     <option value="xbox">Xbox</option>
-                    <option value="desktop">Desktop</option>
-                    <option value="ios">iOS</option>
-                    <option value="android">Android</option>
-                    <option value="samsung">Samsung</option>
-                    <option value="embedded">Embedded</option>
                   </select>
                 </div>
               </div>
@@ -179,7 +173,7 @@
                 <button id="resetTimerBtn" class="btn-secondary" type="button">Reset Timer</button>
               </div>
 
-              <div class="form-grid two-col" style="margin-top: 16px;">
+              <div class="form-grid two-col activity-identity-row" style="margin-top: 16px;">
                 <div class="field">
                   <label for="studioActivityType">Activity Type</label>
                   <select id="studioActivityType" class="input">
@@ -200,15 +194,9 @@
                 <label for="customActivityPlatform">Activity Platform Badge</label>
                 <select id="customActivityPlatform" class="input">
                   <option value="">None (Default)</option>
-                  <option value="youtube">YouTube</option>
                   <option value="ps5">PlayStation 5</option>
                   <option value="ps4">PlayStation 4</option>
                   <option value="xbox">Xbox</option>
-                  <option value="desktop">Desktop</option>
-                  <option value="ios">iOS</option>
-                  <option value="android">Android</option>
-                  <option value="samsung">Samsung</option>
-                  <option value="embedded">Embedded</option>
                 </select>
               </div>
 
@@ -527,6 +515,75 @@
                   <input id="connBrowsingStatus" type="checkbox" class="switch-input" />
                   <span class="switch-track"></span>
                 </label>
+              </div>
+
+              <div class="sub-divider">
+                <div class="sub-title">Watch Together Link</div>
+                <p class="toggle-desc" style="margin: 3px 0 12px;">
+                  Bring Discord visitors directly to what you are watching when they click the action button, media title, or cover artwork.
+                </p>
+
+                <div class="toggles-stack" style="border-top: none; padding-top: 0;">
+                  <label class="toggle-row">
+                    <div>
+                      <div class="toggle-title">Enable Watch Together link</div>
+                      <div class="toggle-desc">Uses your active playback URL automatically (such as YouTube videos) unless a custom room link is set below.</div>
+                    </div>
+                    <input id="connWatchLinkEnabled" type="checkbox" class="switch-input" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+
+                <div class="form-grid two-col" style="margin-top: 14px;">
+                  <div class="field">
+                    <label for="connWatchButtonLabel">Button Label</label>
+                    <input
+                      id="connWatchButtonLabel"
+                      type="text"
+                      class="input"
+                      maxlength="32"
+                      placeholder="Watch Together"
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="connWatchLinkUrl">Watch Together Room URL (Optional)</label>
+                    <input
+                      id="connWatchLinkUrl"
+                      type="url"
+                      class="input mono"
+                      placeholder="Blank = active tab URL (e.g. youtube.com/watch?v=...)"
+                    />
+                  </div>
+                </div>
+
+                <div class="toggles-stack" style="margin-top: 14px;">
+                  <label class="toggle-row">
+                    <div>
+                      <div class="toggle-title">Show Watch button on presence</div>
+                      <div class="toggle-desc">Display a clickable Watch button underneath your Discord activity.</div>
+                    </div>
+                    <input id="connShowWatchButton" type="checkbox" class="switch-input" />
+                    <span class="switch-track"></span>
+                  </label>
+
+                  <label class="toggle-row">
+                    <div>
+                      <div class="toggle-title">Make media title clickable</div>
+                      <div class="toggle-desc">Clicking Line 1 (media title) opens what you are watching.</div>
+                    </div>
+                    <input id="connLinkMediaTitle" type="checkbox" class="switch-input" />
+                    <span class="switch-track"></span>
+                  </label>
+
+                  <label class="toggle-row">
+                    <div>
+                      <div class="toggle-title">Make cover artwork clickable</div>
+                      <div class="toggle-desc">Clicking the cover artwork opens what you are watching.</div>
+                    </div>
+                    <input id="connLinkCoverImage" type="checkbox" class="switch-input" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
               </div>
 
               <div class="actions-bar">

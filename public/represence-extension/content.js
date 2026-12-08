@@ -674,7 +674,7 @@
     const isPaused = video ? Boolean(video.paused || video.ended) : false;
     const durationVal = video && Number.isFinite(video.duration) ? Number(video.duration) : 0;
     const stateKey = isTopFrame
-      ? `${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`
+      ? `${location.href}|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`
       : `${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`;
     const stateChanged = stateKey !== lastSentKey;
 
@@ -803,6 +803,7 @@
   wrapHistoryMethod('replaceState');
   window.addEventListener('popstate', () => setTimeout(() => scanDom(true), 200));
   window.addEventListener('hashchange', () => setTimeout(() => scanDom(true), 200));
+  window.addEventListener('yt-navigate-finish', () => setTimeout(() => scanDom(true), 250));
   window.addEventListener('beforeunload', () => {
     if (isTopFrame) {
       safeSendMessage({ type: 'ANIME_MEDIA_CLEARED' });

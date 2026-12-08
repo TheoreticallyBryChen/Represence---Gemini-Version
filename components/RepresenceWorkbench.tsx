@@ -55,16 +55,18 @@ interface PresetItem {
 
 const PLATFORM_OPTIONS: { value: ActivityPlatform; label: string }[] = [
   { value: '', label: 'None (Default)' },
-  { value: 'youtube', label: 'YouTube' },
   { value: 'ps5', label: 'PlayStation 5' },
   { value: 'ps4', label: 'PlayStation 4' },
   { value: 'xbox', label: 'Xbox' },
-  { value: 'desktop', label: 'Desktop' },
-  { value: 'ios', label: 'iOS' },
-  { value: 'android', label: 'Android' },
-  { value: 'samsung', label: 'Samsung' },
-  { value: 'embedded', label: 'Embedded' },
 ];
+
+const WORKBENCH_TYPE_VERBS: Record<number, string> = {
+  0: 'Playing',
+  1: 'Streaming',
+  2: 'Listening to',
+  3: 'Watching',
+  5: 'Competing in',
+};
 
 const INITIAL_PRESETS: PresetItem[] = [
   {
@@ -564,6 +566,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [pausedTimestampMode, setPausedTimestampMode] = useState<PausedTimestampMode>('hide');
   const [showBrowsingStatus, setShowBrowsingStatus] = useState(true);
   const [rpcEnabled, setRpcEnabled] = useState(true);
+  const [watchLinkEnabled, setWatchLinkEnabled] = useState(true);
+  const [watchButtonLabel, setWatchButtonLabel] = useState('Watch Together');
+  const [watchLinkUrl, setWatchLinkUrl] = useState('');
+  const [showWatchButton, setShowWatchButton] = useState(true);
+  const [linkMediaTitle, setLinkMediaTitle] = useState(true);
+  const [linkCoverImage, setLinkCoverImage] = useState(true);
 
   // Custom Presence state
   const [activityType, setActivityType] = useState<0 | 1 | 2 | 3 | 5>(3);
@@ -709,6 +717,16 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const previewData: PresencePreviewData = useMemo(() => {
     if (mode === 'auto') {
       const resolvedHeaderName = autoActivityName.trim() || detectedSiteName || 'Represence';
+      const safeCustomWatchUrl = /^https?:\/\//i.test(watchLinkUrl.trim())
+        ? watchLinkUrl.trim()
+        : '';
+      const safeMediaPageUrl = /^https?:\/\//i.test(mediaPageUrl.trim())
+        ? mediaPageUrl.trim()
+        : '';
+      const resolvedAutoWatchUrl = watchLinkEnabled
+        ? safeCustomWatchUrl || safeMediaPageUrl
+        : '';
+      const effectiveWatchBtnLabel = watchButtonLabel.trim() || 'Watch Together';
 
       if (isBrowsingSim && showBrowsingStatus) {
         return {
@@ -718,11 +736,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           activityName: resolvedHeaderName,
           activityPlatform: autoActivityPlatform,
           details: 'Browsing catalog',
+          detailsUrl: linkMediaTitle ? safeMediaPageUrl : '',
           state: detectedSiteName
             ? `Looking for something to watch on ${detectedSiteName}`
             : 'Looking for something to watch',
           largeImageUrl: '',
           largeImageText: resolvedHeaderName,
+          largeImageLinkUrl: '',
           smallImageUrl: '',
           smallImageText: '',
           timestampMode: 'none',
@@ -732,8 +752,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           isPaused: false,
           isBrowsing: true,
           showProgressBar: false,
-          button1Label: 'Open Page',
-          button1Url: mediaPageUrl,
+          button1Label: showWatchButton && safeMediaPageUrl ? 'Open Page' : '',
+          button1Url: showWatchButton && safeMediaPageUrl ? safeMediaPageUrl : '',
           button2Label: '',
           button2Url: '',
         };
@@ -770,9 +790,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         activityName: resolvedHeaderName,
         activityPlatform: autoActivityPlatform,
         details: mediaTitle || 'Media Title',
+        detailsUrl: linkMediaTitle ? resolvedAutoWatchUrl : '',
         state: stateText,
         largeImageUrl: effectiveAutoCover,
         largeImageText: mediaTitle,
+        largeImageLinkUrl: linkCoverImage ? resolvedAutoWatchUrl : '',
         smallImageUrl: '',
         smallImageText: '',
         timestampMode: 'elapsed',
@@ -783,8 +805,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         isPaused,
         isBrowsing: false,
         showProgressBar: showProgressBar || (isPaused && pausedTimestampMode === 'discord'),
-        button1Label: 'Watch Now',
-        button1Url: mediaPageUrl,
+        button1Label: showWatchButton && resolvedAutoWatchUrl ? effectiveWatchBtnLabel : '',
+        button1Url: showWatchButton && resolvedAutoWatchUrl ? resolvedAutoWatchUrl : '',
         button2Label: '',
         button2Url: '',
       };
@@ -834,6 +856,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     duration,
     showProgressBar,
     mediaPageUrl,
+    watchLinkEnabled,
+    watchButtonLabel,
+    watchLinkUrl,
+    showWatchButton,
+    linkMediaTitle,
+    linkCoverImage,
     activityType,
     streamUrl,
     customName,
@@ -872,18 +900,26 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     const now = 1733442000000;
     const trimmedAppId = appIdInput.trim();
     const safeDetailsUrl =
-      mode === 'custom' && /^https?:\/\//i.test(customDetailsUrl.trim())
-        ? customDetailsUrl.trim()
+      previewData.detailsUrl && /^https?:\/\//i.test(previewData.detailsUrl.trim())
+        ? previewData.detailsUrl.trim()
         : '';
     const safeLargeLinkUrl =
-      mode === 'custom' && /^https?:\/\//i.test(largeImageLinkUrl.trim())
-        ? largeImageLinkUrl.trim()
+      previewData.largeImageLinkUrl && /^https?:\/\//i.test(previewData.largeImageLinkUrl.trim())
+        ? previewData.largeImageLinkUrl.trim()
         : '';
+    const btns = [
+      { label: previewData.button1Label.trim(), url: previewData.button1Url.trim() },
+      { label: previewData.button2Label.trim(), url: previewData.button2Url.trim() },
+    ].filter((b) => b.label && b.url);
+    const hasResolvedLarge = Boolean(previewData.largeImageUrl);
+    const effectiveAppId =
+      trimmedAppId || (hasResolvedLarge || (mode === 'auto' && btns.length > 0) ? '503557087041683458' : '');
+
     const act: Record<string, unknown> = {
       name: previewData.activityName || 'Represence',
       type: previewData.activityType,
       ...(previewData.activityPlatform ? { platform: previewData.activityPlatform } : {}),
-      ...(trimmedAppId ? { application_id: trimmedAppId } : {}),
+      ...(effectiveAppId ? { application_id: effectiveAppId } : {}),
       details: previewData.details || undefined,
       ...(previewData.details && safeDetailsUrl ? { details_url: safeDetailsUrl } : {}),
       state: previewData.state || undefined,
@@ -923,7 +959,6 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           : { start: now - customElapsedSec * 1000 };
     }
 
-    const hasResolvedLarge = Boolean(previewData.largeImageUrl);
     if (hasResolvedLarge || (trimmedAppId && previewData.smallImageUrl)) {
       act.assets = {
         ...(previewData.largeImageUrl
@@ -942,12 +977,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       };
     }
 
-    const btns = [
-      { label: previewData.button1Label.trim(), url: previewData.button1Url.trim() },
-      { label: previewData.button2Label.trim(), url: previewData.button2Url.trim() },
-    ].filter((b) => b.label && b.url);
-
-    if ((trimmedAppId || hasResolvedLarge) && btns.length > 0) {
+    if (effectiveAppId && btns.length > 0) {
       act.buttons = btns.map((b) => b.label);
       act.metadata = { button_urls: btns.map((b) => b.url) };
     }
@@ -975,8 +1005,6 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     timestampMode,
     countdownMinutes,
     customElapsedSec,
-    customDetailsUrl,
-    largeImageLinkUrl,
   ]);
 
   const handleDownloadBundle = async () => {
@@ -1528,7 +1556,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                         <div className="space-y-1.5">
                           <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
                             Activity Type
@@ -1561,7 +1589,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
 
-                        <div className="space-y-1.5">
+                        <div className="space-y-1.5 col-span-2 sm:col-span-1">
                           <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
                             Platform Badge
                           </span>
@@ -1921,11 +1949,15 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     </div>
 
                     <div className="p-3 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
                         <span className="font-semibold text-slate-700 dark:text-zinc-200 truncate">
-                          {previewData.activityName}
+                          {`${
+                            previewData.isBrowsing
+                              ? 'Playing'
+                              : WORKBENCH_TYPE_VERBS[previewData.activityType] || 'Watching'
+                          } ${previewData.activityName || 'Represence'}`}
                         </span>
-                        <span className="font-mono tabular-nums">
+                        <span className="font-mono tabular-nums shrink-0">
                           {isBrowsingSim && showBrowsingStatus
                             ? 'Browsing'
                             : isPaused
@@ -1939,12 +1971,16 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             : formatClock(previewData.elapsedSeconds)}
                         </span>
                       </div>
-                      <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
-                        {previewData.details}
-                      </div>
-                      <div className="text-xs text-slate-600 dark:text-zinc-400 truncate">
-                        {previewData.state}
-                      </div>
+                      {previewData.details && (
+                        <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                          {previewData.details}
+                        </div>
+                      )}
+                      {previewData.state && (
+                        <div className="text-xs text-slate-600 dark:text-zinc-400 truncate">
+                          {previewData.state}
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-2">
@@ -2499,6 +2535,74 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       checked={clearOnPause}
                       onChange={setClearOnPause}
                     />
+                  </div>
+
+                  {/* Watch Together Link Settings */}
+                  <div className="pt-4 border-t border-slate-200 dark:border-zinc-800 space-y-4">
+                    <div>
+                      <h2 className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                        Watch Together Link
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                        Bring Discord visitors directly to what you are watching when they click the action button, media title, or cover artwork.
+                      </p>
+                    </div>
+
+                    <ToggleSwitch
+                      label="Enable Watch Together link"
+                      description="Automatically links to your active tab (e.g. YouTube video) unless a custom room URL is set below."
+                      checked={watchLinkEnabled}
+                      onChange={setWatchLinkEnabled}
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <label className="block space-y-1.5">
+                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          Button Label
+                        </span>
+                        <input
+                          type="text"
+                          maxLength={32}
+                          value={watchButtonLabel}
+                          onChange={(e) => setWatchButtonLabel(e.target.value)}
+                          placeholder="Watch Together"
+                          className={inputClass}
+                        />
+                      </label>
+                      <label className="block space-y-1.5">
+                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          Watch Together Room URL (Optional)
+                        </span>
+                        <input
+                          type="url"
+                          value={watchLinkUrl}
+                          onChange={(e) => setWatchLinkUrl(e.target.value)}
+                          placeholder="Blank = active tab URL (e.g. youtube.com/watch?v=...)"
+                          className="w-full h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="space-y-3.5">
+                      <ToggleSwitch
+                        label="Show Watch button on presence"
+                        description="Display a clickable Watch button underneath your Discord activity."
+                        checked={showWatchButton}
+                        onChange={setShowWatchButton}
+                      />
+                      <ToggleSwitch
+                        label="Make media title clickable"
+                        description="Clicking Line 1 (media title) opens what you are watching."
+                        checked={linkMediaTitle}
+                        onChange={setLinkMediaTitle}
+                      />
+                      <ToggleSwitch
+                        label="Make cover artwork clickable"
+                        description="Clicking the cover artwork opens what you are watching."
+                        checked={linkCoverImage}
+                        onChange={setLinkCoverImage}
+                      />
+                    </div>
                   </div>
 
                   {/* Gateway Op 3 Payload Inspector */}
