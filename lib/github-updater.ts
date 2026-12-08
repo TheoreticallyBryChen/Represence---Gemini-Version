@@ -61,14 +61,14 @@ async function readLocalManifest(): Promise<ExtensionManifestInfo> {
     };
     return {
       name: parsed.name || 'Represence',
-      version: parsed.version || '1.0.11',
+      version: parsed.version || '1.0.12',
       description: parsed.description || '',
       source: 'local',
     };
   } catch {
     return {
       name: 'Represence',
-      version: '1.0.11',
+      version: '1.0.12',
       description: '',
       source: 'local',
     };
@@ -109,7 +109,7 @@ export async function fetchManifestFromServerOrGitHub(): Promise<ExtensionManife
         };
         return {
           name: manifest.name || 'Represence',
-          version: manifest.version || '1.0.11',
+          version: manifest.version || '1.0.12',
           description: manifest.description || '',
           source: 'github',
         };
@@ -217,7 +217,7 @@ export async function fetchExtensionFilesFromServerOrGitHub(): Promise<{
     }
 
     const files: EncodedExtensionFile[] = [];
-    let detectedVersion = '1.0.11';
+    let detectedVersion = '1.0.12';
 
     for (const item of items) {
       const relPath =
