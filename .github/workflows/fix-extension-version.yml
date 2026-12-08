@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       baseline_version:
-        description: 'Highest clean release version to preserve (e.g. 1.0.7)'
+        description: 'Highest clean release version to preserve (e.g. 1.0.0)'
         required: true
         default: '1.0.7'
       target_version:
-        description: 'Exact version to restore and release next (e.g. 1.0.8)'
+        description: 'Exact version to restore and release next (e.g. 1.0.1)'
         required: true
         default: '1.0.8'
 
@@ -43,8 +43,8 @@ jobs:
 
           const repo = process.env.GITHUB_REPO;
           const token = process.env.GH_TOKEN;
-          const baseline = String(process.env.BASELINE_VER || '1.0.7').replace(/^v/i, '').trim();
-          const target = String(process.env.TARGET_VER || '1.0.8').replace(/^v/i, '').trim();
+          const baseline = String(process.env.BASELINE_VER || '1.0.0').replace(/^v/i, '').trim();
+          const target = String(process.env.TARGET_VER || '1.0.0').replace(/^v/i, '').trim();
 
           if (!/^\d+\.\d+\.\d+$/.test(baseline) || !/^\d+\.\d+\.\d+$/.test(target)) {
             throw new Error(`Versions must use X.Y.Z format (got baseline=${baseline}, target=${target})`);
