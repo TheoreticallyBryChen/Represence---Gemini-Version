@@ -103,9 +103,15 @@
                   <label for="autoActivityPlatform">Activity Platform Badge</label>
                   <select id="autoActivityPlatform" class="input">
                     <option value="">None (Default)</option>
+                    <option value="youtube">YouTube</option>
                     <option value="ps5">PlayStation 5</option>
                     <option value="ps4">PlayStation 4</option>
                     <option value="xbox">Xbox</option>
+                    <option value="desktop">Desktop</option>
+                    <option value="ios">iOS</option>
+                    <option value="android">Android</option>
+                    <option value="samsung">Samsung</option>
+                    <option value="embedded">Embedded</option>
                   </select>
                 </div>
               </div>
@@ -113,9 +119,9 @@
               <div class="field" style="margin-top: 14px;">
                 <label for="studioPausedTsMode">When Video Is Paused</label>
                 <select id="studioPausedTsMode" class="input">
-                  <option value="hide">Hide Discord timestamp</option>
+                  <option value="hide">Hide timestamps completely</option>
                   <option value="line2">Show timestamp on Line 2</option>
-                  <option value="discord">Keep Discord timestamp</option>
+                  <option value="discord">Show Discord timestamp</option>
                 </select>
               </div>
 
@@ -194,9 +200,15 @@
                 <label for="customActivityPlatform">Activity Platform Badge</label>
                 <select id="customActivityPlatform" class="input">
                   <option value="">None (Default)</option>
+                  <option value="youtube">YouTube</option>
                   <option value="ps5">PlayStation 5</option>
                   <option value="ps4">PlayStation 4</option>
                   <option value="xbox">Xbox</option>
+                  <option value="desktop">Desktop</option>
+                  <option value="ios">iOS</option>
+                  <option value="android">Android</option>
+                  <option value="samsung">Samsung</option>
+                  <option value="embedded">Embedded</option>
                 </select>
               </div>
 
@@ -211,9 +223,14 @@
                   <input id="customDetails" type="text" class="input" placeholder="Re:ZERO -Starting Life in Another World-" />
                 </div>
                 <div class="field">
-                  <label for="customState">Line 2 (Episode / State)</label>
-                  <input id="customState" type="text" class="input" placeholder="Episode 15" />
+                  <label for="customDetailsUrl">Line 1 Click URL (Optional)</label>
+                  <input id="customDetailsUrl" type="url" class="input" placeholder="https://..." />
                 </div>
+              </div>
+
+              <div class="field" style="margin-top: 14px;">
+                <label for="customState">Line 2 (Episode / State)</label>
+                <input id="customState" type="text" class="input" placeholder="Episode 15" />
               </div>
 
               <div class="form-grid two-col" style="margin-top: 14px;">
@@ -225,6 +242,11 @@
                   <label for="customLargeText">Large Image Tooltip</label>
                   <input id="customLargeText" type="text" class="input" placeholder="Title" />
                 </div>
+              </div>
+
+              <div class="field" style="margin-top: 14px;">
+                <label for="customLargeLinkUrl">Cover Image Click URL (Optional)</label>
+                <input id="customLargeLinkUrl" type="url" class="input" placeholder="https://..." />
               </div>
 
               <div class="form-grid two-col" style="margin-top: 14px;">
@@ -296,7 +318,7 @@
           <!-- TAB 2: AUTO-DETECT SITES -->
           <section id="tab-scraper" class="tab-panel" hidden>
             <div class="panel-block">
-              <div class="block-head">
+              <div class="block-head-stacked">
                 <div>
                   <h2>Site Access Rules</h2>
                   <p id="domainModeDesc">Whitelist active — detection runs only on whitelisted sites.</p>
@@ -445,9 +467,9 @@
               <div class="field" style="margin-top: 14px;">
                 <label for="connPausedTsMode">When Video Is Paused</label>
                 <select id="connPausedTsMode" class="input">
-                  <option value="hide">Hide Discord timestamp</option>
+                  <option value="hide">Hide timestamps completely</option>
                   <option value="line2">Show timestamp on Line 2</option>
-                  <option value="discord">Keep Discord timestamp</option>
+                  <option value="discord">Show Discord timestamp</option>
                 </select>
               </div>
 
@@ -532,9 +554,9 @@
               </div>
 
               <div class="field" style="margin-top: 14px;">
-                <label for="updateVersionSelect">Target Version</label>
-                <select id="updateVersionSelect" class="input" aria-label="Target Version">
-                  <option value="">Latest available (Checking...)</option>
+                <label for="updateVersionSelect">Current Version</label>
+                <select id="updateVersionSelect" class="input" aria-label="Current Version">
+                  <option value="">Loading available versions...</option>
                 </select>
               </div>
 
@@ -579,18 +601,20 @@
                 </div>
                 <div class="dc-activity-body">
                   <div class="dc-art-box">
-                    <img id="dcLargeImg" alt="" hidden />
-                    <div id="dcLargeFallback" class="dc-art-fallback">
-                      <svg width="26" height="30" viewBox="0 0 267 308" fill="none" aria-hidden="true">
-                        <path d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z" fill="url(#paint0_linear_opts_fallback)"/>
-                        <defs>
-                          <linearGradient id="paint0_linear_opts_fallback" x1="-20.5282" y1="133.839" x2="267.472" y2="133.839" gradientUnits="userSpaceOnUse">
-                            <stop stop-color="#F2F3F5"/>
-                            <stop offset="1" stop-color="#D4D4D8"/>
-                          </linearGradient>
-                        </defs>
-                      </svg>
-                    </div>
+                    <a id="dcLargeLink" class="dc-art-link" target="_blank" rel="noopener noreferrer">
+                      <img id="dcLargeImg" alt="" hidden />
+                      <div id="dcLargeFallback" class="dc-art-fallback">
+                        <svg width="26" height="30" viewBox="0 0 267 308" fill="none" aria-hidden="true">
+                          <path d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z" fill="url(#paint0_linear_opts_fallback)"/>
+                          <defs>
+                            <linearGradient id="paint0_linear_opts_fallback" x1="-20.5282" y1="133.839" x2="267.472" y2="133.839" gradientUnits="userSpaceOnUse">
+                              <stop stop-color="#F2F3F5"/>
+                              <stop offset="1" stop-color="#D4D4D8"/>
+                            </linearGradient>
+                          </defs>
+                        </svg>
+                      </div>
+                    </a>
                     <img id="dcSmallImg" class="dc-small-img" alt="" hidden />
                   </div>
                   <div class="dc-meta">

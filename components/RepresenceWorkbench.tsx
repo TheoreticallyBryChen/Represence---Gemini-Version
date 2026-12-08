@@ -37,9 +37,11 @@ interface PresetItem {
     activityName: string;
     platform: ActivityPlatform;
     details: string;
+    detailsUrl?: string;
     state: string;
     largeImageUrl: string;
     largeImageText: string;
+    largeImageLinkUrl?: string;
     smallImageUrl: string;
     smallImageText: string;
     timestampMode: 'elapsed' | 'countdown' | 'none';
@@ -53,9 +55,15 @@ interface PresetItem {
 
 const PLATFORM_OPTIONS: { value: ActivityPlatform; label: string }[] = [
   { value: '', label: 'None (Default)' },
+  { value: 'youtube', label: 'YouTube' },
   { value: 'ps5', label: 'PlayStation 5' },
   { value: 'ps4', label: 'PlayStation 4' },
   { value: 'xbox', label: 'Xbox' },
+  { value: 'desktop', label: 'Desktop' },
+  { value: 'ios', label: 'iOS' },
+  { value: 'android', label: 'Android' },
+  { value: 'samsung', label: 'Samsung' },
+  { value: 'embedded', label: 'Embedded' },
 ];
 
 const INITIAL_PRESETS: PresetItem[] = [
@@ -302,7 +310,7 @@ function CustomSelect({
         type="button"
         role="combobox"
         aria-haspopup="listbox"
-        aria-controls={listboxId}
+        aria-controls={open ? listboxId : undefined}
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={() => setOpen((prev) => !prev)}
@@ -547,6 +555,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [autoFetchCover, setAutoFetchCover] = useState(true);
   const [mediaPageUrl, setMediaPageUrl] = useState('https://hianime.to/watch/rezero-episode-15');
   const [isPaused, setIsPaused] = useState(false);
+  const [pausedElapsedSec, setPausedElapsedSec] = useState(0);
   const [isBrowsingSim, setIsBrowsingSim] = useState(false);
   const [currentTime, setCurrentTime] = useState(494);
   const [duration, setDuration] = useState(1440);
@@ -562,9 +571,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [customName, setCustomName] = useState('Represence');
   const [customPlatform, setCustomPlatform] = useState<ActivityPlatform>('');
   const [customDetails, setCustomDetails] = useState('Re:ZERO -Starting Life in Another World-');
+  const [customDetailsUrl, setCustomDetailsUrl] = useState('');
   const [customState, setCustomState] = useState('Episode 15 - The Outside of Madness');
   const [largeImageUrl, setLargeImageUrl] = useState('');
   const [largeImageText, setLargeImageText] = useState('Re:ZERO');
+  const [largeImageLinkUrl, setLargeImageLinkUrl] = useState('');
   const [smallImageUrl, setSmallImageUrl] = useState('');
   const [smallImageText, setSmallImageText] = useState('');
   const [timestampMode, setTimestampMode] = useState<'elapsed' | 'countdown' | 'none'>('elapsed');
@@ -640,14 +651,18 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (mode === 'auto' && !isPaused && !isBrowsingSim && rpcEnabled) {
-        setCurrentTime((prev) => (prev + 1 >= duration ? 0 : prev + 1));
+      if (mode === 'auto' && !isBrowsingSim && rpcEnabled) {
+        if (!isPaused) {
+          setCurrentTime((prev) => (prev + 1 >= duration ? 0 : prev + 1));
+        } else if (pausedTimestampMode === 'hide' || pausedTimestampMode === 'discord') {
+          setPausedElapsedSec((prev) => prev + 1);
+        }
       } else if (mode === 'custom' && timestampMode === 'elapsed' && rpcEnabled) {
         setCustomElapsedSec((prev) => prev + 1);
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [mode, isPaused, isBrowsingSim, duration, timestampMode, rpcEnabled]);
+  }, [mode, isPaused, isBrowsingSim, duration, timestampMode, rpcEnabled, pausedTimestampMode]);
 
   useEffect(() => {
     if (mode !== 'auto' || !autoFetchCover || mediaCoverUrl.trim()) {
@@ -731,8 +746,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       if (isPaused) {
         if (pausedTimestampMode === 'line2') {
           const timePart =
-            showProgressBar && duration > 0
-              ? `${formatClock(currentTime)} / ${formatClock(duration)}`
+            duration > 0
+              ? `${formatClock(currentTime)} - ${formatClock(duration)}`
               : currentTime > 0
               ? formatClock(currentTime)
               : '';
@@ -742,6 +757,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           stateText = baseText ? `${baseText} (Paused)` : 'Paused';
         }
       }
+      const effectiveAutoElapsed =
+        isPaused && pausedTimestampMode === 'discord'
+          ? duration > 0
+            ? Math.min(duration, currentTime + pausedElapsedSec)
+            : currentTime + pausedElapsedSec
+          : currentTime;
       return {
         mode: 'auto',
         activityType: 3,
@@ -756,11 +777,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         smallImageText: '',
         timestampMode: 'elapsed',
         pausedTimestampMode,
-        elapsedSeconds: currentTime,
+        pausedElapsedSeconds: pausedElapsedSec,
+        elapsedSeconds: effectiveAutoElapsed,
         durationSeconds: duration,
         isPaused,
         isBrowsing: false,
-        showProgressBar,
+        showProgressBar: showProgressBar || (isPaused && pausedTimestampMode === 'discord'),
         button1Label: 'Watch Now',
         button1Url: mediaPageUrl,
         button2Label: '',
@@ -775,9 +797,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       activityName: customName || 'Represence',
       activityPlatform: customPlatform,
       details: customDetails,
+      detailsUrl: customDetailsUrl,
       state: customState,
       largeImageUrl,
       largeImageText,
+      largeImageLinkUrl,
       smallImageUrl,
       smallImageText,
       timestampMode,
@@ -803,6 +827,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     episodeTitle,
     isPaused,
     pausedTimestampMode,
+    pausedElapsedSec,
     mediaTitle,
     effectiveAutoCover,
     currentTime,
@@ -814,9 +839,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     customName,
     customPlatform,
     customDetails,
+    customDetailsUrl,
     customState,
     largeImageUrl,
     largeImageText,
+    largeImageLinkUrl,
     smallImageUrl,
     smallImageText,
     timestampMode,
@@ -844,12 +871,21 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
     const now = 1733442000000;
     const trimmedAppId = appIdInput.trim();
+    const safeDetailsUrl =
+      mode === 'custom' && /^https?:\/\//i.test(customDetailsUrl.trim())
+        ? customDetailsUrl.trim()
+        : '';
+    const safeLargeLinkUrl =
+      mode === 'custom' && /^https?:\/\//i.test(largeImageLinkUrl.trim())
+        ? largeImageLinkUrl.trim()
+        : '';
     const act: Record<string, unknown> = {
       name: previewData.activityName || 'Represence',
       type: previewData.activityType,
       ...(previewData.activityPlatform ? { platform: previewData.activityPlatform } : {}),
       ...(trimmedAppId ? { application_id: trimmedAppId } : {}),
       details: previewData.details || undefined,
+      ...(previewData.details && safeDetailsUrl ? { details_url: safeDetailsUrl } : {}),
       state: previewData.state || undefined,
     };
 
@@ -858,7 +894,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     }
 
     if (mode === 'auto' && !isBrowsingSim) {
-      if (!isPaused || pausedTimestampMode === 'discord') {
+      if (!isPaused) {
         if (showProgressBar && duration > 0) {
           act.timestamps = {
             start: now - currentTime * 1000,
@@ -866,6 +902,18 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           };
         } else {
           act.timestamps = { start: now - currentTime * 1000 };
+        }
+      } else if (pausedTimestampMode === 'hide') {
+        act.timestamps = { start: now - pausedElapsedSec * 1000 };
+      } else if (pausedTimestampMode === 'discord') {
+        if (duration > 0) {
+          const effTime = Math.min(duration, currentTime + pausedElapsedSec);
+          act.timestamps = {
+            start: now - effTime * 1000,
+            end: now + (duration - effTime) * 1000,
+          };
+        } else {
+          act.timestamps = { start: now - (currentTime + pausedElapsedSec) * 1000 };
         }
       }
     } else if (mode === 'custom' && timestampMode !== 'none') {
@@ -882,6 +930,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           ? {
               large_image: 'mp:external/resolved-proxy-hash/https/...',
               large_text: previewData.largeImageText || undefined,
+              ...(safeLargeLinkUrl ? { large_url: safeLargeLinkUrl } : {}),
             }
           : {}),
         ...(previewData.smallImageUrl && (trimmedAppId || hasResolvedLarge)
@@ -919,12 +968,15 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     previewData,
     appIdInput,
     pausedTimestampMode,
+    pausedElapsedSec,
     showProgressBar,
     duration,
     currentTime,
     timestampMode,
     countdownMinutes,
     customElapsedSec,
+    customDetailsUrl,
+    largeImageLinkUrl,
   ]);
 
   const handleDownloadBundle = async () => {
@@ -943,9 +995,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     setCustomName(preset.data.activityName);
     setCustomPlatform(preset.data.platform);
     setCustomDetails(preset.data.details);
+    setCustomDetailsUrl(preset.data.detailsUrl || '');
     setCustomState(preset.data.state);
     setLargeImageUrl(preset.data.largeImageUrl);
     setLargeImageText(preset.data.largeImageText);
+    setLargeImageLinkUrl(preset.data.largeImageLinkUrl || '');
     setSmallImageUrl(preset.data.smallImageUrl);
     setSmallImageText(preset.data.smallImageText);
     setTimestampMode(preset.data.timestampMode);
@@ -969,9 +1023,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         activityName: customName,
         platform: customPlatform,
         details: customDetails,
+        detailsUrl: customDetailsUrl,
         state: customState,
         largeImageUrl,
         largeImageText,
+        largeImageLinkUrl,
         smallImageUrl,
         smallImageText,
         timestampMode,
@@ -1069,7 +1125,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
   const showTopbarModeSwitcher = activeTab === 'studio' || activeTab === 'settings';
   const playbackProgressPct =
-    duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+    duration > 0 ? Number(Math.min(100, Math.max(0, (currentTime / duration) * 100)).toFixed(2)) : 0;
 
   const inputClass =
     'w-full h-9 px-3 text-sm bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500';
@@ -1235,7 +1291,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         {/* Two-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_360px] gap-8 items-start">
           <div className="min-w-0">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               {activeTab === 'studio' && (
                 <motion.div
                   key="tab-studio"
@@ -1274,6 +1330,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             type="button"
                             onClick={() => {
                               setIsBrowsingSim(false);
+                              setPausedElapsedSec(0);
                               setIsPaused((p) => !p);
                             }}
                             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors whitespace-nowrap"
@@ -1391,9 +1448,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               { value: 'line2', label: 'Show timestamp on Line 2' },
                               { value: 'discord', label: 'Show Discord timestamp' },
                             ]}
-                            onChange={(nextVal) =>
-                              setPausedTimestampMode(nextVal as PausedTimestampMode)
-                            }
+                            onChange={(nextVal) => {
+                              setPausedElapsedSec(0);
+                              setPausedTimestampMode(nextVal as PausedTimestampMode);
+                            }}
                           />
                         </div>
                       </div>
@@ -1550,16 +1608,29 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </label>
                         <label className="block space-y-1.5">
                           <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                            Line 2 (Episode / State)
+                            Line 1 Click URL (Optional)
                           </span>
                           <input
-                            type="text"
-                            value={customState}
-                            onChange={(e) => setCustomState(e.target.value)}
+                            type="url"
+                            value={customDetailsUrl}
+                            onChange={(e) => setCustomDetailsUrl(e.target.value)}
+                            placeholder="https://..."
                             className={inputClass}
                           />
                         </label>
                       </div>
+
+                      <label className="block space-y-1.5">
+                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          Line 2 (Episode / State)
+                        </span>
+                        <input
+                          type="text"
+                          value={customState}
+                          onChange={(e) => setCustomState(e.target.value)}
+                          className={inputClass}
+                        />
+                      </label>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
@@ -1586,6 +1657,19 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                       </div>
+
+                      <label className="block space-y-1.5">
+                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          Cover Image Click URL (Optional)
+                        </span>
+                        <input
+                          type="url"
+                          value={largeImageLinkUrl}
+                          onChange={(e) => setLargeImageLinkUrl(e.target.value)}
+                          placeholder="https://..."
+                          className={inputClass}
+                        />
+                      </label>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
@@ -1842,10 +1926,16 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           {previewData.activityName}
                         </span>
                         <span className="font-mono tabular-nums">
-                          {isPaused && pausedTimestampMode !== 'discord'
-                            ? 'Paused'
-                            : isBrowsingSim && showBrowsingStatus
+                          {isBrowsingSim && showBrowsingStatus
                             ? 'Browsing'
+                            : isPaused
+                            ? pausedTimestampMode === 'line2'
+                              ? 'Paused'
+                              : pausedTimestampMode === 'hide'
+                              ? `${formatClock(pausedElapsedSec)} elapsed`
+                              : duration > 0
+                              ? `${formatClock(previewData.elapsedSeconds)} / ${formatClock(duration)}`
+                              : formatClock(previewData.elapsedSeconds)
                             : formatClock(previewData.elapsedSeconds)}
                         </span>
                       </div>
@@ -2001,7 +2091,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   {/* Site Filtering Card */}
                   <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-6 bg-white dark:bg-zinc-900 space-y-5">
                     <div className="space-y-4">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-3">
                         <div>
                           <h1 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
                             Site Access &amp; Filtering
@@ -2341,9 +2431,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           { value: 'line2', label: 'Show timestamp on Line 2' },
                           { value: 'discord', label: 'Show Discord timestamp' },
                         ]}
-                        onChange={(nextVal) =>
-                          setPausedTimestampMode(nextVal as PausedTimestampMode)
-                        }
+                        onChange={(nextVal) => {
+                          setPausedElapsedSec(0);
+                          setPausedTimestampMode(nextVal as PausedTimestampMode);
+                        }}
                       />
                     </div>
                   </div>

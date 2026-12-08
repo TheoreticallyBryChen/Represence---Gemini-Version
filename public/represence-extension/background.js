@@ -17,8 +17,20 @@ const GITHUB_SUBPATH = 'public/represence-extension';
 const KEYSTORE_DB = 'represence-keystore';
 const KEYSTORE_STORE = 'keys';
 const KEYSTORE_KEY_ID = 'token-aes-gcm-v1';
+const LEGACY_KEYSTORE_KEY_ID = 'master-aes-gcm-key';
 
-const ALLOWED_PLATFORMS = new Set(['', 'ps5', 'ps4', 'xbox']);
+const ALLOWED_PLATFORMS = new Set([
+  '',
+  'youtube',
+  'ps5',
+  'ps4',
+  'xbox',
+  'desktop',
+  'ios',
+  'android',
+  'samsung',
+  'embedded',
+]);
 const ALLOWED_PAUSED_TS_MODES = new Set(['hide', 'line2', 'discord']);
 const ALLOWED_THEMES = new Set(['system', 'light', 'dark']);
 
@@ -79,9 +91,11 @@ const DEFAULT_CUSTOM_PRESENCE = {
   name: 'Represence',
   platform: '',
   details: 'Watching Media in Browser',
+  detailsUrl: '',
   state: 'Episode 1',
   largeImageUrl: '',
   largeImageText: 'Represence',
+  largeImageLinkUrl: '',
   smallImageUrl: '',
   smallImageText: '',
   timestampMode: 'elapsed', // 'elapsed' | 'countdown' | 'none'
@@ -193,7 +207,6 @@ let reconnectTimer = null;
 let intentionalDisconnect = false;
 let receivedHello = false;
 let sentIdentify = false;
-let cachedCryptoKey = null;
 
 let gatewayStatus = {
   state: 'disconnected', // 'disconnected' | 'connecting' | 'connected' | 'error'
@@ -251,19 +264,22 @@ function openKeystoreDb() {
   });
 }
 
-async function getOrCreateEncryptionKey() {
-  if (cachedCryptoKey) return cachedCryptoKey;
+const cachedCryptoKeys = new Map();
+
+async function getEncryptionKeyById(keyId, createIfMissing = true) {
+  if (cachedCryptoKeys.has(keyId)) return cachedCryptoKeys.get(keyId);
   const db = await openKeystoreDb();
   const existing = await new Promise((resolve) => {
     const tx = db.transaction(KEYSTORE_STORE, 'readonly');
-    const req = tx.objectStore(KEYSTORE_STORE).get(KEYSTORE_KEY_ID);
+    const req = tx.objectStore(KEYSTORE_STORE).get(keyId);
     req.onsuccess = () => resolve(req.result || null);
     req.onerror = () => resolve(null);
   });
   if (existing) {
-    cachedCryptoKey = existing;
+    cachedCryptoKeys.set(keyId, existing);
     return existing;
   }
+  if (!createIfMissing) return null;
 
   const key = await crypto.subtle.generateKey(
     { name: 'AES-GCM', length: 256 },
@@ -273,16 +289,20 @@ async function getOrCreateEncryptionKey() {
 
   await new Promise((resolve, reject) => {
     const tx = db.transaction(KEYSTORE_STORE, 'readwrite');
-    tx.objectStore(KEYSTORE_STORE).put(key, KEYSTORE_KEY_ID);
+    tx.objectStore(KEYSTORE_STORE).put(key, keyId);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  cachedCryptoKey = key;
+  cachedCryptoKeys.set(keyId, key);
   return key;
 }
 
-async function encryptSecret(plaintext) {
-  const key = await getOrCreateEncryptionKey();
+async function getOrCreateEncryptionKey() {
+  return getEncryptionKeyById(KEYSTORE_KEY_ID, true);
+}
+
+async function encryptSecretWithKeyId(plaintext, keyId = KEYSTORE_KEY_ID) {
+  const key = await getEncryptionKeyById(keyId, true);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encoded = new TextEncoder().encode(plaintext);
   const cipherBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
@@ -293,37 +313,99 @@ async function encryptSecret(plaintext) {
   };
 }
 
-async function decryptSecret(payload) {
+async function decryptSecretWithKeyId(payload, keyId) {
   if (!payload || typeof payload !== 'object' || !payload.iv || !payload.data) return '';
   try {
-    const key = await getOrCreateEncryptionKey();
+    const key = await getEncryptionKeyById(keyId, false);
+    if (!key) return '';
     const iv = base64ToUint8Array(payload.iv);
     const data = base64ToUint8Array(payload.data);
     const plainBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
-    return new TextDecoder().decode(plainBuffer);
+    return new TextDecoder().decode(plainBuffer).replace(/^"|"$/g, '').trim();
   } catch {
     return '';
   }
 }
 
+async function decryptSecret(payload) {
+  const primary = await decryptSecretWithKeyId(payload, KEYSTORE_KEY_ID);
+  if (primary) return primary;
+  return decryptSecretWithKeyId(payload, LEGACY_KEYSTORE_KEY_ID);
+}
+
 async function saveEncryptedToken(rawToken) {
   const cleaned = String(rawToken || '').replace(/^"|"$/g, '').trim();
   if (!cleaned) {
-    await chrome.storage.local.remove(['encryptedToken', 'token']);
+    await chrome.storage.local.remove([
+      'encryptedToken',
+      'encryptedTokenV1',
+      'encryptedTokenLegacy',
+      'token',
+    ]);
     await chrome.storage.local.set({ hasToken: false });
     return '';
   }
-  const encryptedToken = await encryptSecret(cleaned);
+  const [encryptedToken, encryptedTokenLegacy] = await Promise.all([
+    encryptSecretWithKeyId(cleaned, KEYSTORE_KEY_ID),
+    encryptSecretWithKeyId(cleaned, LEGACY_KEYSTORE_KEY_ID),
+  ]);
   await chrome.storage.local.remove(['token']);
-  await chrome.storage.local.set({ encryptedToken, hasToken: true });
+  await chrome.storage.local.set({
+    encryptedToken,
+    encryptedTokenV1: encryptedToken,
+    encryptedTokenLegacy,
+    hasToken: true,
+  });
   return cleaned;
 }
 
 async function getDecryptedToken(storedObj) {
   if (storedObj?.encryptedToken) {
-    const decrypted = await decryptSecret(storedObj.encryptedToken);
-    if (decrypted) return decrypted;
+    const primaryDecrypted = await decryptSecretWithKeyId(storedObj.encryptedToken, KEYSTORE_KEY_ID);
+    if (primaryDecrypted) {
+      if (!storedObj.encryptedTokenLegacy || !storedObj.encryptedTokenV1) {
+        const legacyEnv =
+          storedObj.encryptedTokenLegacy ||
+          (await encryptSecretWithKeyId(primaryDecrypted, LEGACY_KEYSTORE_KEY_ID).catch(() => null));
+        if (legacyEnv) {
+          chrome.storage.local
+            .set({
+              encryptedTokenV1: storedObj.encryptedToken,
+              encryptedTokenLegacy: legacyEnv,
+              hasToken: true,
+            })
+            .catch(() => {});
+        }
+      }
+      return primaryDecrypted;
+    }
+
+    const legacyKeyDecrypted = await decryptSecretWithKeyId(
+      storedObj.encryptedToken,
+      LEGACY_KEYSTORE_KEY_ID
+    );
+    if (legacyKeyDecrypted) {
+      await saveEncryptedToken(legacyKeyDecrypted).catch(() => {});
+      return legacyKeyDecrypted;
+    }
   }
+
+  if (storedObj?.encryptedTokenV1) {
+    const v1Decrypted = await decryptSecret(storedObj.encryptedTokenV1);
+    if (v1Decrypted) {
+      await saveEncryptedToken(v1Decrypted).catch(() => {});
+      return v1Decrypted;
+    }
+  }
+
+  if (storedObj?.encryptedTokenLegacy) {
+    const backupDecrypted = await decryptSecret(storedObj.encryptedTokenLegacy);
+    if (backupDecrypted) {
+      await saveEncryptedToken(backupDecrypted).catch(() => {});
+      return backupDecrypted;
+    }
+  }
+
   const legacyToken =
     typeof storedObj?.token === 'string' ? storedObj.token.replace(/^"|"$/g, '').trim() : '';
   if (legacyToken) {
@@ -332,6 +414,60 @@ async function getDecryptedToken(storedObj) {
     return legacyToken;
   }
   return '';
+}
+
+async function prepareTokenStorageForVersion(targetVersion = '') {
+  const stored = await chrome.storage.local.get([
+    'token',
+    'encryptedToken',
+    'encryptedTokenV1',
+    'encryptedTokenLegacy',
+    'hasToken',
+  ]);
+  const resolvedToken = await getDecryptedToken(stored);
+  if (!resolvedToken) {
+    return { ok: true, preserved: false };
+  }
+
+  const cleanVer = String(targetVersion || '').replace(/^v/i, '').trim();
+  const [v1Envelope, legacyEnvelope] = await Promise.all([
+    encryptSecretWithKeyId(resolvedToken, KEYSTORE_KEY_ID),
+    encryptSecretWithKeyId(resolvedToken, LEGACY_KEYSTORE_KEY_ID),
+  ]);
+
+  // Older builds (< 1.0.7) predate IndexedDB AES-GCM and read `stored.token` directly.
+  if (cleanVer && isNewerVersion('1.0.7', cleanVer)) {
+    await chrome.storage.local.set({
+      encryptedToken: legacyEnvelope,
+      encryptedTokenV1: v1Envelope,
+      encryptedTokenLegacy: legacyEnvelope,
+      token: resolvedToken,
+      hasToken: true,
+    });
+    return { ok: true, preserved: true, mode: 'legacy-plain' };
+  }
+
+  // v1.0.7 uses MASTER_KEY_ID ('master-aes-gcm-key') in IndexedDB `represence-keystore`.
+  if (cleanVer && (cleanVer === '1.0.7' || cleanVer.startsWith('1.0.7.'))) {
+    await chrome.storage.local.remove(['token']);
+    await chrome.storage.local.set({
+      encryptedToken: legacyEnvelope,
+      encryptedTokenV1: v1Envelope,
+      encryptedTokenLegacy: legacyEnvelope,
+      hasToken: true,
+    });
+    return { ok: true, preserved: true, mode: 'legacy-aes-gcm' };
+  }
+
+  // v1.0.8+ uses KEYSTORE_KEY_ID ('token-aes-gcm-v1').
+  await chrome.storage.local.remove(['token']);
+  await chrome.storage.local.set({
+    encryptedToken: v1Envelope,
+    encryptedTokenV1: v1Envelope,
+    encryptedTokenLegacy: legacyEnvelope,
+    hasToken: true,
+  });
+  return { ok: true, preserved: true, mode: 'v1-aes-gcm' };
 }
 
 function normalizeReadablePattern(raw) {
@@ -370,7 +506,13 @@ function normalizeReadablePattern(raw) {
 // ---------------------------------------------------------------------------
 
 function toPublicSettings(settings) {
-  const { token, encryptedToken, ...safe } = settings;
+  const {
+    token,
+    encryptedToken,
+    encryptedTokenV1,
+    encryptedTokenLegacy,
+    ...safe
+  } = settings;
   return {
     ...safe,
     hasToken: Boolean(token || settings.hasToken),
@@ -378,7 +520,14 @@ function toPublicSettings(settings) {
 }
 
 async function getSettings() {
-  const keys = [...Object.keys(DEFAULT_SETTINGS), 'token', 'encryptedToken', 'hasToken'];
+  const keys = [
+    ...Object.keys(DEFAULT_SETTINGS),
+    'token',
+    'encryptedToken',
+    'encryptedTokenV1',
+    'encryptedTokenLegacy',
+    'hasToken',
+  ];
   const stored = await chrome.storage.local.get(keys);
   chrome.storage.local.remove(['githubToken', 'updaterUrl']).catch(() => {});
 
@@ -501,13 +650,35 @@ async function getSettings() {
 }
 
 async function saveInitialDefaults() {
-  const existing = await chrome.storage.local.get(['initialized']);
+  const checkKeys = [
+    ...Object.keys(DEFAULT_SETTINGS),
+    'initialized',
+    'hasToken',
+    'token',
+    'encryptedToken',
+    'encryptedTokenV1',
+    'encryptedTokenLegacy',
+  ];
+  const existing = await chrome.storage.local.get(checkKeys);
+  const patch = {};
+  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
+    if (!(k in existing)) {
+      patch[k] = v;
+    }
+  }
+  if (!('hasToken' in existing)) {
+    patch.hasToken = Boolean(
+      existing.token ||
+        existing.encryptedToken ||
+        existing.encryptedTokenV1 ||
+        existing.encryptedTokenLegacy
+    );
+  }
   if (!existing.initialized) {
-    await chrome.storage.local.set({
-      ...DEFAULT_SETTINGS,
-      hasToken: false,
-      initialized: true,
-    });
+    patch.initialized = true;
+  }
+  if (Object.keys(patch).length > 0) {
+    await chrome.storage.local.set(patch);
   }
 }
 
@@ -1350,7 +1521,8 @@ async function buildAutoPresenceActivity(settings) {
     return null;
   }
 
-  const hasDuration = settings.showProgressBar && Number.isFinite(media.duration) && media.duration > 0;
+  const hasRawDuration = Number.isFinite(media.duration) && media.duration > 0;
+  const hasDuration = settings.showProgressBar && hasRawDuration;
   const pausedMode = ALLOWED_PAUSED_TS_MODES.has(settings.pausedTimestampMode)
     ? settings.pausedTimestampMode
     : 'hide';
@@ -1367,8 +1539,8 @@ async function buildAutoPresenceActivity(settings) {
   if (media.isPaused) {
     if (pausedMode === 'line2') {
       let timePart = '';
-      if (hasDuration) {
-        timePart = `${formatPlaybackClock(media.currentTime)} / ${formatPlaybackClock(media.duration)}`;
+      if (hasRawDuration) {
+        timePart = `${formatPlaybackClock(media.currentTime)} - ${formatPlaybackClock(media.duration)}`;
       } else if (Number.isFinite(media.currentTime) && media.currentTime > 0) {
         timePart = formatPlaybackClock(media.currentTime);
       }
@@ -1413,20 +1585,30 @@ async function buildAutoPresenceActivity(settings) {
     }
   } else if (pausedMode === 'discord') {
     const now = Date.now();
-    if (hasDuration) {
-      const currentMs = Math.max(0, (media.currentTime || 0) * 1000);
-      const totalMs = Math.max(currentMs, media.duration * 1000);
+    const pausedShiftMs = media.pausedAt ? Math.max(0, now - media.pausedAt) : 0;
+    if (hasRawDuration) {
+      const totalMs = media.duration * 1000;
+      const currentMs = Math.min(totalMs, Math.max(0, (media.currentTime || 0) * 1000 + pausedShiftMs));
       activity.timestamps = {
         start: Math.floor(now - currentMs),
         end: Math.floor(now + (totalMs - currentMs)),
       };
     } else if (Number.isFinite(media.currentTime) && media.currentTime > 0) {
       activity.timestamps = {
-        start: Math.floor(now - media.currentTime * 1000),
+        start: Math.floor(now - media.currentTime * 1000 - pausedShiftMs),
+      };
+    } else {
+      activity.timestamps = {
+        start: Math.floor(media.startedAt || now),
       };
     }
+  } else if (pausedMode === 'hide') {
+    const now = Date.now();
+    activity.timestamps = {
+      start: Math.floor(media.pausedAt || media.updatedAt || now),
+    };
   }
-  // When pausedMode is 'hide' or 'line2', omit activity.timestamps completely so Discord does not tick!
+  // When pausedMode is 'line2', omit activity.timestamps completely so only Line 2 shows the paused range.
 
   // External cover art resolution
   let coverUrl = media.coverUrl || '';
@@ -1505,6 +1687,10 @@ async function buildCustomActivity(settings) {
 
   if (custom.details?.trim()) {
     activity.details = truncateText(custom.details, 128);
+    const safeDetailsUrl = sanitizePublicUrl(custom.detailsUrl);
+    if (safeDetailsUrl) {
+      activity.details_url = safeDetailsUrl;
+    }
   }
   if (custom.state?.trim()) {
     activity.state = truncateText(custom.state, 128);
@@ -1537,10 +1723,14 @@ async function buildCustomActivity(settings) {
     activity.application_id = effectiveAppId;
 
     const assets = {};
+    const safeLargeLinkUrl = sanitizePublicUrl(custom.largeImageLinkUrl);
     if (resolvedLarge) {
       assets.large_image = resolvedLarge;
       if (custom.largeImageText?.trim()) {
         assets.large_text = truncateText(custom.largeImageText, 128);
+      }
+      if (safeLargeLinkUrl) {
+        assets.large_url = safeLargeLinkUrl;
       }
     }
     if (resolvedSmall) {
@@ -1998,6 +2188,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // Top frame transitioned to catalog/browsing view without playback
           merged.hasVideo = false;
           merged.isPaused = false;
+          merged.pausedAt = null;
           merged.currentTime = 0;
           merged.duration = 0;
           merged.videoFrameId = null;
@@ -2018,6 +2209,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           merged.currentTime = incoming.currentTime ?? 0;
           merged.duration = incoming.duration ?? 0;
           merged.isPaused = nextPaused;
+          merged.pausedAt = nextPaused
+            ? (!prevPaused || !existing.pausedAt ? now : existing.pausedAt)
+            : null;
           merged.videoUpdatedAt = now;
 
           if (
@@ -2225,6 +2419,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           active: true,
         });
         sendResponse({ ok: true });
+        break;
+      }
+
+      case 'PREPARE_TOKEN_FOR_VERSION': {
+        const res = await prepareTokenStorageForVersion(
+          typeof message.targetVersion === 'string' ? message.targetVersion : ''
+        );
+        sendResponse(res);
         break;
       }
 
@@ -2763,18 +2965,60 @@ function pickReleaseDownloadUrl(rel) {
   return `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 }
 
+async function fetchManifestVersionAtRef(ref) {
+  const prefixes = GITHUB_SUBPATH ? [GITHUB_SUBPATH, ''] : [''];
+  for (const prefix of prefixes) {
+    const rel = prefix ? `${prefix}/manifest.json` : 'manifest.json';
+    const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${encodeURIComponent(ref)}/${rel}`;
+    try {
+      const r = await fetch(rawUrl, { cache: 'no-store' });
+      if (r.ok) {
+        const manifest = await r.json();
+        if (manifest?.version) {
+          return String(manifest.version).replace(/^v/i, '').trim();
+        }
+      }
+    } catch {
+      // Ignore transient raw fetch errors
+    }
+  }
+  return '';
+}
+
+function extractVersionFromCommitMessage(msg) {
+  const firstLine = String(msg || '').split('\n')[0] || '';
+  const match = firstLine.match(/\bv(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\b/i);
+  return match ? match[1] : '';
+}
+
 async function fetchAvailableVersions() {
   const currentVersion = chrome.runtime.getManifest().version;
   const ghHeaders = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
   };
+  const manifestPath = GITHUB_SUBPATH ? `${GITHUB_SUBPATH}/manifest.json` : 'manifest.json';
 
-  const [releasesResult, branchCheck] = await Promise.all([
-    fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=25`, {
+  const [releasesResult, tagsResult, commitsResult, branchCheck] = await Promise.all([
+    fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=50`, {
       headers: ghHeaders,
       cache: 'no-store',
     })
+      .then(async (r) => (r.ok ? r.json() : []))
+      .catch(() => []),
+    fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/tags?per_page=50`, {
+      headers: ghHeaders,
+      cache: 'no-store',
+    })
+      .then(async (r) => (r.ok ? r.json() : []))
+      .catch(() => []),
+    fetch(
+      `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/commits?path=${encodeURIComponent(manifestPath)}&per_page=30`,
+      {
+        headers: ghHeaders,
+        cache: 'no-store',
+      }
+    )
       .then(async (r) => (r.ok ? r.json() : []))
       .catch(() => []),
     checkGitHubForUpdate(),
@@ -2782,28 +3026,10 @@ async function fetchAvailableVersions() {
 
   const byVersion = new Map();
 
-  if (Array.isArray(releasesResult)) {
-    for (const rel of releasesResult) {
-      if (!rel || rel.draft || !rel.tag_name) continue;
-      const version = String(rel.tag_name).replace(/^v/i, '').trim();
-      if (!version) continue;
-      const releaseUrl = pickReleaseDownloadUrl(rel);
-
-      if (!byVersion.has(version)) {
-        byVersion.set(version, {
-          version,
-          ref: rel.tag_name,
-          releaseUrl,
-          publishedAt: rel.published_at || '',
-          prerelease: Boolean(rel.prerelease),
-        });
-      }
-    }
-  }
-
+  // 1. Live branch HEAD version (latest on main)
   if (branchCheck?.ok && branchCheck.latestVersion) {
     const branchVer = String(branchCheck.latestVersion).replace(/^v/i, '').trim();
-    if (branchVer && !byVersion.has(branchVer)) {
+    if (branchVer) {
       byVersion.set(branchVer, {
         version: branchVer,
         ref: GITHUB_BRANCH,
@@ -2814,6 +3040,88 @@ async function fetchAvailableVersions() {
     }
   }
 
+  // 2. Historical manifest.json commits (covers auto-bumped versions without separate tags/releases)
+  if (Array.isArray(commitsResult) && commitsResult.length > 0) {
+    const commitSlice = commitsResult.slice(0, 25);
+    const commitEntries = await Promise.all(
+      commitSlice.map(async (c) => {
+        const sha = c?.sha;
+        if (!sha) return null;
+        const rawVer = await fetchManifestVersionAtRef(sha);
+        const version = rawVer || extractVersionFromCommitMessage(c?.commit?.message);
+        if (!version) return null;
+        return {
+          version,
+          sha,
+          date: c?.commit?.committer?.date || c?.commit?.author?.date || '',
+        };
+      })
+    );
+
+    for (const item of commitEntries) {
+      if (!item) continue;
+      if (!byVersion.has(item.version)) {
+        byVersion.set(item.version, {
+          version: item.version,
+          ref: item.sha,
+          releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/tree/${encodeURIComponent(item.sha)}/${GITHUB_SUBPATH}`,
+          publishedAt: item.date,
+          prerelease: false,
+        });
+      }
+    }
+  }
+
+  // 3. Published GitHub Releases (attach downloadable .zip links or add any release-only versions)
+  if (Array.isArray(releasesResult)) {
+    for (const rel of releasesResult) {
+      if (!rel || rel.draft || !rel.tag_name) continue;
+      const tagVersion = String(rel.tag_name).replace(/^v/i, '').trim();
+      if (!tagVersion) continue;
+      const releaseUrl = pickReleaseDownloadUrl(rel);
+      const existing = byVersion.get(tagVersion);
+      if (existing) {
+        if (releaseUrl) existing.releaseUrl = releaseUrl;
+        if (rel.published_at) existing.publishedAt = rel.published_at;
+        existing.prerelease = Boolean(rel.prerelease);
+      } else {
+        const verifiedVer = (await fetchManifestVersionAtRef(rel.tag_name)) || tagVersion;
+        if (!byVersion.has(verifiedVer)) {
+          byVersion.set(verifiedVer, {
+            version: verifiedVer,
+            ref: rel.tag_name,
+            releaseUrl,
+            publishedAt: rel.published_at || '',
+            prerelease: Boolean(rel.prerelease),
+          });
+        }
+      }
+    }
+  }
+
+  // 4. Git Tags fallback
+  if (Array.isArray(tagsResult)) {
+    for (const tag of tagsResult) {
+      const rawName = String(tag?.name || '').trim();
+      const tagVersion = rawName.replace(/^v/i, '').trim();
+      if (!tagVersion || !/^\d+\.\d+/.test(tagVersion)) continue;
+      if (!byVersion.has(tagVersion)) {
+        const ref = tag?.commit?.sha || rawName;
+        const verifiedVer = (await fetchManifestVersionAtRef(ref)) || tagVersion;
+        if (!byVersion.has(verifiedVer)) {
+          byVersion.set(verifiedVer, {
+            version: verifiedVer,
+            ref,
+            releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${encodeURIComponent(rawName)}`,
+            publishedAt: '',
+            prerelease: false,
+          });
+        }
+      }
+    }
+  }
+
+  // 5. Always include currently installed version
   if (!byVersion.has(currentVersion)) {
     byVersion.set(currentVersion, {
       version: currentVersion,
@@ -2830,6 +3138,7 @@ async function fetchAvailableVersions() {
       ...entry,
       isCurrent: entry.version === currentVersion,
       isNewer: isNewerVersion(entry.version, currentVersion),
+      isOlder: isNewerVersion(currentVersion, entry.version),
       isLatest: idx === 0,
     }));
 
@@ -3054,6 +3363,7 @@ async function attemptSilentAutoUpdate({
   if (bundle?.ok && Array.isArray(bundle.files) && bundle.files.length > 0) {
     let failureReason = 'offscreen_error';
     try {
+      await prepareTokenStorageForVersion(resolvedVersion).catch(() => {});
       const writeRes = await sendToOffscreen({
         type: 'OFFSCREEN_SILENT_WRITE_FILES',
         files: bundle.files,
@@ -3072,6 +3382,7 @@ async function attemptSilentAutoUpdate({
     if (!hasExplicitTarget || isNewerVersion(resolvedVersion, currentVersion)) {
       const nativeRes = await tryNativeChromeUpdate();
       if (nativeRes.updated) {
+        await prepareTokenStorageForVersion(nativeRes.version || resolvedVersion).catch(() => {});
         setTimeout(() => {
           chrome.runtime.reload();
         }, 350);
