@@ -394,6 +394,8 @@ function switchTab(tabId) {
   updateModeSwitcherVisibility(tabId);
   if (tabId === 'scraper') {
     refreshOpenTabs();
+  } else if (tabId === 'connection') {
+    loadAvailableVersions();
   }
 }
 
@@ -1689,13 +1691,73 @@ $('saveConnBtn').addEventListener('click', async () => {
   showFeedback('connSaveMsg', newToken ? 'Settings saved and token encrypted' : 'Settings saved');
 });
 
+let availableUpdateVersions = [];
+
+function formatVersionOptionLabel(v) {
+  const tags = [];
+  if (v.isLatest) tags.push('Latest');
+  if (v.isCurrent) tags.push('Installed');
+  else if (v.isNewer) tags.push('Update');
+  return tags.length > 0 ? `v${v.version} (${tags.join(' · ')})` : `v${v.version}`;
+}
+
+function renderAvailableVersions(res) {
+  const sel = $('updateVersionSelect');
+  if (!sel) return;
+  const list = Array.isArray(res?.versions) ? res.versions : [];
+  availableUpdateVersions = list;
+
+  if (list.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = chrome.runtime.getManifest().version;
+    opt.textContent = `v${chrome.runtime.getManifest().version} (Installed)`;
+    sel.replaceChildren(opt);
+    syncCustomSelect(sel);
+    return;
+  }
+
+  const prevSelected = sel.value;
+  const options = list.map((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.version;
+    opt.textContent = formatVersionOptionLabel(v);
+    return opt;
+  });
+  sel.replaceChildren(...options);
+
+  if (prevSelected && list.some((v) => v.version === prevSelected)) {
+    sel.value = prevSelected;
+  } else {
+    const preferred =
+      list.find((v) => v.isNewer) ||
+      list.find((v) => v.isCurrent) ||
+      list[0];
+    if (preferred) sel.value = preferred.version;
+  }
+  syncCustomSelect(sel);
+}
+
+async function loadAvailableVersions() {
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'GET_AVAILABLE_VERSIONS' });
+    if (res?.ok) {
+      renderAvailableVersions(res);
+      return res;
+    }
+  } catch {
+    // Ignore transient load error
+  }
+  return null;
+}
+
 async function runUpdateCheck() {
   setUpdateStatus('Checking for updates...');
-  const res = await chrome.runtime.sendMessage({ type: 'CHECK_FOR_UPDATES' });
+  const res = await chrome.runtime.sendMessage({ type: 'GET_AVAILABLE_VERSIONS' });
   if (!res?.ok) {
     setUpdateStatus(res?.error || 'Could not check for updates', true);
     return null;
   }
+  renderAvailableVersions(res);
   if (res.updateAvailable) {
     setUpdateStatus(`Update available: v${res.latestVersion} (installed v${res.currentVersion})`);
   } else {
@@ -1706,134 +1768,52 @@ async function runUpdateCheck() {
 
 $('checkUpdatesBtn').addEventListener('click', runUpdateCheck);
 
-// IndexedDB persistence for local extension folder handle
-const EXT_FS_DB = 'represence-ext-fs';
-const EXT_FS_STORE = 'handles';
-const EXT_FS_KEY = 'local-extension-folder';
+async function performSettingsUpdateAndReload() {
+  const btn = $('syncGithubUpdateBtn');
+  if (btn) btn.disabled = true;
+  setUpdateStatus('Checking for updates...');
 
-function openExtFsDb() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(EXT_FS_DB, 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(EXT_FS_STORE)) {
-        req.result.createObjectStore(EXT_FS_STORE);
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
+  const selectedVersion = $('updateVersionSelect')?.value || '';
+  const selectedEntry = availableUpdateVersions.find((v) => v.version === selectedVersion);
+  const currentVersion = chrome.runtime.getManifest().version;
 
-async function getSavedFolderHandle() {
   try {
-    const db = await openExtFsDb();
-    return await new Promise((resolve) => {
-      const tx = db.transaction(EXT_FS_STORE, 'readonly');
-      const req = tx.objectStore(EXT_FS_STORE).get(EXT_FS_KEY);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
+    const res = await chrome.runtime.sendMessage({
+      type: 'TRY_SILENT_UPDATE',
+      targetVersion: selectedEntry?.version || selectedVersion,
+      targetRef: selectedEntry?.ref || '',
+      force: Boolean(selectedVersion && selectedVersion !== currentVersion),
     });
-  } catch {
-    return null;
-  }
-}
-
-async function saveFolderHandle(handle) {
-  try {
-    const db = await openExtFsDb();
-    await new Promise((resolve) => {
-      const tx = db.transaction(EXT_FS_STORE, 'readwrite');
-      tx.objectStore(EXT_FS_STORE).put(handle, EXT_FS_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    });
-  } catch {
-    // Ignore
-  }
-}
-
-function base64ToBytes(b64) {
-  const bin = atob(String(b64 || '').replace(/\s+/g, ''));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-async function writeBytesToFolder(rootDir, relPath, bytes) {
-  const parts = String(relPath || '').split('/').filter(Boolean);
-  if (parts.length === 0 || parts.some((p) => p === '.' || p === '..' || p.includes('\0'))) {
-    throw new Error('Invalid file path in update bundle');
-  }
-  let dir = rootDir;
-  for (let i = 0; i < parts.length - 1; i++) {
-    dir = await dir.getDirectoryHandle(parts[i], { create: true });
-  }
-  const fileHandle = await dir.getFileHandle(parts[parts.length - 1], { create: true });
-  const writable = await fileHandle.createWritable();
-  await writable.write(bytes);
-  await writable.close();
-}
-
-async function performFolderUpdate() {
-  if (typeof window.showDirectoryPicker !== 'function') {
-    setUpdateStatus('Directory sync is unavailable in this browser.', true);
-    return;
-  }
-
-  $('syncGithubUpdateBtn').disabled = true;
-  try {
-    let dirHandle = await getSavedFolderHandle();
-    if (!dirHandle) {
-      setUpdateStatus('Select your extension folder to enable updates...');
-      dirHandle = await window.showDirectoryPicker({
-        mode: 'readwrite',
-        id: 'represence-extension-folder',
-      });
-      await saveFolderHandle(dirHandle);
+    if (res?.updated) {
+      setUpdateStatus(`Updated to v${res.version} — reloading...`);
+      return;
     }
 
-    if (typeof dirHandle.queryPermission === 'function') {
-      let perm = await dirHandle.queryPermission({ mode: 'readwrite' });
-      if (perm !== 'granted' && typeof dirHandle.requestPermission === 'function') {
-        perm = await dirHandle.requestPermission({ mode: 'readwrite' });
-      }
-      if (perm !== 'granted') {
-        throw new Error('Folder write permission was denied.');
-      }
+    if (res?.upToDate) {
+      setUpdateStatus(`Up to date (v${res.version}) — reloading...`);
+      setTimeout(() => {
+        chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
+      }, 450);
+      return;
     }
 
-    setUpdateStatus('Downloading update files...');
-    const res = await chrome.runtime.sendMessage({ type: 'FETCH_UPDATE_FILES' });
-    if (!res?.ok || !Array.isArray(res.files) || res.files.length === 0) {
-      throw new Error(res?.error || 'Could not download update files.');
+    const openUrl = res?.releaseUrl || selectedEntry?.releaseUrl;
+    if (openUrl) {
+      const displayVer = res?.version || selectedVersion || currentVersion;
+      setUpdateStatus(`Opening v${displayVer} release package...`);
+      await chrome.tabs.create({ url: openUrl, active: true });
+      return;
     }
 
-    let syncedCount = 0;
-    for (const file of res.files) {
-      if (!file?.path || !file?.base64) continue;
-      const bytes = base64ToBytes(file.base64);
-      await writeBytesToFolder(dirHandle, file.path, bytes);
-      syncedCount += 1;
-    }
-
-    setUpdateStatus(
-      `Updated ${syncedCount} files (v${res.version}) in "${dirHandle.name}". Reloading...`
-    );
-    setTimeout(() => {
-      chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
-    }, 700);
+    setUpdateStatus(res?.error || 'Could not check for updates.', true);
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      setUpdateStatus('Folder selection cancelled.');
-    } else {
-      setUpdateStatus(err instanceof Error ? err.message : 'Update failed.', true);
-    }
+    setUpdateStatus(err instanceof Error ? err.message : 'Update failed.', true);
   } finally {
-    $('syncGithubUpdateBtn').disabled = false;
+    if (btn) btn.disabled = false;
   }
 }
 
-$('syncGithubUpdateBtn').addEventListener('click', performFolderUpdate);
+$('syncGithubUpdateBtn').addEventListener('click', performSettingsUpdateAndReload);
 
 $('reloadExtBtn').addEventListener('click', async () => {
   setUpdateStatus('Reloading extension...');
@@ -1919,11 +1899,9 @@ refreshOpenTabs().catch(() => {});
 loadState().then(() => {
   if (initialParams.get('update') === '1') {
     $('githubUpdaterCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    if (initialParams.get('autoUpdate') === '1') {
-      performFolderUpdate();
-    } else {
-      runUpdateCheck();
-    }
+    runUpdateCheck();
+  } else {
+    loadAvailableVersions();
   }
 });
 chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => loadState()).catch(() => {});

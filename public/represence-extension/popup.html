@@ -136,9 +136,12 @@
     <div id="updateBanner" class="update-banner" hidden>
       <div class="update-banner-meta">
         <div id="updateBannerText" class="update-banner-title">Update available</div>
-        <div id="updateBannerSub" class="update-banner-sub">Apply latest update while keeping saved settings.</div>
+        <div id="updateBannerSub" class="update-banner-sub">Choose a version to install while keeping saved settings.</div>
       </div>
-      <button id="updateNowBtn" class="btn-primary update-banner-btn" type="button">Update Now</button>
+      <div class="update-banner-controls">
+        <select id="popupUpdateVersionSelect" class="select-input" aria-label="Target version"></select>
+        <button id="updateNowBtn" class="btn-primary update-banner-btn" type="button">Update Now</button>
+      </div>
     </div>
   </div>
 

@@ -24,6 +24,7 @@ const els = {
   openOptionsBtn: document.getElementById('openOptionsBtn'),
   updateBanner: document.getElementById('updateBanner'),
   updateBannerText: document.getElementById('updateBannerText'),
+  popupUpdateVersionSelect: document.getElementById('popupUpdateVersionSelect'),
   updateNowBtn: document.getElementById('updateNowBtn'),
   modeAutoBtn: document.getElementById('modeAutoBtn'),
   modeCustomBtn: document.getElementById('modeCustomBtn'),
@@ -208,7 +209,10 @@ function upgradePopupCustomSelect(selectEl) {
   trigger.className = 'rp-select-trigger';
   trigger.setAttribute('aria-haspopup', 'listbox');
   trigger.setAttribute('aria-expanded', 'false');
-  trigger.setAttribute('aria-label', 'Quick Preset');
+  trigger.setAttribute(
+    'aria-label',
+    selectEl.getAttribute('aria-label') || 'Select option'
+  );
 
   const valueSpan = document.createElement('span');
   valueSpan.className = 'rp-select-value';
@@ -629,26 +633,87 @@ els.disconnectClearBtn.addEventListener('click', async () => {
   await refreshState();
 });
 
+let popupAvailableVersions = [];
+
+function renderPopupVersionOptions(res) {
+  const sel = els.popupUpdateVersionSelect;
+  if (!sel) return;
+  const list = Array.isArray(res?.versions) ? res.versions : [];
+  popupAvailableVersions = list;
+
+  const opts = list.map((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.version;
+    const tags = [];
+    if (v.isLatest) tags.push('Latest');
+    if (v.isCurrent) tags.push('Installed');
+    else if (v.isNewer) tags.push('Update');
+    opt.textContent = tags.length > 0 ? `v${v.version} (${tags.join(' · ')})` : `v${v.version}`;
+    return opt;
+  });
+
+  if (opts.length === 0 && res?.latestVersion) {
+    const opt = document.createElement('option');
+    opt.value = res.latestVersion;
+    opt.textContent = `v${res.latestVersion} (Latest)`;
+    opts.push(opt);
+  }
+
+  sel.replaceChildren(...opts);
+  const preferred = list.find((v) => v.isNewer) || list.find((v) => v.isCurrent) || list[0];
+  if (preferred) {
+    sel.value = preferred.version;
+  }
+  syncPopupCustomSelect(sel);
+}
+
 els.updateNowBtn?.addEventListener('click', async () => {
   els.updateNowBtn.disabled = true;
   els.updateNowBtn.textContent = 'Updating...';
+  const selectedVersion = els.popupUpdateVersionSelect?.value || '';
+  const selectedEntry = popupAvailableVersions.find((v) => v.version === selectedVersion);
+  const currentVersion = chrome.runtime.getManifest().version;
+
   try {
-    const res = await chrome.runtime.sendMessage({ type: 'TRY_SILENT_UPDATE' });
+    const res = await chrome.runtime.sendMessage({
+      type: 'TRY_SILENT_UPDATE',
+      targetVersion: selectedEntry?.version || selectedVersion,
+      targetRef: selectedEntry?.ref || '',
+      force: Boolean(selectedVersion && selectedVersion !== currentVersion),
+    });
     if (res?.updated) {
       if (els.updateBannerText) {
         els.updateBannerText.textContent = `Updated to v${res.version} — reloading...`;
       }
       return;
     }
+    if (res?.upToDate) {
+      if (els.updateBannerText) {
+        els.updateBannerText.textContent = `Up to date (v${res.version})`;
+      }
+      setTimeout(() => {
+        if (els.updateBanner) els.updateBanner.hidden = true;
+      }, 1500);
+      return;
+    }
+    const openUrl = res?.releaseUrl || selectedEntry?.releaseUrl;
+    if (openUrl) {
+      const displayVer = res?.version || selectedVersion || currentVersion;
+      if (els.updateBannerText) {
+        els.updateBannerText.textContent = `Opening v${displayVer} release...`;
+      }
+      await chrome.tabs.create({ url: openUrl, active: true });
+      return;
+    }
   } catch {
-    // Fallback to options
+    // Fallback to settings update check
   } finally {
     els.updateNowBtn.disabled = false;
     els.updateNowBtn.textContent = 'Update Now';
   }
 
   chrome.tabs.create({
-    url: chrome.runtime.getURL('options.html?tab=connection&update=1&autoUpdate=1'),
+    url: chrome.runtime.getURL('options.html?tab=connection&update=1'),
     active: true,
   });
 });
@@ -684,13 +749,17 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 });
 
 upgradePopupCustomSelect(els.quickPresetSelect);
+if (els.popupUpdateVersionSelect) {
+  upgradePopupCustomSelect(els.popupUpdateVersionSelect);
+}
 
 refreshState();
 chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => refreshState()).catch(() => {});
 chrome.runtime
-  .sendMessage({ type: 'CHECK_FOR_UPDATES' })
+  .sendMessage({ type: 'GET_AVAILABLE_VERSIONS' })
   .then((res) => {
     if (res?.ok && res.updateAvailable && els.updateBanner && els.updateBannerText) {
+      renderPopupVersionOptions(res);
       els.updateBannerText.textContent = `Update v${res.latestVersion} available`;
       els.updateBanner.hidden = false;
     }

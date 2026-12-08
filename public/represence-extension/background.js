@@ -2177,14 +2177,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
       }
 
+      case 'GET_AVAILABLE_VERSIONS': {
+        const res = await fetchAvailableVersions();
+        sendResponse(res);
+        break;
+      }
+
       case 'FETCH_UPDATE_FILES': {
-        const res = await fetchGitHubUpdateBundle();
+        const res = await fetchGitHubUpdateBundle(message.targetRef || GITHUB_BRANCH);
         sendResponse(res);
         break;
       }
 
       case 'TRY_SILENT_UPDATE': {
-        const res = await attemptSilentAutoUpdate({ forceEvenIfSame: true });
+        const res = await attemptSilentAutoUpdate({
+          forceEvenIfSame: Boolean(message.force),
+          targetVersion: typeof message.targetVersion === 'string' ? message.targetVersion : '',
+          targetRef: typeof message.targetRef === 'string' ? message.targetRef : '',
+        });
         sendResponse(res);
         break;
       }
@@ -2622,13 +2632,18 @@ function isNewerVersion(latest, current) {
   return false;
 }
 
-async function fetchPublicManifest() {
+function compareVersionsDesc(a, b) {
+  if (a === b) return 0;
+  return isNewerVersion(b, a) ? 1 : -1;
+}
+
+async function fetchPublicManifest(ref = GITHUB_BRANCH) {
   const prefixes = GITHUB_SUBPATH ? [GITHUB_SUBPATH, ''] : [''];
   let lastStatus = 0;
 
   for (const prefix of prefixes) {
     const rel = prefix ? `${prefix}/manifest.json` : 'manifest.json';
-    const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${rel}?t=${Date.now()}`;
+    const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${encodeURIComponent(ref)}/${rel}?t=${Date.now()}`;
     try {
       const r = await fetch(rawUrl, { cache: 'no-store' });
       lastStatus = r.status;
@@ -2650,7 +2665,7 @@ async function fetchPublicManifest() {
   for (const prefix of prefixes) {
     const rel = prefix ? `${prefix}/manifest.json` : 'manifest.json';
     const encoded = rel.split('/').map(encodeURIComponent).join('/');
-    const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${encoded}?ref=${GITHUB_BRANCH}`;
+    const apiUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${encoded}?ref=${encodeURIComponent(ref)}`;
     try {
       const r = await fetch(apiUrl, { headers: ghHeaders, cache: 'no-store' });
       lastStatus = r.status;
@@ -2672,7 +2687,7 @@ async function fetchPublicManifest() {
 async function checkGitHubForUpdate() {
   const currentVersion = chrome.runtime.getManifest().version;
   try {
-    const hit = await fetchPublicManifest();
+    const hit = await fetchPublicManifest(GITHUB_BRANCH);
     if (!hit.ok) {
       let error = `Update server returned HTTP ${hit.status || 'error'}.`;
       if (hit.status === 404) {
@@ -2701,9 +2716,122 @@ async function checkGitHubForUpdate() {
   }
 }
 
-async function fetchGitHubUpdateBundle() {
-  const check = await checkGitHubForUpdate();
-  if (!check.ok) return check;
+async function fetchAvailableVersions() {
+  const currentVersion = chrome.runtime.getManifest().version;
+  const ghHeaders = {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+
+  const [releasesResult, branchCheck] = await Promise.all([
+    fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=25`, {
+      headers: ghHeaders,
+      cache: 'no-store',
+    })
+      .then(async (r) => (r.ok ? r.json() : []))
+      .catch(() => []),
+    checkGitHubForUpdate(),
+  ]);
+
+  const byVersion = new Map();
+
+  if (Array.isArray(releasesResult)) {
+    for (const rel of releasesResult) {
+      if (!rel || rel.draft || !rel.tag_name) continue;
+      const version = String(rel.tag_name).replace(/^v/i, '').trim();
+      if (!version) continue;
+      const assets = Array.isArray(rel.assets) ? rel.assets : [];
+      const crxAsset = assets.find(
+        (a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.crx')
+      );
+      const crxUrl =
+        crxAsset?.browser_download_url && /^https:\/\//i.test(crxAsset.browser_download_url)
+          ? crxAsset.browser_download_url
+          : '';
+      const releaseUrl =
+        crxUrl ||
+        (typeof rel.html_url === 'string' && /^https:\/\//i.test(rel.html_url)
+          ? rel.html_url
+          : `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${encodeURIComponent(rel.tag_name)}`);
+
+      if (!byVersion.has(version)) {
+        byVersion.set(version, {
+          version,
+          ref: rel.tag_name,
+          crxUrl,
+          releaseUrl,
+          publishedAt: rel.published_at || '',
+          prerelease: Boolean(rel.prerelease),
+        });
+      }
+    }
+  }
+
+  if (branchCheck?.ok && branchCheck.latestVersion) {
+    const branchVer = String(branchCheck.latestVersion).replace(/^v/i, '').trim();
+    if (branchVer && !byVersion.has(branchVer)) {
+      byVersion.set(branchVer, {
+        version: branchVer,
+        ref: GITHUB_BRANCH,
+        crxUrl: '',
+        releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`,
+        publishedAt: '',
+        prerelease: false,
+      });
+    }
+  }
+
+  if (!byVersion.has(currentVersion)) {
+    byVersion.set(currentVersion, {
+      version: currentVersion,
+      ref: GITHUB_BRANCH,
+      crxUrl: '',
+      releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`,
+      publishedAt: '',
+      prerelease: false,
+    });
+  }
+
+  const versions = Array.from(byVersion.values())
+    .sort((a, b) => compareVersionsDesc(a.version, b.version))
+    .map((entry, idx) => ({
+      ...entry,
+      isCurrent: entry.version === currentVersion,
+      isNewer: isNewerVersion(entry.version, currentVersion),
+      isLatest: idx === 0,
+    }));
+
+  const topVersion = versions[0]?.version || branchCheck?.latestVersion || currentVersion;
+  return {
+    ok: true,
+    currentVersion,
+    latestVersion: topVersion,
+    updateAvailable: isNewerVersion(topVersion, currentVersion),
+    versions,
+  };
+}
+
+async function fetchGitHubUpdateBundle(targetRef = GITHUB_BRANCH, expectedVersion = '') {
+  const manifestRes = await fetchPublicManifest(targetRef);
+  let resolvedRef = targetRef;
+  let prefix = manifestRes.ok ? manifestRes.prefix : GITHUB_SUBPATH;
+  let resolvedVersion = manifestRes.ok
+    ? String(manifestRes.manifest.version || expectedVersion || chrome.runtime.getManifest().version)
+    : expectedVersion;
+
+  if (!manifestRes.ok && targetRef !== GITHUB_BRANCH) {
+    const fallbackCheck = await checkGitHubForUpdate();
+    if (!fallbackCheck.ok) return fallbackCheck;
+    resolvedRef = GITHUB_BRANCH;
+    prefix = fallbackCheck.prefix;
+    resolvedVersion = fallbackCheck.latestVersion;
+  } else if (!manifestRes.ok) {
+    return {
+      ok: false,
+      currentVersion: chrome.runtime.getManifest().version,
+      error: `Release manifest not found (${GITHUB_OWNER}/${GITHUB_REPO}, ${targetRef}).`,
+    };
+  }
 
   const ghHeaders = {
     Accept: 'application/vnd.github+json',
@@ -2711,14 +2839,14 @@ async function fetchGitHubUpdateBundle() {
   };
 
   try {
-    const treeUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees/${encodeURIComponent(GITHUB_BRANCH)}?recursive=1`;
+    const treeUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees/${encodeURIComponent(resolvedRef)}?recursive=1`;
     const treeRes = await fetch(treeUrl, { headers: ghHeaders, cache: 'no-store' });
     if (!treeRes.ok) {
       throw new Error(`Update server returned HTTP ${treeRes.status}`);
     }
     const treeJson = await treeRes.json();
     const allNodes = Array.isArray(treeJson?.tree) ? treeJson.tree : [];
-    const prefixSlash = check.prefix ? `${check.prefix}/` : '';
+    const prefixSlash = prefix ? `${prefix}/` : '';
 
     const targetBlobs = allNodes.filter((node) => {
       if (node.type !== 'blob' || !node.path) return false;
@@ -2730,7 +2858,7 @@ async function fetchGitHubUpdateBundle() {
     const files = [];
     for (const node of targetBlobs) {
       const relPath = prefixSlash ? node.path.slice(prefixSlash.length) : node.path;
-      const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${node.path}?t=${Date.now()}`;
+      const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${encodeURIComponent(resolvedRef)}/${node.path}?t=${Date.now()}`;
       let base64 = '';
       try {
         const rawRes = await fetch(rawUrl, { cache: 'no-store' });
@@ -2760,59 +2888,192 @@ async function fetchGitHubUpdateBundle() {
     if (files.length === 0) {
       return {
         ok: false,
-        currentVersion: check.currentVersion,
+        currentVersion: chrome.runtime.getManifest().version,
         error: 'No extension files found.',
       };
     }
 
     return {
       ok: true,
-      currentVersion: check.currentVersion,
-      version: check.latestVersion,
+      currentVersion: chrome.runtime.getManifest().version,
+      version: resolvedVersion,
+      ref: resolvedRef,
       source: 'github',
       files,
     };
   } catch (err) {
     return {
       ok: false,
-      currentVersion: check.currentVersion,
+      currentVersion: chrome.runtime.getManifest().version,
       error: err instanceof Error ? err.message : 'Failed downloading update files.',
     };
   }
 }
 
-async function attemptSilentAutoUpdate({ forceEvenIfSame = false } = {}) {
-  const check = await checkGitHubForUpdate();
-  if (!check.ok) {
-    return { ok: false, updated: false, error: check.error };
+async function tryNativeChromeUpdate() {
+  if (typeof chrome?.runtime?.requestUpdateCheck !== 'function') {
+    return { updated: false };
   }
-  if (!check.updateAvailable && !forceEvenIfSame) {
-    return { ok: true, updated: false, version: check.currentVersion };
-  }
-
-  const bundle = await fetchGitHubUpdateBundle();
-  if (!bundle.ok || !Array.isArray(bundle.files) || bundle.files.length === 0) {
-    return { ok: false, updated: false, error: bundle.error || 'Download failed' };
-  }
-
-  try {
-    const writeRes = await sendToOffscreen({
-      type: 'OFFSCREEN_SILENT_WRITE_FILES',
-      files: bundle.files,
-    });
-    if (writeRes?.ok) {
-      setTimeout(() => {
-        chrome.runtime.reload();
-      }, 250);
-      return { ok: true, updated: true, version: bundle.version };
+  return await new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve({ updated: false });
+      }
+    }, 2500);
+    try {
+      chrome.runtime.requestUpdateCheck((status, details) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (chrome.runtime.lastError) {
+          resolve({ updated: false });
+          return;
+        }
+        if (status === 'update_available') {
+          resolve({ updated: true, version: details?.version || '' });
+        } else {
+          resolve({ updated: false, status });
+        }
+      });
+    } catch {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve({ updated: false });
+      }
     }
+  });
+}
+
+async function fetchLatestCrxReleaseUrl(version) {
+  const fallbackUrl = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+  const ghHeaders = {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  const candidates = [];
+  if (version) {
+    candidates.push(
+      `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tags/v${encodeURIComponent(version)}`
+    );
+  }
+  candidates.push(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`);
+
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { headers: ghHeaders, cache: 'no-store' });
+      if (!res.ok) continue;
+      const release = await res.json();
+      const assets = Array.isArray(release?.assets) ? release.assets : [];
+      const crxAsset = assets.find(
+        (a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.crx')
+      );
+      if (crxAsset?.browser_download_url && /^https:\/\//i.test(crxAsset.browser_download_url)) {
+        return crxAsset.browser_download_url;
+      }
+      if (typeof release?.html_url === 'string' && /^https:\/\//i.test(release.html_url)) {
+        return release.html_url;
+      }
+    } catch {
+      // Try next release endpoint
+    }
+  }
+  return fallbackUrl;
+}
+
+async function attemptSilentAutoUpdate({
+  forceEvenIfSame = false,
+  targetVersion = '',
+  targetRef = '',
+} = {}) {
+  const currentVersion = chrome.runtime.getManifest().version;
+  const cleanTargetVersion = String(targetVersion || '').replace(/^v/i, '').trim();
+  const hasExplicitTarget = Boolean(cleanTargetVersion || targetRef);
+
+  if (!hasExplicitTarget) {
+    const check = await checkGitHubForUpdate();
+    if (!check.ok) {
+      return { ok: false, updated: false, error: check.error };
+    }
+    if (!check.updateAvailable && !forceEvenIfSame) {
+      return {
+        ok: true,
+        updated: false,
+        upToDate: true,
+        version: check.currentVersion,
+        latestVersion: check.latestVersion,
+      };
+    }
+  } else if (cleanTargetVersion === currentVersion && !forceEvenIfSame) {
+    return {
+      ok: true,
+      updated: false,
+      upToDate: true,
+      version: currentVersion,
+      latestVersion: currentVersion,
+    };
+  }
+
+  const desiredRef = targetRef || (cleanTargetVersion ? `v${cleanTargetVersion}` : GITHUB_BRANCH);
+  const bundle = await fetchGitHubUpdateBundle(desiredRef, cleanTargetVersion);
+  const resolvedVersion = bundle?.version || cleanTargetVersion || currentVersion;
+
+  if (bundle?.ok && Array.isArray(bundle.files) && bundle.files.length > 0) {
+    let failureReason = 'offscreen_error';
+    try {
+      const writeRes = await sendToOffscreen({
+        type: 'OFFSCREEN_SILENT_WRITE_FILES',
+        files: bundle.files,
+      });
+      if (writeRes?.ok) {
+        setTimeout(() => {
+          chrome.runtime.reload();
+        }, 250);
+        return { ok: true, updated: true, version: resolvedVersion };
+      }
+      failureReason = writeRes?.reason || 'needs_permission';
+    } catch {
+      failureReason = 'offscreen_error';
+    }
+
+    if (!hasExplicitTarget || isNewerVersion(resolvedVersion, currentVersion)) {
+      const nativeRes = await tryNativeChromeUpdate();
+      if (nativeRes.updated) {
+        setTimeout(() => {
+          chrome.runtime.reload();
+        }, 350);
+        return {
+          ok: true,
+          updated: true,
+          native: true,
+          version: nativeRes.version || resolvedVersion,
+        };
+      }
+    }
+
+    const releaseUrl = await fetchLatestCrxReleaseUrl(resolvedVersion);
     return {
       ok: false,
       updated: false,
-      reason: writeRes?.reason || 'needs_permission',
-      version: bundle.version,
+      updateAvailable: isNewerVersion(resolvedVersion, currentVersion),
+      reason: failureReason,
+      version: resolvedVersion,
+      currentVersion,
+      releaseUrl,
     };
-  } catch {
-    return { ok: false, updated: false, reason: 'offscreen_error', version: bundle.version };
   }
+
+  // Even if tag tree bundle couldn't download, resolve release package URL for selected version
+  const releaseUrl = await fetchLatestCrxReleaseUrl(resolvedVersion);
+  return {
+    ok: false,
+    updated: false,
+    updateAvailable: isNewerVersion(resolvedVersion, currentVersion),
+    reason: 'needs_download',
+    version: resolvedVersion,
+    currentVersion,
+    releaseUrl,
+  };
 }
