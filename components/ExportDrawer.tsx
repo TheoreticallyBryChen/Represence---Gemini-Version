@@ -92,7 +92,7 @@ export default function ExportDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 bg-slate-900/25 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-900/35 dark:bg-black/60 backdrop-blur-[1px]"
           />
 
           <motion.aside
@@ -100,14 +100,16 @@ export default function ExportDrawer({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-3xl bg-white border-l border-slate-200 h-full flex flex-col shadow-xl"
+            className="relative z-10 w-full max-w-3xl bg-white dark:bg-zinc-900 border-l border-slate-200 dark:border-zinc-800 h-full flex flex-col shadow-xl"
             aria-label="Export Chrome Extension"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">Install &amp; Update Extension</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Sync updates directly into your local folder without unloading, or package for the Chrome Web Store.
+                <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+                  Install &amp; Update Extension
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  Sync updates directly into your local extension folder or download the release package.
                 </p>
               </div>
               <div className="flex items-center gap-2.5 shrink-0">
@@ -115,7 +117,7 @@ export default function ExportDrawer({
                   type="button"
                   onClick={onDownloadZip}
                   disabled={downloadingZip}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-zinc-900 rounded-lg hover:bg-zinc-800 disabled:opacity-60 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-60 transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{downloadingZip ? 'Packaging...' : 'Download .zip'}</span>
@@ -124,14 +126,14 @@ export default function ExportDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label="Close drawer"
-                  className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+                  className="p-2 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="px-6 pt-3 pb-2 border-b border-slate-200 bg-slate-50 flex items-center gap-2">
+            <div className="px-6 pt-3 pb-2 border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/60 flex items-center gap-2">
               {[
                 { id: 'install', label: 'Install & Update' },
                 { id: 'files', label: 'Extension Files' },
@@ -143,8 +145,8 @@ export default function ExportDrawer({
                   onClick={() => setSection(tab.id as 'install' | 'files' | 'icons')}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                     section === tab.id
-                      ? 'bg-white text-slate-900 border border-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-700'
+                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   {tab.label}
@@ -155,15 +157,18 @@ export default function ExportDrawer({
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               {section === 'install' && (
                 <div className="space-y-5">
-                  {/* 1-Click In-Place Local Folder Updater */}
-                  <div className="border border-slate-200 rounded-xl p-5 bg-slate-50 space-y-3">
+                  <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 bg-slate-50 dark:bg-zinc-950/60 space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-sm font-semibold text-slate-900">
-                          1-Click Update Local Folder (No Zip, No Unload)
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                          Direct Folder Sync
                         </h3>
-                        <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                          Select your unpacked <code className="font-mono bg-white border border-slate-200 px-1 py-0.5 rounded">represence-extension</code> folder once. Future updates overwrite files in-place while keeping your Discord token and settings intact.
+                        <p className="text-xs text-slate-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                          Select your unpacked{' '}
+                          <code className="font-mono bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 px-1 py-0.5 rounded">
+                            represence-extension
+                          </code>{' '}
+                          folder once. Updates overwrite extension files in-place while preserving your encrypted token and settings.
                         </p>
                       </div>
                     </div>
@@ -175,7 +180,7 @@ export default function ExportDrawer({
                             type="button"
                             onClick={() => handleSyncToFolder(false)}
                             disabled={syncing}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-zinc-900 rounded-lg hover:bg-zinc-800 disabled:opacity-60 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-60 transition-colors"
                           >
                             {syncing ? (
                               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -196,32 +201,32 @@ export default function ExportDrawer({
                               type="button"
                               onClick={() => handleSyncToFolder(true)}
                               disabled={syncing}
-                              className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors"
+                              className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
                             >
                               Change Folder
                             </button>
                           )}
                         </>
                       ) : (
-                        <span className="text-xs text-slate-600">
-                          Direct folder sync requires Chrome/Edge on desktop. Use Download .zip above instead.
+                        <span className="text-xs text-slate-600 dark:text-zinc-400">
+                          Direct folder sync requires Chrome or Edge on desktop. Use Download .zip above instead.
                         </span>
                       )}
                     </div>
 
                     {syncMsg && (
-                      <div className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                      <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-lg px-3 py-2">
                         {syncMsg}
                       </div>
                     )}
                     {syncError && (
-                      <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 space-y-1.5">
+                      <div className="text-xs font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2 space-y-1.5">
                         <div>{syncError}</div>
                         <a
                           href="?export=1"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-block underline font-semibold text-red-800"
+                          className="inline-block underline font-semibold text-red-800 dark:text-red-200"
                         >
                           Open updater in a standalone tab
                         </a>
@@ -229,15 +234,14 @@ export default function ExportDrawer({
                     )}
                   </div>
 
-                  {/* True Auto-Updating via Chrome Web Store */}
-                  <div className="border border-slate-200 rounded-xl p-5 bg-white space-y-3">
+                  <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <h3 className="text-sm font-semibold text-slate-900">
-                          True Silent Auto-Updates (Chrome Web Store)
+                        <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                          Automatic Releases &amp; Chrome Web Store
                         </h3>
-                        <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                          Chrome disables self-hosted <code className="font-mono bg-slate-100 px-1 py-0.5 rounded">.crx</code> extensions outside the store. Publish the clean package once to the Chrome Web Store (can be Private or Unlisted) so Chrome auto-updates it silently in the background.
+                        <p className="text-xs text-slate-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                          Download packaged releases directly from GitHub or use the Chrome Web Store archive for automatic browser updates.
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -245,7 +249,7 @@ export default function ExportDrawer({
                           href="https://github.com/TheoreticallyBryChen/Represence---Gemini-Version/releases/latest"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
                         >
                           <span>GitHub Releases</span>
                         </a>
@@ -253,7 +257,7 @@ export default function ExportDrawer({
                           type="button"
                           onClick={handleDownloadCws}
                           disabled={packagingCws}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-60 transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-100 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 disabled:opacity-60 transition-colors whitespace-nowrap"
                         >
                           <Package className="w-3.5 h-3.5" />
                           <span>{packagingCws ? 'Packaging...' : 'Download Web Store .zip'}</span>
@@ -262,52 +266,41 @@ export default function ExportDrawer({
                     </div>
                   </div>
 
-                  <div className="border border-slate-200 rounded-xl p-5 bg-white space-y-3">
-                    <h3 className="text-sm font-semibold text-slate-900">First-Time Local Load in Chrome</h3>
-                    <ol className="space-y-2 text-sm text-slate-700 list-decimal list-inside">
+                  <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-3">
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                      First-Time Installation in Chrome
+                    </h3>
+                    <ol className="space-y-2 text-sm text-slate-700 dark:text-zinc-300 list-decimal list-inside">
                       <li>
-                        Click <strong className="font-semibold text-slate-900">Download .zip</strong> above and extract the{' '}
-                        <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">represence-extension</code> folder (or sync into an empty folder).
+                        Download the <strong className="font-semibold text-slate-900 dark:text-zinc-100">.zip</strong> bundle and extract the{' '}
+                        <code className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">represence-extension</code> folder.
                       </li>
                       <li>
                         Open{' '}
-                        <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">chrome://extensions</code> in Chrome and turn on <strong className="font-semibold text-slate-900">Developer mode</strong>.
+                        <code className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">chrome://extensions</code> and enable <strong className="font-semibold text-slate-900 dark:text-zinc-100">Developer mode</strong>.
                       </li>
                       <li>
-                        Click <strong className="font-semibold text-slate-900">Load unpacked</strong> once and select that folder. On future updates, never remove/unload it—just sync files and click <strong className="font-semibold text-slate-900">Reload Extension</strong> in Settings.
+                        Click <strong className="font-semibold text-slate-900 dark:text-zinc-100">Load unpacked</strong> and select the extracted folder.
                       </li>
                     </ol>
                   </div>
 
-                  <div className="border border-slate-200 rounded-xl p-5 bg-white space-y-3">
-                    <h3 className="text-sm font-semibold text-slate-900">Auto-Get Your Discord Token (1-Click)</h3>
-                    <ol className="space-y-2 text-sm text-slate-700 list-decimal list-inside">
-                      <li>
-                        Click the <strong className="font-semibold text-slate-900">Represence</strong> icon in your Chrome toolbar and press{' '}
-                        <strong className="font-semibold text-slate-900">Open Discord &amp; Auto-Get Token</strong>.
-                      </li>
-                      <li>
-                        It opens <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">discord.com/app</code>. Sign in if needed—Represence grabs your token automatically and connects.
-                      </li>
-                    </ol>
-                  </div>
-
-                  <div className="border border-slate-200 rounded-xl p-5 bg-slate-50 space-y-2.5">
-                    <div className="flex items-center gap-2 text-slate-900">
-                      <Shield className="w-4 h-4 text-indigo-600" />
-                      <h3 className="text-sm font-semibold">Privacy &amp; Token Safety</h3>
+                  <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 bg-slate-50 dark:bg-zinc-950/60 space-y-2.5">
+                    <div className="flex items-center gap-2 text-slate-900 dark:text-zinc-100">
+                      <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                      <h3 className="text-sm font-semibold">Privacy &amp; Security</h3>
                     </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      Your token stays inside Chrome&apos;s local storage on your computer and connects straight to Discord Gateway v10. Never share your token with anyone.
+                    <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                      Credentials are encrypted locally with AES-GCM via the Web Crypto API before storage and transmitted only over direct Discord Gateway v10 WebSockets.
                     </p>
-                    <ul className="space-y-1 text-xs text-slate-600 pt-1">
+                    <ul className="space-y-1 text-xs text-slate-600 dark:text-zinc-400 pt-1">
                       <li className="flex items-center gap-2">
-                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>No desktop app or local server needed</span>
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>Write-only token input with encrypted browser storage</span>
                       </li>
                       <li className="flex items-center gap-2">
-                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>Sensitive query tokens stripped from Watch Now links</span>
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>Sensitive query parameters stripped from shared watch links</span>
                       </li>
                     </ul>
                   </div>

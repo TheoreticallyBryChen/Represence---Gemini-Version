@@ -53,18 +53,18 @@ export default function IconExporter() {
 
   return (
     <div className="space-y-4">
-      <div className="border border-slate-200 rounded-xl p-5 bg-white">
+      <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Extension Icons</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Already included in the zip bundle, or export individual PNG sizes.
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Extension Icons</h3>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+              Included in the extension bundle, or export individual PNG sizes.
             </p>
           </div>
           <button
             type="button"
             onClick={downloadAll}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-zinc-900 rounded-lg hover:bg-zinc-800 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Download All PNGs</span>
@@ -79,7 +79,7 @@ export default function IconExporter() {
           ].map((item) => (
             <div
               key={item.size}
-              className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 flex flex-col items-center gap-2.5"
+              className="bg-slate-50 dark:bg-zinc-950/60 border border-slate-200 dark:border-zinc-800 rounded-lg p-3.5 flex flex-col items-center gap-2.5"
             >
               <div className="h-14 flex items-center justify-center">
                 <canvas
@@ -89,13 +89,13 @@ export default function IconExporter() {
                   style={{ width: item.display, height: item.display }}
                 />
               </div>
-              <span className="text-xs font-mono text-slate-600 tabular-nums">
+              <span className="text-xs font-mono text-slate-600 dark:text-zinc-400 tabular-nums">
                 icon{item.size}.png
               </span>
               <button
                 type="button"
                 onClick={() => downloadSize(item.size)}
-                className="w-full py-1 px-2.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap"
+                className="w-full py-1 px-2.5 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
               >
                 Export {item.size}px
               </button>
@@ -104,28 +104,28 @@ export default function IconExporter() {
         </div>
       </div>
 
-      <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200">
-          <span className="text-xs font-mono font-semibold text-slate-900">icons/icon.svg</span>
+      <div className="border border-slate-200 dark:border-zinc-800 rounded-xl overflow-hidden bg-white dark:bg-zinc-900">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-zinc-800">
+          <span className="text-xs font-mono font-semibold text-slate-900 dark:text-zinc-100">icons/icon.svg</span>
           <button
             type="button"
             onClick={handleCopySvg}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-md hover:bg-slate-100 transition-colors"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors"
           >
             {copiedSvg ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>Copied</span>
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5 text-slate-500" />
+                <Copy className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" />
                 <span>Copy SVG</span>
               </>
             )}
           </button>
         </div>
-        <pre className="p-3.5 text-xs leading-relaxed font-mono text-slate-700 bg-slate-50 overflow-x-auto">
+        <pre className="p-3.5 text-xs leading-relaxed font-mono text-slate-700 dark:text-zinc-300 bg-slate-50 dark:bg-zinc-950/70 overflow-x-auto">
           <code>{ICON_SVG_CODE}</code>
         </pre>
       </div>

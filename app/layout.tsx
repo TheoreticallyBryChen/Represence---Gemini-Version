@@ -36,9 +36,13 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>
+    <html
+      lang="en"
+      className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <body
-        className="bg-white text-slate-900 font-sans antialiased selection:bg-indigo-100 selection:text-indigo-900"
+        className="bg-white text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 font-sans antialiased selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-900/50 dark:selection:text-indigo-100"
         suppressHydrationWarning
       >
         {children}

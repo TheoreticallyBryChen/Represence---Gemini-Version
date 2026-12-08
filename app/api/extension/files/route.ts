@@ -3,12 +3,10 @@ import { fetchExtensionFilesFromServerOrGitHub } from '@/lib/github-updater';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: Request) {
-  const origin = request.headers.get('origin');
+export async function GET() {
   const corsHeaders: Record<string, string> = {
     'Cache-Control': 'no-store, max-age=0',
-    'Access-Control-Allow-Origin': origin || '*',
-    ...(origin ? { 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' } : {}),
+    'Access-Control-Allow-Origin': '*',
   };
 
   const payload = await fetchExtensionFilesFromServerOrGitHub();

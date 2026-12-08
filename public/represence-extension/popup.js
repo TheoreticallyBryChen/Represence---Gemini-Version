@@ -6,6 +6,18 @@ const ACTIVITY_TYPE_VERBS = {
   5: 'Competing in',
 };
 
+const PLAYSTATION_LOGO_PATH =
+  'M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z';
+
+const XBOX_LOGO_PATH =
+  'M4.797 15.485c1.124-2.52 3.2-5.44 4.487-6.962-1.248-1.246-2.162-1.931-2.818-2.3A7.977 7.977 0 0 0 4 12c0 1.25.286 2.432.797 3.485zm4.051-10.84C10.448 5.05 12 5.959 12 5.959v-.005s1.552-.904 3.151-1.31A7.974 7.974 0 0 0 12 4c-1.12 0-2.185.23-3.152.645zm8.686 1.578c-.655.37-1.568 1.055-2.816 2.3 1.287 1.523 3.362 4.441 4.486 6.961A7.968 7.968 0 0 0 20 12c0-2.27-.946-4.32-2.466-5.777zm.408 11.133c-1.403-2.236-4.09-4.944-5.942-6.343-1.85 1.4-4.539 4.108-5.941 6.345A7.98 7.98 0 0 0 12 20a7.98 7.98 0 0 0 5.942-2.644zM12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z';
+
+const PLATFORM_META = {
+  ps5: { label: 'PS5', paths: [PLAYSTATION_LOGO_PATH] },
+  ps4: { label: 'PS4', paths: [PLAYSTATION_LOGO_PATH] },
+  xbox: { label: 'Xbox', paths: [XBOX_LOGO_PATH] },
+};
+
 const els = {
   statusLabel: document.getElementById('statusLabel'),
   popupThemeBtn: document.getElementById('popupThemeBtn'),
@@ -16,6 +28,7 @@ const els = {
   modeAutoBtn: document.getElementById('modeAutoBtn'),
   modeCustomBtn: document.getElementById('modeCustomBtn'),
   previewTypeLabel: document.getElementById('previewTypeLabel'),
+  previewPlatformBadge: document.getElementById('previewPlatformBadge'),
   previewTimer: document.getElementById('previewTimer'),
   previewArtImg: document.getElementById('previewArtImg'),
   previewArtFallback: document.getElementById('previewArtFallback'),
@@ -31,15 +44,15 @@ const els = {
   autoLinkBtn: document.getElementById('autoLinkBtn'),
   toggleManualTokenBtn: document.getElementById('toggleManualTokenBtn'),
   manualTokenBox: document.getElementById('manualTokenBox'),
+  popupTokenStatus: document.getElementById('popupTokenStatus'),
   tokenInput: document.getElementById('tokenInput'),
-  popupTokenBadge: document.getElementById('popupTokenBadge'),
   saveTokenBtn: document.getElementById('saveTokenBtn'),
   clearTokenBtn: document.getElementById('clearTokenBtn'),
   tokenHint: document.getElementById('tokenHint'),
   toggleEnabled: document.getElementById('toggleEnabled'),
   toggleProgress: document.getElementById('toggleProgress'),
   toggleClearPause: document.getElementById('toggleClearPause'),
-  toggleBrowsingStatus: document.getElementById('toggleBrowsingStatus'),
+  toggleBrowsing: document.getElementById('toggleBrowsing'),
   connectBtn: document.getElementById('connectBtn'),
   disconnectClearBtn: document.getElementById('disconnectClearBtn'),
 };
@@ -48,6 +61,11 @@ let currentState = {
   status: null,
   settings: null,
 };
+
+function isSafeHttpUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  return /^https?:\/\//i.test(url.trim());
+}
 
 function formatDuration(sec) {
   const s = Math.max(0, Math.floor(sec || 0));
@@ -60,29 +78,242 @@ function formatDuration(sec) {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
-function safeImageUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== 'string') return '';
-  try {
-    const parsed = new URL(rawUrl.trim());
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : '';
-  } catch {
-    return '';
-  }
-}
-
-function applyPopupTheme(theme) {
-  const mode = theme === 'light' || theme === 'dark' ? theme : 'system';
-  if (mode === 'system') {
+function applyTheme(theme) {
+  const resolved = ['light', 'dark'].includes(theme) ? theme : 'system';
+  if (resolved === 'system') {
     document.documentElement.removeAttribute('data-theme');
   } else {
-    document.documentElement.setAttribute('data-theme', mode);
+    document.documentElement.setAttribute('data-theme', resolved);
   }
   if (els.popupThemeBtn) {
-    els.popupThemeBtn.textContent = mode === 'light' ? 'Light' : mode === 'dark' ? 'Dark' : 'System';
+    const labelMap = { system: 'System', light: 'Light', dark: 'Dark' };
+    els.popupThemeBtn.textContent = labelMap[resolved];
   }
 }
 
-function renderPopupButtons(labels) {
+function createPopupStrokeSvg(size, paths) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  paths.forEach((d) => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  });
+  return svg;
+}
+
+const popupCustomSelectMap = new WeakMap();
+let activePopupSelect = null;
+
+function closePopupCustomSelect() {
+  if (!activePopupSelect) return;
+  const entry = popupCustomSelectMap.get(activePopupSelect);
+  if (entry) {
+    entry.menu.hidden = true;
+    if (entry.menu.parentElement === document.body) {
+      entry.wrap.appendChild(entry.menu);
+    }
+    entry.trigger.classList.remove('open');
+    entry.trigger.setAttribute('aria-expanded', 'false');
+  }
+  activePopupSelect = null;
+}
+
+function positionPopupCustomSelect(entry) {
+  const rect = entry.trigger.getBoundingClientRect();
+  const minW = Math.max(rect.width, 160);
+  const maxW = Math.max(140, window.innerWidth - 16);
+  const menuW = Math.min(minW, maxW);
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuW - 8));
+
+  entry.menu.style.minWidth = `${menuW}px`;
+  entry.menu.style.maxWidth = `${maxW}px`;
+  entry.menu.style.left = `${left}px`;
+
+  const estHeight = Math.min(200, Math.max(40, entry.selectEl.options.length * 32 + 10));
+  const spaceBelow = window.innerHeight - rect.bottom - 8;
+  const spaceAbove = rect.top - 8;
+  if (spaceBelow < estHeight && spaceAbove > spaceBelow) {
+    entry.menu.style.top = 'auto';
+    entry.menu.style.bottom = `${Math.max(8, window.innerHeight - rect.top + 4)}px`;
+  } else {
+    entry.menu.style.bottom = 'auto';
+    entry.menu.style.top = `${Math.min(window.innerHeight - 44, rect.bottom + 4)}px`;
+  }
+}
+
+function syncPopupCustomSelect(selectEl) {
+  const entry = popupCustomSelectMap.get(selectEl);
+  if (!entry) return;
+  const options = Array.from(selectEl.options || []);
+  const selectedOpt = options.find((o) => o.value === selectEl.value) || options[0] || null;
+  entry.valueSpan.textContent = selectedOpt ? selectedOpt.textContent : '';
+
+  const buttons = options.map((opt) => {
+    const isSelected = opt.value === selectEl.value;
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `rp-select-option${isSelected ? ' selected' : ''}`;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+
+    const label = document.createElement('span');
+    label.textContent = opt.textContent;
+    item.appendChild(label);
+
+    if (isSelected) {
+      const check = createPopupStrokeSvg(12, ['M20 6L9 17l-5-5']);
+      check.classList.add('rp-select-check');
+      item.appendChild(check);
+    }
+
+    item.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const changed = selectEl.value !== opt.value;
+      selectEl.value = opt.value;
+      syncPopupCustomSelect(selectEl);
+      closePopupCustomSelect();
+      entry.trigger.focus();
+      if (changed) {
+        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    return item;
+  });
+
+  entry.menu.replaceChildren(...buttons);
+}
+
+function upgradePopupCustomSelect(selectEl) {
+  if (!selectEl) return null;
+  if (popupCustomSelectMap.has(selectEl)) {
+    syncPopupCustomSelect(selectEl);
+    return popupCustomSelectMap.get(selectEl).wrap;
+  }
+
+  const wrap = document.createElement('div');
+  wrap.className = 'rp-select-wrap';
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'rp-select-trigger';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.setAttribute('aria-label', 'Quick Preset');
+
+  const valueSpan = document.createElement('span');
+  valueSpan.className = 'rp-select-value';
+
+  const chevron = createPopupStrokeSvg(13, ['M6 9l6 6 6-6']);
+  chevron.classList.add('rp-select-chevron');
+
+  trigger.append(valueSpan, chevron);
+
+  const menu = document.createElement('div');
+  menu.className = 'rp-select-menu';
+  menu.setAttribute('role', 'listbox');
+  menu.hidden = true;
+
+  if (selectEl.parentNode) {
+    selectEl.parentNode.insertBefore(wrap, selectEl);
+  }
+  selectEl.classList.add('rp-native-select');
+  selectEl.tabIndex = -1;
+  selectEl.setAttribute('aria-hidden', 'true');
+  wrap.append(selectEl, trigger, menu);
+
+  const entry = { selectEl, wrap, trigger, valueSpan, menu };
+  popupCustomSelectMap.set(selectEl, entry);
+  syncPopupCustomSelect(selectEl);
+
+  const openMenu = () => {
+    closePopupCustomSelect();
+    syncPopupCustomSelect(selectEl);
+    document.body.appendChild(menu);
+    menu.hidden = false;
+    positionPopupCustomSelect(entry);
+    trigger.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
+    activePopupSelect = selectEl;
+  };
+
+  trigger.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (menu.hidden) {
+      openMenu();
+    } else {
+      closePopupCustomSelect();
+    }
+  });
+
+  trigger.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (menu.hidden) {
+        openMenu();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        closePopupCustomSelect();
+      }
+    } else if (e.key === 'Escape') {
+      closePopupCustomSelect();
+    }
+  });
+
+  selectEl.addEventListener('focus', () => trigger.focus());
+  selectEl.addEventListener('change', () => syncPopupCustomSelect(selectEl));
+  return wrap;
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t instanceof Element && (t.closest('.rp-select-wrap') || t.closest('.rp-select-menu'))) {
+    return;
+  }
+  closePopupCustomSelect();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closePopupCustomSelect();
+});
+
+window.addEventListener('resize', closePopupCustomSelect);
+
+function renderPlatformBadge(platformKey) {
+  const target = els.previewPlatformBadge;
+  if (!target) return;
+  const info = PLATFORM_META[platformKey];
+  if (!info) {
+    target.hidden = true;
+    target.replaceChildren();
+    return;
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '13');
+  svg.setAttribute('height', '13');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'currentColor');
+  svg.setAttribute('aria-hidden', 'true');
+  info.paths.forEach((d) => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  });
+  target.title = info.label;
+  target.replaceChildren(svg);
+  target.hidden = false;
+}
+
+function setButtons(labels) {
   els.previewButtons.replaceChildren();
   if (!labels || labels.length === 0) {
     els.previewButtons.hidden = true;
@@ -101,14 +332,10 @@ function renderStatus(status, settings) {
   if (!status) return;
   els.statusLabel.dataset.state = status.state || 'disconnected';
 
-  if (status.state === 'connected' && settings?.mode === 'auto') {
-    if (status.activeAnime?.isBrowsing && !status.activeAnime?.hasVideo) {
-      els.statusLabel.textContent = settings.showBrowsingStatus ? 'Browsing catalog' : 'Connected';
-    } else if (status.activeAnime?.title) {
-      els.statusLabel.textContent = `Watching: ${status.activeAnime.title}`;
-    } else {
-      els.statusLabel.textContent = status.message || 'Connected';
-    }
+  if (status.state === 'connected' && status.activeMedia?.title && settings?.mode === 'auto') {
+    els.statusLabel.textContent = `Watching: ${status.activeMedia.title}`;
+  } else if (status.state === 'connected' && status.activeMedia?.isBrowsing && settings?.mode === 'auto') {
+    els.statusLabel.textContent = 'Browsing catalog';
   } else {
     els.statusLabel.textContent = status.message || 'Disconnected';
   }
@@ -122,17 +349,16 @@ function renderPreview(status, settings) {
     const c = settings.customPresence || {};
     const verb = ACTIVITY_TYPE_VERBS[Number(c.type ?? 3)] || 'Watching';
     els.previewTypeLabel.textContent = `${verb} ${c.name || 'Represence'}`;
+    renderPlatformBadge(c.platform || '');
     els.previewTitle.textContent = c.name || 'Represence';
     els.previewDetails.textContent = c.details || 'Custom Presence';
     els.previewState.textContent = c.state || '';
 
-    const safeLarge = safeImageUrl(c.largeImageUrl);
-    if (safeLarge) {
-      els.previewArtImg.src = safeLarge;
+    if (isSafeHttpUrl(c.largeImageUrl)) {
+      els.previewArtImg.src = c.largeImageUrl;
       els.previewArtImg.hidden = false;
       els.previewArtFallback.hidden = true;
     } else {
-      els.previewArtImg.removeAttribute('src');
       els.previewArtImg.hidden = true;
       els.previewArtFallback.hidden = false;
     }
@@ -144,101 +370,101 @@ function renderPreview(status, settings) {
     } else if (c.timestampMode === 'countdown') {
       els.previewTimer.textContent = `${c.countdownMinutes || 24}m left`;
     } else {
-      els.previewTimer.textContent = '';
+      els.previewTimer.textContent = 'No timer';
     }
 
     const btns = [c.button1Label, c.button2Label].filter((b) => b && b.trim());
-    renderPopupButtons(btns);
+    setButtons(btns);
     return;
   }
 
-  // Auto Presence mode preview
-  const anime = status?.activeAnime;
-  const headerTarget = (settings.autoActivityName || anime?.siteName || '').trim();
+  // Auto Presence preview
+  const media = status?.activeMedia;
+  const headerTarget = (settings.autoActivityName || media?.siteName || '').trim();
+  renderPlatformBadge(settings.autoActivityPlatform || '');
 
-  if (anime?.isBrowsing && !anime?.hasVideo) {
+  if (media?.isBrowsing && !media?.hasVideo) {
     els.previewTypeLabel.textContent = headerTarget ? `Playing ${headerTarget}` : 'Playing Represence';
-    els.previewTitle.textContent = settings.showBrowsingStatus ? 'Browsing catalog' : 'Browsing status hidden';
-    els.previewDetails.textContent = settings.showBrowsingStatus
-      ? 'Looking for something to watch'
-      : 'Enable browsing status below to share';
-    els.previewState.textContent = '';
-    els.previewTimer.textContent = settings.showBrowsingStatus
-      ? `${formatDuration((Date.now() - (anime.startedAt || Date.now())) / 1000)}`
-      : '';
-    els.previewArtImg.removeAttribute('src');
+    els.previewTitle.textContent = 'Browsing catalog';
+    els.previewDetails.textContent = media.siteName
+      ? `Looking for something to watch on ${media.siteName}`
+      : 'Looking for something to watch';
+    els.previewState.textContent = 'Catalog';
+    els.previewTimer.textContent = '';
     els.previewArtImg.hidden = true;
     els.previewArtFallback.hidden = false;
     els.previewProgressWrap.hidden = true;
-    renderPopupButtons([]);
+    setButtons(settings.applicationId ? ['Open Page'] : []);
     return;
   }
 
-  if (!anime || !anime.title) {
+  if (!media || !media.title) {
     els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
-    els.previewTitle.textContent = 'No active media';
-    els.previewDetails.textContent = 'Open a supported site or choose Custom';
+    els.previewTitle.textContent = 'No active playback detected';
+    els.previewDetails.textContent = 'Open a supported site or switch to Custom';
     els.previewState.textContent = 'Idle';
-    els.previewTimer.textContent = '';
-    els.previewArtImg.removeAttribute('src');
+    els.previewTimer.textContent = '00:00';
     els.previewArtImg.hidden = true;
     els.previewArtFallback.hidden = false;
     els.previewProgressWrap.hidden = true;
-    renderPopupButtons([]);
+    setButtons([]);
     return;
   }
 
   els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
-  els.previewTitle.textContent = anime.title;
-  const hasDuration = settings.showProgressBar && Number.isFinite(anime.duration) && anime.duration > 0;
+  els.previewTitle.textContent = media.title;
+  const pausedMode = settings.pausedTimestampMode || 'hide';
+  const hasDuration = settings.showProgressBar && Number.isFinite(media.duration) && media.duration > 0;
   let descPart = '';
-  if (anime.episode) {
-    const epTitlePart = anime.episodeTitle ? ` - ${anime.episodeTitle}` : '';
-    descPart = `Episode ${anime.episode}${epTitlePart}`;
-  } else if (anime.episodeTitle) {
-    descPart = anime.episodeTitle;
+  if (media.episode) {
+    const epTitlePart = media.episodeTitle ? ` - ${media.episodeTitle}` : '';
+    descPart = `Episode ${media.episode}${epTitlePart}`;
+  } else if (media.episodeTitle) {
+    descPart = media.episodeTitle;
   }
 
-  if (anime.isPaused) {
-    let timePart = '';
-    if (hasDuration) {
-      timePart = `${formatDuration(anime.currentTime)} / ${formatDuration(anime.duration)}`;
-    } else if (Number.isFinite(anime.currentTime) && anime.currentTime > 0) {
-      timePart = formatDuration(anime.currentTime);
+  if (media.isPaused) {
+    if (pausedMode === 'line2') {
+      let timePart = '';
+      if (hasDuration) {
+        timePart = `${formatDuration(media.currentTime)} / ${formatDuration(media.duration)}`;
+      } else if (Number.isFinite(media.currentTime) && media.currentTime > 0) {
+        timePart = formatDuration(media.currentTime);
+      }
+      const combined = [descPart, timePart].filter(Boolean).join(' · ');
+      els.previewDetails.textContent = combined ? `${combined} (Paused)` : '(Paused)';
+    } else {
+      els.previewDetails.textContent = descPart ? `${descPart} (Paused)` : 'Paused';
     }
-    const combined = [descPart, timePart].filter(Boolean).join(' · ');
-    els.previewDetails.textContent = combined ? `${combined} (Paused)` : 'Paused';
-    els.previewState.textContent = 'Paused';
   } else {
     els.previewDetails.textContent = descPart;
-    els.previewState.textContent = 'Playing';
   }
+  els.previewState.textContent = media.isPaused ? 'Paused' : 'Playing';
 
-  const safeCover = safeImageUrl(anime.coverUrl);
-  if (safeCover) {
-    els.previewArtImg.src = safeCover;
+  if (isSafeHttpUrl(media.coverUrl)) {
+    els.previewArtImg.src = media.coverUrl;
     els.previewArtImg.hidden = false;
     els.previewArtFallback.hidden = true;
   } else {
-    els.previewArtImg.removeAttribute('src');
     els.previewArtImg.hidden = true;
     els.previewArtFallback.hidden = false;
   }
 
-  if (anime.isPaused) {
+  const showDiscordTimersWhenPaused = !media.isPaused || pausedMode === 'discord';
+  if (!showDiscordTimersWhenPaused) {
     els.previewProgressWrap.hidden = true;
-    els.previewTimer.textContent = '';
+    els.previewTimer.textContent = 'Paused';
   } else if (hasDuration) {
-    const pct = Math.min(100, Math.max(0, (anime.currentTime / anime.duration) * 100));
+    const pct = Math.min(100, Math.max(0, (media.currentTime / media.duration) * 100));
     els.previewProgressFill.style.width = `${pct.toFixed(1)}%`;
     els.previewProgressWrap.hidden = false;
-    els.previewTimer.textContent = `${formatDuration(anime.currentTime)} / ${formatDuration(anime.duration)}`;
+    els.previewTimer.textContent = `${formatDuration(media.currentTime)} / ${formatDuration(media.duration)}`;
   } else {
     els.previewProgressWrap.hidden = true;
-    els.previewTimer.textContent = formatDuration(anime.currentTime);
+    els.previewTimer.textContent = formatDuration(media.currentTime);
   }
 
-  renderPopupButtons(['Watch Now']);
+  setButtons(['Watch Now']);
 }
 
 function renderPresets(presets, activeCustom) {
@@ -257,13 +483,14 @@ function renderPresets(presets, activeCustom) {
     }
     els.quickPresetSelect.appendChild(opt);
   });
+  syncPopupCustomSelect(els.quickPresetSelect);
 }
 
 function renderAll(status, settings) {
   currentState = { status, settings };
   if (!settings) return;
 
-  applyPopupTheme(settings.theme || 'system');
+  applyTheme(settings.theme || 'system');
 
   const isCustom = settings.mode === 'custom';
   els.modeAutoBtn.classList.toggle('active', !isCustom);
@@ -271,18 +498,21 @@ function renderAll(status, settings) {
   els.customQuickSection.hidden = !isCustom;
 
   const hasToken = Boolean(settings.hasToken);
-  if (els.popupTokenBadge) {
-    els.popupTokenBadge.textContent = hasToken ? 'Token saved (encrypted)' : 'No token saved';
-    els.popupTokenBadge.classList.toggle('saved', hasToken);
+  if (els.popupTokenStatus) {
+    els.popupTokenStatus.textContent = hasToken ? 'Token saved (encrypted)' : 'No token saved';
+    els.popupTokenStatus.className = hasToken ? 'status-pill saved' : 'status-pill';
   }
-  // Write-only token input: never populate saved credentials in the DOM
-  els.tokenInput.value = '';
+
+  // Write-only token field: never populate existing token
+  if (document.activeElement !== els.tokenInput) {
+    els.tokenInput.value = '';
+  }
 
   els.toggleEnabled.checked = settings.enabled !== false;
   els.toggleProgress.checked = settings.showProgressBar !== false;
   els.toggleClearPause.checked = Boolean(settings.clearOnPause);
-  if (els.toggleBrowsingStatus) {
-    els.toggleBrowsingStatus.checked = Boolean(settings.showBrowsingStatus);
+  if (els.toggleBrowsing) {
+    els.toggleBrowsing.checked = Boolean(settings.showBrowsingStatus);
   }
 
   renderPresets(settings.presets, settings.customPresence);
@@ -291,13 +521,13 @@ function renderAll(status, settings) {
 
   if (status?.state === 'connected' && status?.user) {
     els.autoLinkBtn.textContent = `Linked as @${status.user.username} (Re-sync)`;
-    els.tokenHint.textContent = 'Account linked and token stored encrypted.';
+    els.tokenHint.textContent = 'Discord account linked and encrypted locally.';
   } else if (hasToken) {
-    els.autoLinkBtn.textContent = 'Re-link Discord Account';
+    els.autoLinkBtn.textContent = 'Re-sync Discord Account';
     els.tokenHint.textContent = 'Encrypted token saved locally.';
   } else {
     els.autoLinkBtn.textContent = 'Link Discord Account';
-    els.tokenHint.textContent = 'Opens Discord Web to link your session securely.';
+    els.tokenHint.textContent = 'Opens Discord Web to link your account securely.';
   }
 }
 
@@ -319,9 +549,10 @@ els.openOptionsBtn.addEventListener('click', () => chrome.runtime.openOptionsPag
 els.editInStudioBtn.addEventListener('click', () => chrome.runtime.openOptionsPage());
 
 els.popupThemeBtn?.addEventListener('click', () => {
+  const order = ['system', 'light', 'dark'];
   const current = currentState.settings?.theme || 'system';
-  const next = current === 'system' ? 'light' : current === 'light' ? 'dark' : 'system';
-  applyPopupTheme(next);
+  const next = order[(order.indexOf(current) + 1) % order.length];
+  applyTheme(next);
   updateSettings({ theme: next });
 });
 
@@ -332,6 +563,7 @@ els.toggleManualTokenBtn.addEventListener('click', () => {
   const isHidden = els.manualTokenBox.hidden;
   els.manualTokenBox.hidden = !isHidden;
   els.toggleManualTokenBtn.textContent = isHidden ? 'Hide' : 'Manual';
+  els.tokenInput.value = '';
 });
 
 els.autoLinkBtn.addEventListener('click', async () => {
@@ -340,24 +572,24 @@ els.autoLinkBtn.addEventListener('click', async () => {
   const res = await chrome.runtime.sendMessage({ type: 'AUTO_LINK_DISCORD' });
   els.autoLinkBtn.disabled = false;
   if (res?.linked) {
-    els.tokenHint.textContent = 'Account linked and token stored encrypted.';
+    els.tokenHint.textContent = 'Discord account linked and ready.';
   } else if (res?.pendingLogin) {
-    els.tokenHint.textContent = 'Sign in on discord.com/app to complete linking.';
+    els.tokenHint.textContent = res.message;
   } else {
-    els.tokenHint.textContent = 'Sign in to discord.com/app and try again.';
+    els.tokenHint.textContent = 'Sign in on discord.com/app and try again.';
   }
   await refreshState();
 });
 
 els.saveTokenBtn.addEventListener('click', async () => {
-  const token = els.tokenInput.value.trim();
+  const raw = els.tokenInput.value.trim();
   els.tokenInput.value = '';
-  if (!token) {
-    els.tokenHint.textContent = 'Enter a token to save or overwrite.';
+  if (!raw) {
+    els.tokenHint.textContent = 'Enter a token before saving.';
     return;
   }
-  const res = await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token });
-  els.tokenHint.textContent = res?.ok ? 'Token encrypted & saved locally.' : res?.error || 'Could not save token.';
+  const res = await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token: raw });
+  els.tokenHint.textContent = res?.ok ? 'Token encrypted and saved locally.' : 'Could not save token.';
   await refreshState();
 });
 
@@ -371,9 +603,7 @@ els.clearTokenBtn.addEventListener('click', async () => {
 els.toggleEnabled.addEventListener('change', (e) => updateSettings({ enabled: e.target.checked }));
 els.toggleProgress.addEventListener('change', (e) => updateSettings({ showProgressBar: e.target.checked }));
 els.toggleClearPause.addEventListener('change', (e) => updateSettings({ clearOnPause: e.target.checked }));
-els.toggleBrowsingStatus?.addEventListener('change', (e) =>
-  updateSettings({ showBrowsingStatus: e.target.checked })
-);
+els.toggleBrowsing?.addEventListener('change', (e) => updateSettings({ showBrowsingStatus: e.target.checked }));
 
 els.quickPresetSelect.addEventListener('change', async (e) => {
   const id = e.target.value;
@@ -411,7 +641,7 @@ els.updateNowBtn?.addEventListener('click', async () => {
       return;
     }
   } catch {
-    // Fall back to Options folder sync flow
+    // Fallback to options
   } finally {
     els.updateNowBtn.disabled = false;
     els.updateNowBtn.textContent = 'Update Now';
@@ -435,15 +665,16 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local') return;
   const relevantKeys = [
     'hasToken',
-    'encryptedToken',
     'enabled',
     'showProgressBar',
     'clearOnPause',
+    'pausedTimestampMode',
     'autoFetchCover',
     'showBrowsingStatus',
     'theme',
     'mode',
     'autoActivityName',
+    'autoActivityPlatform',
     'customPresence',
     'presets',
   ];
@@ -451,6 +682,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     refreshState().catch(() => {});
   }
 });
+
+upgradePopupCustomSelect(els.quickPresetSelect);
 
 refreshState();
 chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => refreshState()).catch(() => {});

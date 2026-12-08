@@ -1,5 +1,5 @@
 // Represence — Manifest V3 Background Service Worker
-// Direct Discord Gateway v10 WebSocket client (No external desktop bridge required)
+// Direct Discord Gateway v10 WebSocket client
 
 const GATEWAY_URL = 'wss://gateway.discord.gg/?v=10&encoding=json';
 const DISCORD_API_BASE = 'https://discord.com/api/v9';
@@ -14,10 +14,70 @@ const GITHUB_REPO = 'Represence---Gemini-Version';
 const GITHUB_BRANCH = 'main';
 const GITHUB_SUBPATH = 'public/represence-extension';
 
+const KEYSTORE_DB = 'represence-keystore';
+const KEYSTORE_STORE = 'keys';
+const KEYSTORE_KEY_ID = 'token-aes-gcm-v1';
+
+const ALLOWED_PLATFORMS = new Set(['', 'ps5', 'ps4', 'xbox']);
+const ALLOWED_PAUSED_TS_MODES = new Set(['hide', 'line2', 'discord']);
+const ALLOWED_THEMES = new Set(['system', 'light', 'dark']);
+
+const DEFAULT_READABLE_BLOCKLIST = [
+  'chrome://extensions*',
+  'chrome-extension://*',
+  'https://chromewebstore.google.com/*',
+  'https://chrome.google.com/webstore/*',
+];
+
+const DEFAULT_READABLE_ALLOWLIST = [
+  'https://reanime.cz*',
+  'https://hianime.*',
+  'https://hianimez.*',
+  'https://aniwatch.*',
+  'https://zoro.*',
+  'https://kaido.*',
+  'https://crunchyroll.com/*',
+  'https://netflix.com/*',
+  'https://animekai.*',
+  'https://anikai.*',
+  'https://miruro.*',
+  'https://9anime.*',
+  'https://aniwave.*',
+  'https://gogoanime.*',
+  'https://animepahe.*',
+  'https://kickassanime.*',
+  'https://allanime.*',
+  'https://bilibili.*',
+  'https://youtube.com/*',
+];
+
+const LEGACY_TO_READABLE_MAP = {
+  'reanime.*': 'https://reanime.cz*',
+  'hianime.*': 'https://hianime.*',
+  'hianimez.*': 'https://hianimez.*',
+  'aniwatch.*': 'https://aniwatch.*',
+  'zoro.*': 'https://zoro.*',
+  'kaido.*': 'https://kaido.*',
+  'crunchyroll.com': 'https://crunchyroll.com/*',
+  'netflix.com': 'https://netflix.com/*',
+  'animekai.*': 'https://animekai.*',
+  'anikai.*': 'https://anikai.*',
+  'miruro.*': 'https://miruro.*',
+  '9anime.*': 'https://9anime.*',
+  'aniwave.*': 'https://aniwave.*',
+  'gogoanime.*': 'https://gogoanime.*',
+  'animepahe.*': 'https://animepahe.*',
+  'kickassanime.*': 'https://kickassanime.*',
+  'allanime.*': 'https://allanime.*',
+  'bilibili.*': 'https://bilibili.*',
+  'youtube.com': 'https://youtube.com/*',
+};
+
 const DEFAULT_CUSTOM_PRESENCE = {
   type: 3, // 0=Playing, 1=Streaming, 2=Listening, 3=Watching, 5=Competing
   streamUrl: '',
   name: 'Represence',
+  platform: '',
   details: 'Watching Media in Browser',
   state: 'Episode 1',
   largeImageUrl: '',
@@ -37,23 +97,27 @@ const DEFAULT_SETTINGS = {
   applicationId: DEFAULT_APP_ID,
   enabled: true,
   autoConnect: true,
+  manuallyDisconnected: false,
   showProgressBar: true,
   clearOnPause: false,
+  pausedTimestampMode: 'hide', // 'hide' | 'line2' | 'discord'
   autoFetchCover: true,
   showBrowsingStatus: false,
   theme: 'system', // 'system' | 'light' | 'dark'
   mode: 'auto', // 'auto' | 'custom'
   autoActivityName: '',
+  autoActivityPlatform: '',
   autoNameMigrated: true,
   customPresence: DEFAULT_CUSTOM_PRESENCE,
   presets: [
     {
-      id: 'preset-chilling-anime',
+      id: 'preset-chilling-watch',
       label: 'Chilling / Watching',
       data: {
         ...DEFAULT_CUSTOM_PRESENCE,
         type: 3,
         name: 'Watching',
+        platform: '',
         details: 'Late Night Marathon',
         state: 'Chilling in browser',
         timestampMode: 'elapsed',
@@ -69,6 +133,7 @@ const DEFAULT_SETTINGS = {
         type: 1,
         streamUrl: 'https://www.twitch.tv/directory',
         name: 'Twitch',
+        platform: '',
         details: 'Streaming Live',
         state: 'Hanging out with chat',
         timestampMode: 'elapsed',
@@ -83,6 +148,7 @@ const DEFAULT_SETTINGS = {
         ...DEFAULT_CUSTOM_PRESENCE,
         type: 0,
         name: 'Away From Keyboard',
+        platform: '',
         details: 'Stepped away briefly',
         state: 'Back soon',
         timestampMode: 'elapsed',
@@ -93,30 +159,12 @@ const DEFAULT_SETTINGS = {
   ],
   scraper: {
     seeded: true,
-    patternFormatVersion: 2,
+    patternFormatVersion: 3,
     domainMode: 'allowlist', // 'all' | 'allowlist' | 'blocklist'
-    allowlistDomains: [
-      'https://reanime.cz*',
-      'https://hianime.*',
-      'https://hianimez.*',
-      'https://aniwatch.*',
-      'https://zoro.*',
-      'https://kaido.*',
-      'https://crunchyroll.com/*',
-      'https://netflix.com/*',
-      'https://animekai.*',
-      'https://anikai.*',
-      'https://miruro.*',
-      'https://9anime.*',
-      'https://aniwave.*',
-      'https://gogoanime.*',
-      'https://animepahe.*',
-      'https://kickassanime.*',
-      'https://allanime.*',
-      'https://bilibili.*',
-      'https://youtube.com/*',
-    ],
-    blocklistDomains: [],
+    allowlistDomains: [...DEFAULT_READABLE_ALLOWLIST],
+    blocklistDomains: [...DEFAULT_READABLE_BLOCKLIST],
+    excludeHomeTabs: false,
+    excludeHomeDomains: [],
     domains: [],
     globalSelectors: {
       title: '',
@@ -128,7 +176,7 @@ const DEFAULT_SETTINGS = {
   },
 };
 
-// Runtime Gateway State (WebSocket hosted in offscreen.html so Origin header rules apply)
+// Runtime Gateway State
 let wsReadyState = WebSocket.CLOSED;
 let creatingOffscreenPromise = null;
 let offscreenReadyPromise = null;
@@ -145,6 +193,7 @@ let reconnectTimer = null;
 let intentionalDisconnect = false;
 let receivedHello = false;
 let sentIdentify = false;
+let cachedCryptoKey = null;
 
 let gatewayStatus = {
   state: 'disconnected', // 'disconnected' | 'connecting' | 'connected' | 'error'
@@ -152,27 +201,42 @@ let gatewayStatus = {
   user: null,
   lastHeartbeatAt: null,
   lastPresenceSummary: null,
-  activeAnime: null,
+  activeMedia: null,
 };
 
-// Per-tab merged media state (top frame metadata + iframe/top video playback)
+// Per-tab merged media state
 const tabMediaMap = new Map();
 let activeTrackedTabId = null;
 let lastPresenceSignature = '';
 let presenceThrottleTimer = null;
 
-// In-memory external asset & AniList cover caches (also persisted in chrome.storage.local)
 const memoryAssetCache = new Map();
 const memoryCoverCache = new Map();
 
 // ---------------------------------------------------------------------------
-// Encrypted Credential Keystore (Web Crypto AES-GCM 256-bit + IndexedDB Key)
+// AES-GCM Encrypted Token Storage (Web Crypto + IndexedDB Non-Extractable Key)
 // ---------------------------------------------------------------------------
 
-const KEYSTORE_DB = 'represence-keystore';
-const KEYSTORE_STORE = 'keys';
-const MASTER_KEY_ID = 'master-aes-gcm-key';
-let cachedCryptoKey = null;
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8Array(b64) {
+  const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function decodeBase64Utf8(b64) {
+  return new TextDecoder().decode(base64ToUint8Array(b64));
+}
 
 function openKeystoreDb() {
   return new Promise((resolve, reject) => {
@@ -192,7 +256,7 @@ async function getOrCreateEncryptionKey() {
   const db = await openKeystoreDb();
   const existing = await new Promise((resolve) => {
     const tx = db.transaction(KEYSTORE_STORE, 'readonly');
-    const req = tx.objectStore(KEYSTORE_STORE).get(MASTER_KEY_ID);
+    const req = tx.objectStore(KEYSTORE_STORE).get(KEYSTORE_KEY_ID);
     req.onsuccess = () => resolve(req.result || null);
     req.onerror = () => resolve(null);
   });
@@ -203,139 +267,122 @@ async function getOrCreateEncryptionKey() {
 
   const key = await crypto.subtle.generateKey(
     { name: 'AES-GCM', length: 256 },
-    false, // Non-extractable CryptoKey bound to extension origin IndexedDB
+    false,
     ['encrypt', 'decrypt']
   );
 
   await new Promise((resolve, reject) => {
     const tx = db.transaction(KEYSTORE_STORE, 'readwrite');
-    tx.objectStore(KEYSTORE_STORE).put(key, MASTER_KEY_ID);
+    tx.objectStore(KEYSTORE_STORE).put(key, KEYSTORE_KEY_ID);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-
   cachedCryptoKey = key;
   return key;
 }
 
-function bytesToBase64(bytes) {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
-
-function base64ToBytes(b64) {
-  const bin = atob(String(b64 || ''));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-  return bytes;
-}
-
 async function encryptSecret(plaintext) {
-  const clean = String(plaintext || '').replace(/^"|"$/g, '').trim();
-  if (!clean) return null;
   const key = await getOrCreateEncryptionKey();
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encoded = new TextEncoder().encode(clean);
+  const encoded = new TextEncoder().encode(plaintext);
   const cipherBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
   return {
     v: 1,
-    iv: bytesToBase64(iv),
-    data: bytesToBase64(new Uint8Array(cipherBuffer)),
+    iv: arrayBufferToBase64(iv.buffer),
+    data: arrayBufferToBase64(cipherBuffer),
   };
 }
 
-async function decryptSecret(envelope) {
-  if (!envelope || typeof envelope !== 'object' || !envelope.iv || !envelope.data) {
-    return '';
-  }
+async function decryptSecret(payload) {
+  if (!payload || typeof payload !== 'object' || !payload.iv || !payload.data) return '';
   try {
     const key = await getOrCreateEncryptionKey();
-    const iv = base64ToBytes(envelope.iv);
-    const cipherBytes = base64ToBytes(envelope.data);
-    const plainBuffer = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
-      key,
-      cipherBytes
-    );
-    return new TextDecoder().decode(plainBuffer).replace(/^"|"$/g, '').trim();
+    const iv = base64ToUint8Array(payload.iv);
+    const data = base64ToUint8Array(payload.data);
+    const plainBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+    return new TextDecoder().decode(plainBuffer);
   } catch {
     return '';
   }
 }
 
 async function saveEncryptedToken(rawToken) {
-  const clean = String(rawToken || '').replace(/^"|"$/g, '').trim();
-  if (!clean) {
-    await chrome.storage.local.set({ encryptedToken: null, hasToken: false });
-    await chrome.storage.local.remove(['token']).catch(() => {});
-    return false;
+  const cleaned = String(rawToken || '').replace(/^"|"$/g, '').trim();
+  if (!cleaned) {
+    await chrome.storage.local.remove(['encryptedToken', 'token']);
+    await chrome.storage.local.set({ hasToken: false });
+    return '';
   }
-  const envelope = await encryptSecret(clean);
-  await chrome.storage.local.set({ encryptedToken: envelope, hasToken: true });
-  await chrome.storage.local.remove(['token']).catch(() => {});
-  return true;
+  const encryptedToken = await encryptSecret(cleaned);
+  await chrome.storage.local.remove(['token']);
+  await chrome.storage.local.set({ encryptedToken, hasToken: true });
+  return cleaned;
 }
 
-async function getDecryptedToken() {
-  const stored = await chrome.storage.local.get(['encryptedToken', 'token']);
-  if (typeof stored.token === 'string' && stored.token.trim()) {
-    const migrated = stored.token.replace(/^"|"$/g, '').trim();
-    await saveEncryptedToken(migrated);
-    return migrated;
+async function getDecryptedToken(storedObj) {
+  if (storedObj?.encryptedToken) {
+    const decrypted = await decryptSecret(storedObj.encryptedToken);
+    if (decrypted) return decrypted;
   }
-  if ('token' in stored) {
-    chrome.storage.local.remove(['token']).catch(() => {});
+  const legacyToken =
+    typeof storedObj?.token === 'string' ? storedObj.token.replace(/^"|"$/g, '').trim() : '';
+  if (legacyToken) {
+    // Transparent migration from plaintext to AES-GCM
+    await saveEncryptedToken(legacyToken).catch(() => {});
+    return legacyToken;
   }
-  return decryptSecret(stored.encryptedToken);
+  return '';
+}
+
+function normalizeReadablePattern(raw) {
+  const input = String(raw || '').trim();
+  if (!input) return '';
+  const mapped = LEGACY_TO_READABLE_MAP[input.toLowerCase()];
+  if (mapped) return mapped;
+
+  let cleaned = input.toLowerCase().replace(/\s+/g, '');
+  if (/^(?:chrome|chrome-extension|edge|brave):\/\//i.test(cleaned)) {
+    return cleaned;
+  }
+  const hasScheme = /^https?:\/\//i.test(cleaned);
+  if (!hasScheme) {
+    cleaned = cleaned.replace(/^www\./, '');
+    if (!cleaned.includes('/') && !cleaned.endsWith('*')) {
+      cleaned = `${cleaned}/*`;
+    }
+    return `https://${cleaned}`;
+  }
+  try {
+    const u = new URL(cleaned.replace(/\*+$/g, ''));
+    const host = u.hostname.replace(/^www\./, '');
+    const rest = cleaned.slice(cleaned.indexOf(u.hostname) + u.hostname.length);
+    if (!rest || rest === '/') {
+      return `${u.protocol}//${host}/*`;
+    }
+    return `${u.protocol}//${host}${rest}`;
+  } catch {
+    return cleaned.replace(/^https?:\/\/www\./i, 'https://');
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Storage Helpers
+// Storage & Settings Helpers
 // ---------------------------------------------------------------------------
 
-function normalizeReadablePattern(rawPattern) {
-  const raw = String(rawPattern || '').trim().toLowerCase();
-  if (!raw) return '';
-  if (raw === 'reanime.*') return 'https://reanime.cz*';
-  if (/^https?:\/\//i.test(raw)) {
-    return raw.replace(/^(https?:\/\/)www\./i, '$1');
-  }
-  const noWww = raw.replace(/^www\./i, '');
-  if (noWww.includes('/')) {
-    return `https://${noWww}`;
-  }
-  if (noWww.endsWith('*')) {
-    return `https://${noWww}`;
-  }
-  return `https://${noWww}/*`;
+function toPublicSettings(settings) {
+  const { token, encryptedToken, ...safe } = settings;
+  return {
+    ...safe,
+    hasToken: Boolean(token || settings.hasToken),
+  };
 }
 
 async function getSettings() {
-  const stored = await chrome.storage.local.get([
-    ...Object.keys(DEFAULT_SETTINGS),
-    'token',
-    'encryptedToken',
-    'hasToken',
-  ]);
+  const keys = [...Object.keys(DEFAULT_SETTINGS), 'token', 'encryptedToken', 'hasToken'];
+  const stored = await chrome.storage.local.get(keys);
   chrome.storage.local.remove(['githubToken', 'updaterUrl']).catch(() => {});
 
-  // One-time transparent migration from plain-text token to AES-GCM encryptedToken
-  let decryptedToken = '';
-  if (typeof stored.token === 'string' && stored.token.trim()) {
-    decryptedToken = stored.token.replace(/^"|"$/g, '').trim();
-    await saveEncryptedToken(decryptedToken);
-  } else {
-    if ('token' in stored) {
-      chrome.storage.local.remove(['token']).catch(() => {});
-    }
-    decryptedToken = await decryptSecret(stored.encryptedToken);
-  }
-
+  const resolvedToken = await getDecryptedToken(stored);
   const rawAppId = typeof stored.applicationId === 'string' ? stored.applicationId.trim() : '';
   const isLegacyThirdPartyAppId =
     rawAppId === '1196088332978008164' || rawAppId === '503557087041683458';
@@ -346,6 +393,10 @@ async function getSettings() {
 
   const storedScraper = stored.scraper || {};
   const needsSeed = !storedScraper.seeded;
+  const currentVersion = Number(storedScraper.patternFormatVersion || 0);
+  const needsPatternUpgrade = currentVersion < 2;
+  const needsDefaultBlocklistUpgrade = currentVersion < 3;
+
   let allowlistDomains = Array.isArray(storedScraper.allowlistDomains)
     ? storedScraper.allowlistDomains
     : null;
@@ -357,41 +408,39 @@ async function getSettings() {
   if (needsSeed) {
     const legacyDomains = Array.isArray(storedScraper.domains) ? storedScraper.domains.filter(Boolean) : [];
     if (storedScraper.domainMode === 'blocklist') {
-      allowlistDomains = [...DEFAULT_SETTINGS.scraper.allowlistDomains];
-      blocklistDomains = legacyDomains.map(normalizeReadablePattern).filter(Boolean);
+      allowlistDomains = [...DEFAULT_READABLE_ALLOWLIST];
+      blocklistDomains = [...DEFAULT_READABLE_BLOCKLIST, ...legacyDomains.map(normalizeReadablePattern)];
     } else {
       allowlistDomains =
         legacyDomains.length > 0
-          ? Array.from(
-              new Set([
-                ...DEFAULT_SETTINGS.scraper.allowlistDomains,
-                ...legacyDomains.map(normalizeReadablePattern).filter(Boolean),
-              ])
-            )
-          : [...DEFAULT_SETTINGS.scraper.allowlistDomains];
-      blocklistDomains = [];
+          ? Array.from(new Set([...DEFAULT_READABLE_ALLOWLIST, ...legacyDomains.map(normalizeReadablePattern)]))
+          : [...DEFAULT_READABLE_ALLOWLIST];
+      blocklistDomains = [...DEFAULT_READABLE_BLOCKLIST];
       if (!storedScraper.domainMode || storedScraper.domainMode === 'all') {
         domainMode = 'allowlist';
       }
     }
+  } else if (needsPatternUpgrade) {
+    allowlistDomains = (allowlistDomains || DEFAULT_READABLE_ALLOWLIST).map(normalizeReadablePattern);
+    blocklistDomains = [...DEFAULT_READABLE_BLOCKLIST, ...(blocklistDomains || []).map(normalizeReadablePattern)];
+  } else if (needsDefaultBlocklistUpgrade) {
+    blocklistDomains = [...DEFAULT_READABLE_BLOCKLIST, ...(blocklistDomains || []).map(normalizeReadablePattern)];
   }
 
-  const needsPatternUpgrade = Number(storedScraper.patternFormatVersion || 1) < 2;
-  if (needsPatternUpgrade) {
-    allowlistDomains = (allowlistDomains || DEFAULT_SETTINGS.scraper.allowlistDomains)
-      .map(normalizeReadablePattern)
-      .filter(Boolean);
-    blocklistDomains = (blocklistDomains || []).map(normalizeReadablePattern).filter(Boolean);
-  }
+  const excludeHomeDomains = Array.isArray(storedScraper.excludeHomeDomains)
+    ? storedScraper.excludeHomeDomains.map(normalizeReadablePattern).filter(Boolean)
+    : [];
 
   const normalizedScraper = {
     ...DEFAULT_SETTINGS.scraper,
     ...storedScraper,
     seeded: true,
-    patternFormatVersion: 2,
+    patternFormatVersion: 3,
     domainMode,
-    allowlistDomains: allowlistDomains || [...DEFAULT_SETTINGS.scraper.allowlistDomains],
-    blocklistDomains: blocklistDomains || [],
+    excludeHomeTabs: Boolean(storedScraper.excludeHomeTabs),
+    excludeHomeDomains: Array.from(new Set(excludeHomeDomains)),
+    allowlistDomains: Array.from(new Set((allowlistDomains || [...DEFAULT_READABLE_ALLOWLIST]).filter(Boolean))),
+    blocklistDomains: Array.from(new Set((blocklistDomains || [...DEFAULT_READABLE_BLOCKLIST]).filter(Boolean))),
     globalSelectors: {
       ...DEFAULT_SETTINGS.scraper.globalSelectors,
       ...(storedScraper.globalSelectors || {}),
@@ -400,7 +449,7 @@ async function getSettings() {
     domains: Array.isArray(storedScraper.domains) ? storedScraper.domains : [],
   };
 
-  if (needsSeed || needsPatternUpgrade) {
+  if (needsSeed || needsPatternUpgrade || needsDefaultBlocklistUpgrade) {
     chrome.storage.local.set({ scraper: normalizedScraper }).catch(() => {});
   }
 
@@ -416,29 +465,38 @@ async function getSettings() {
       .catch(() => {});
   }
 
+  const pausedTimestampMode = ALLOWED_PAUSED_TS_MODES.has(stored.pausedTimestampMode)
+    ? stored.pausedTimestampMode
+    : 'hide';
+
+  const theme = ALLOWED_THEMES.has(stored.theme) ? stored.theme : 'system';
+  const autoActivityPlatform = ALLOWED_PLATFORMS.has(stored.autoActivityPlatform)
+    ? stored.autoActivityPlatform
+    : '';
+
+  const rawCustom = {
+    ...DEFAULT_CUSTOM_PRESENCE,
+    ...(stored.customPresence || {}),
+  };
+  if (!ALLOWED_PLATFORMS.has(rawCustom.platform)) {
+    rawCustom.platform = '';
+  }
+
   return {
     ...DEFAULT_SETTINGS,
     ...stored,
-    token: decryptedToken,
-    hasToken: Boolean(decryptedToken),
+    token: resolvedToken,
+    hasToken: Boolean(resolvedToken),
     autoNameMigrated: true,
     autoActivityName: resolvedAutoActivityName,
+    autoActivityPlatform,
+    pausedTimestampMode,
+    theme,
+    manuallyDisconnected: Boolean(stored.manuallyDisconnected),
     applicationId: migratedAppId,
-    customPresence: {
-      ...DEFAULT_CUSTOM_PRESENCE,
-      ...(stored.customPresence || {}),
-    },
+    customPresence: rawCustom,
     presets: Array.isArray(stored.presets) ? stored.presets : DEFAULT_SETTINGS.presets,
     scraper: normalizedScraper,
-  };
-}
-
-function toPublicSettings(settings) {
-  if (!settings) return null;
-  const { token, encryptedToken, ...safeSettings } = settings;
-  return {
-    ...safeSettings,
-    hasToken: Boolean(token || settings.hasToken),
   };
 }
 
@@ -447,7 +505,6 @@ async function saveInitialDefaults() {
   if (!existing.initialized) {
     await chrome.storage.local.set({
       ...DEFAULT_SETTINGS,
-      encryptedToken: null,
       hasToken: false,
       initialized: true,
     });
@@ -460,9 +517,7 @@ function broadcastStatus() {
       type: 'STATUS_BROADCAST',
       status: gatewayStatus,
     })
-    .catch(() => {
-      // No popup or options page currently open
-    });
+    .catch(() => {});
 }
 
 function updateActionBadge(state) {
@@ -538,9 +593,11 @@ async function resolveExternalAsset(rawUrl, appId, token) {
   const trimmed = rawUrl.trim();
   if (!trimmed) return undefined;
 
-  // Already a Discord mp: asset or raw asset ID
-  if (trimmed.startsWith('mp:') || !/^https?:\/\//i.test(trimmed)) {
+  if (trimmed.startsWith('mp:')) {
     return trimmed;
+  }
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return undefined;
   }
 
   const cacheKey = `${appId}:${trimmed}`;
@@ -548,7 +605,6 @@ async function resolveExternalAsset(rawUrl, appId, token) {
     return memoryAssetCache.get(cacheKey);
   }
 
-  // Check persistent asset cache
   try {
     const { assetCache = {} } = await chrome.storage.local.get('assetCache');
     if (assetCache[cacheKey]) {
@@ -556,7 +612,7 @@ async function resolveExternalAsset(rawUrl, appId, token) {
       return assetCache[cacheKey];
     }
   } catch {
-    // Ignore storage read failure
+    // Ignore
   }
 
   if (!token || !appId) return undefined;
@@ -574,9 +630,7 @@ async function resolveExternalAsset(rawUrl, appId, token) {
       }
     );
 
-    if (!response.ok) {
-      return undefined;
-    }
+    if (!response.ok) return undefined;
 
     const data = await response.json();
     if (Array.isArray(data) && data[0]?.external_asset_path) {
@@ -588,18 +642,16 @@ async function resolveExternalAsset(rawUrl, appId, token) {
       try {
         const { assetCache = {} } = await chrome.storage.local.get('assetCache');
         const keys = Object.keys(assetCache);
-        if (keys.length > 60) {
-          delete assetCache[keys[0]];
-        }
+        if (keys.length > 60) delete assetCache[keys[0]];
         assetCache[cacheKey] = mpAsset;
         await chrome.storage.local.set({ assetCache });
       } catch {
-        // Ignore storage write failure
+        // Ignore
       }
       return mpAsset;
     }
   } catch {
-    // Network or CORS issue; omit broken image key gracefully
+    // Ignore
   }
 
   return undefined;
@@ -618,7 +670,7 @@ function isLowQualityOrGenericCover(url) {
   );
 }
 
-async function fetchAnimeCoverFromAniList(rawTitle) {
+async function fetchMediaCoverFromAniList(rawTitle) {
   if (!rawTitle || typeof rawTitle !== 'string') return '';
   const cleaned = rawTitle
     .replace(/\((?:sub|dub|uncensored)\)/gi, '')
@@ -638,7 +690,7 @@ async function fetchAnimeCoverFromAniList(rawTitle) {
       return coverCache[cacheKey];
     }
   } catch {
-    // Ignore storage read failure
+    // Ignore
   }
 
   const query = `
@@ -681,7 +733,7 @@ async function fetchAnimeCoverFromAniList(rawTitle) {
         coverCache[cacheKey] = cover;
         await chrome.storage.local.set({ coverCache });
       } catch {
-        // Ignore storage write failure
+        // Ignore
       }
     }
     return cover;
@@ -717,7 +769,7 @@ async function ensureDnrRulesetEnabled() {
       });
     }
   } catch {
-    // Ignore if already enabled or unsupported
+    // Ignore
   }
 }
 
@@ -769,7 +821,6 @@ async function ensureOffscreenDocument() {
 
   await creatingOffscreenPromise;
 
-  // Wait briefly for OFFSCREEN_READY signal from offscreen.js
   await Promise.race([
     offscreenReadyPromise,
     new Promise((resolve) => setTimeout(resolve, 600)),
@@ -832,15 +883,12 @@ function closeOffscreenSocket(code = 1000, reason = 'Closed') {
       code,
       reason,
     })
-    .catch(() => {
-      // Offscreen document may not exist yet
-    });
+    .catch(() => {});
 }
 
 function sendHeartbeat() {
   if (wsReadyState !== WebSocket.OPEN) return;
   if (!heartbeatAcked) {
-    // Zombie connection detected: force reconnect
     closeOffscreenSocket(4000, 'Heartbeat ACK timeout');
     handleGatewayClose(4000);
     return;
@@ -855,7 +903,6 @@ function startHeartbeatLoop(intervalMs) {
   heartbeatIntervalMs = intervalMs;
   heartbeatAcked = true;
 
-  // Initial jittered heartbeat per Discord Gateway v10 spec
   const jitterDelay = Math.max(500, Math.floor(intervalMs * Math.random()));
   heartbeatJitterTimer = setTimeout(() => {
     heartbeatJitterTimer = null;
@@ -939,13 +986,12 @@ async function handleGatewayMessage(rawData) {
 
   switch (op) {
     case 10: {
-      // Hello
       receivedHello = true;
       wsReadyState = WebSocket.OPEN;
       const interval = d?.heartbeat_interval || 41250;
       startHeartbeatLoop(interval);
       const currentSettings = await getSettings();
-      const activeToken = (currentSettings.token || '').replace(/^"|"$/g, '').trim();
+      const activeToken = (currentSettings.token || '').trim();
       if (!activeToken) {
         disconnectGateway('Token missing');
         return;
@@ -961,27 +1007,23 @@ async function handleGatewayMessage(rawData) {
     }
 
     case 11: {
-      // Heartbeat ACK
       heartbeatAcked = true;
       setStatus({ lastHeartbeatAt: Date.now() });
       break;
     }
 
     case 1: {
-      // Immediate Heartbeat request
       sendHeartbeat();
       break;
     }
 
     case 7: {
-      // Reconnect requested by Discord
       closeOffscreenSocket(4000, 'Server requested reconnect');
       handleGatewayClose(4000);
       break;
     }
 
     case 9: {
-      // Invalid Session
       const resumable = Boolean(d);
       if (!resumable) {
         sessionId = null;
@@ -1004,7 +1046,6 @@ async function handleGatewayMessage(rawData) {
     }
 
     case 0: {
-      // Dispatch
       if (t === 'READY') {
         reconnectAttempts = 0;
         sessionId = d?.session_id || null;
@@ -1024,9 +1065,7 @@ async function handleGatewayMessage(rawData) {
           message: 'Connected',
           user,
         });
-        if (tabMediaMap.size === 0) {
-          await scanOpenTabs();
-        }
+        await scanOpenTabs();
         await syncPresence({ force: true });
       } else if (t === 'RESUMED') {
         reconnectAttempts = 0;
@@ -1034,9 +1073,7 @@ async function handleGatewayMessage(rawData) {
           state: 'connected',
           message: 'Connected (Resumed)',
         });
-        if (tabMediaMap.size === 0) {
-          await scanOpenTabs();
-        }
+        await scanOpenTabs();
         await syncPresence({ force: true });
       }
       break;
@@ -1059,7 +1096,6 @@ function handleGatewayClose(code, details = {}) {
     return;
   }
 
-  // Fatal close codes from Discord Gateway v10
   if (code === 4004) {
     sessionId = null;
     resumeGatewayUrl = null;
@@ -1079,7 +1115,6 @@ function handleGatewayClose(code, details = {}) {
     return;
   }
 
-  // Non-resumable session codes or handshake failures before Hello
   if (!receivedHello || code === 4007 || code === 4009 || reconnectAttempts >= 1) {
     sessionId = null;
     resumeGatewayUrl = null;
@@ -1101,7 +1136,7 @@ function handleGatewayClose(code, details = {}) {
 
 async function connectGateway({ resume = false, force = false } = {}) {
   const settings = await getSettings();
-  const token = (settings.token || '').replace(/^"|"$/g, '').trim();
+  const token = (settings.token || '').trim();
 
   if (!token) {
     setStatus({
@@ -1115,7 +1150,7 @@ async function connectGateway({ resume = false, force = false } = {}) {
   if (!settings.enabled) {
     setStatus({
       state: 'disconnected',
-      message: 'RPC disabled',
+      message: 'Rich Presence disabled',
     });
     return;
   }
@@ -1150,7 +1185,7 @@ async function connectGateway({ resume = false, force = false } = {}) {
 
   setStatus({
     state: 'connecting',
-    message: activeResumeFlag ? 'Resuming session...' : 'Connecting to Discord Gateway...',
+    message: activeResumeFlag ? 'Resuming session...' : 'Connecting to Discord...',
   });
 
   try {
@@ -1255,7 +1290,7 @@ function inferSiteNameFromUrl(rawUrl) {
   return '';
 }
 
-async function buildAutoAnimeActivity(settings) {
+async function buildAutoPresenceActivity(settings) {
   if (!activeTrackedTabId || !tabMediaMap.has(activeTrackedTabId)) {
     return null;
   }
@@ -1271,27 +1306,39 @@ async function buildAutoAnimeActivity(settings) {
   const customHeader = (settings.autoActivityName || '').trim();
   const detectedSite = (media.siteName || inferSiteNameFromUrl(media.pageUrl) || '').trim();
   const activityName = customHeader || detectedSite || 'Represence';
+  const platform = ALLOWED_PLATFORMS.has(settings.autoActivityPlatform)
+    ? settings.autoActivityPlatform
+    : '';
 
-  // Browsing / non-playback status on allowed media home/catalog pages
+  // Non-playback browsing status (main/catalog pages)
   if (media.isBrowsing && !media.hasVideo) {
     if (!settings.showBrowsingStatus) {
       return null;
     }
+
     const browseActivity = {
       name: truncateText(activityName, 128),
-      type: 0, // Non-Watching browsing status
+      type: 0, // Non-watching browsing status
       details: 'Browsing catalog',
-      state: 'Looking for something to watch',
-      timestamps: {
-        start: Math.floor(media.startedAt || Date.now()),
-      },
+      state: truncateText(
+        detectedSite ? `Looking for something to watch on ${detectedSite}` : 'Looking for something to watch',
+        128
+      ),
     };
-    const safeUrl = sanitizePublicUrl(media.pageUrl);
-    if (userAppId && safeUrl) {
-      browseActivity.application_id = userAppId;
-      browseActivity.buttons = ['Open Site'];
-      browseActivity.metadata = { button_urls: [safeUrl] };
+
+    if (platform) {
+      browseActivity.platform = platform;
     }
+
+    if (userAppId) {
+      browseActivity.application_id = userAppId;
+      const safeUrl = sanitizePublicUrl(media.pageUrl);
+      if (safeUrl) {
+        browseActivity.buttons = ['Open Page'];
+        browseActivity.metadata = { button_urls: [safeUrl] };
+      }
+    }
+
     return browseActivity;
   }
 
@@ -1304,6 +1351,9 @@ async function buildAutoAnimeActivity(settings) {
   }
 
   const hasDuration = settings.showProgressBar && Number.isFinite(media.duration) && media.duration > 0;
+  const pausedMode = ALLOWED_PAUSED_TS_MODES.has(settings.pausedTimestampMode)
+    ? settings.pausedTimestampMode
+    : 'hide';
 
   let descPart = '';
   if (media.episode) {
@@ -1315,14 +1365,18 @@ async function buildAutoAnimeActivity(settings) {
 
   let stateLine = '';
   if (media.isPaused) {
-    let timePart = '';
-    if (hasDuration) {
-      timePart = `${formatPlaybackClock(media.currentTime)} / ${formatPlaybackClock(media.duration)}`;
-    } else if (Number.isFinite(media.currentTime) && media.currentTime > 0) {
-      timePart = formatPlaybackClock(media.currentTime);
+    if (pausedMode === 'line2') {
+      let timePart = '';
+      if (hasDuration) {
+        timePart = `${formatPlaybackClock(media.currentTime)} / ${formatPlaybackClock(media.duration)}`;
+      } else if (Number.isFinite(media.currentTime) && media.currentTime > 0) {
+        timePart = formatPlaybackClock(media.currentTime);
+      }
+      const combined = [descPart, timePart].filter(Boolean).join(' · ');
+      stateLine = truncateText(combined ? `${combined} (Paused)` : '(Paused)');
+    } else {
+      stateLine = truncateText(descPart ? `${descPart} (Paused)` : 'Paused');
     }
-    const combined = [descPart, timePart].filter(Boolean).join(' · ');
-    stateLine = truncateText(combined ? `${combined} (Paused)` : 'Paused');
   } else if (descPart) {
     stateLine = truncateText(descPart);
   }
@@ -1334,39 +1388,55 @@ async function buildAutoAnimeActivity(settings) {
     ...(stateLine ? { state: stateLine } : {}),
   };
 
-  // Omit Discord timestamps completely when playback is paused so timers stop cleanly
+  if (platform) {
+    activity.platform = platform;
+  }
+
+  // Handle timestamps based on active playback & pausedTimestampMode
   if (!media.isPaused) {
+    const now = Date.now();
     if (hasDuration) {
-      const now = Date.now();
       const currentMs = Math.max(0, (media.currentTime || 0) * 1000);
       const totalMs = Math.max(currentMs, media.duration * 1000);
       activity.timestamps = {
         start: Math.floor(now - currentMs),
         end: Math.floor(now + (totalMs - currentMs)),
       };
-    } else {
-      const elapsedOffsetMs =
-        Number.isFinite(media.currentTime) && media.currentTime > 0
-          ? Math.floor(media.currentTime * 1000)
-          : 0;
-      const startMs = elapsedOffsetMs > 0
-        ? Date.now() - elapsedOffsetMs
-        : Math.floor(media.startedAt || Date.now());
+    } else if (Number.isFinite(media.currentTime) && media.currentTime > 0) {
       activity.timestamps = {
-        start: startMs,
+        start: Math.floor(now - media.currentTime * 1000),
+      };
+    } else {
+      activity.timestamps = {
+        start: Math.floor(media.startedAt || now),
+      };
+    }
+  } else if (pausedMode === 'discord') {
+    const now = Date.now();
+    if (hasDuration) {
+      const currentMs = Math.max(0, (media.currentTime || 0) * 1000);
+      const totalMs = Math.max(currentMs, media.duration * 1000);
+      activity.timestamps = {
+        start: Math.floor(now - currentMs),
+        end: Math.floor(now + (totalMs - currentMs)),
+      };
+    } else if (Number.isFinite(media.currentTime) && media.currentTime > 0) {
+      activity.timestamps = {
+        start: Math.floor(now - media.currentTime * 1000),
       };
     }
   }
+  // When pausedMode is 'hide' or 'line2', omit activity.timestamps completely so Discord does not tick!
 
-  // External cover poster asset (auto-fetch if scraped cover is missing/generic or blocked)
+  // External cover art resolution
   let coverUrl = media.coverUrl || '';
   if (settings.autoFetchCover !== false && isLowQualityOrGenericCover(coverUrl)) {
-    const fetchedCover = await fetchAnimeCoverFromAniList(media.title);
+    const fetchedCover = await fetchMediaCoverFromAniList(media.title);
     if (fetchedCover) {
       coverUrl = fetchedCover;
       media.coverUrl = fetchedCover;
       tabMediaMap.set(activeTrackedTabId, media);
-      setStatus({ activeAnime: media });
+      setStatus({ activeMedia: media });
     }
   }
 
@@ -1374,20 +1444,19 @@ async function buildAutoAnimeActivity(settings) {
   if (coverUrl && assetAppId) {
     resolvedLarge = await resolveExternalAsset(coverUrl, assetAppId, token);
     if (!resolvedLarge && settings.autoFetchCover !== false) {
-      const fallbackCover = await fetchAnimeCoverFromAniList(media.title);
+      const fallbackCover = await fetchMediaCoverFromAniList(media.title);
       if (fallbackCover && fallbackCover !== coverUrl) {
         resolvedLarge = await resolveExternalAsset(fallbackCover, assetAppId, token);
         if (resolvedLarge) {
           coverUrl = fallbackCover;
           media.coverUrl = fallbackCover;
           tabMediaMap.set(activeTrackedTabId, media);
-          setStatus({ activeAnime: media });
+          setStatus({ activeMedia: media });
         }
       }
     }
   }
 
-  // Only attach asset relay application_id when a real cover resolved (or user supplied their own App ID)
   const effectiveAppId = userAppId || (resolvedLarge ? ASSET_RELAY_APP_ID : '');
   if (effectiveAppId) {
     activity.application_id = effectiveAppId;
@@ -1400,7 +1469,6 @@ async function buildAutoAnimeActivity(settings) {
     };
   }
 
-  // Clickable "Watch Now" button with sanitized tab URL
   const safeUrl = sanitizePublicUrl(media.pageUrl);
   if (effectiveAppId && safeUrl) {
     activity.buttons = ['Watch Now'];
@@ -1424,6 +1492,10 @@ async function buildCustomActivity(settings) {
     type: [0, 1, 2, 3, 5].includes(type) ? type : 3,
   };
 
+  if (custom.platform && ALLOWED_PLATFORMS.has(custom.platform)) {
+    activity.platform = custom.platform;
+  }
+
   if (type === 1) {
     const safeStreamUrl = sanitizePublicUrl(custom.streamUrl);
     if (safeStreamUrl) {
@@ -1438,7 +1510,6 @@ async function buildCustomActivity(settings) {
     activity.state = truncateText(custom.state, 128);
   }
 
-  // Timestamps
   if (custom.timestampMode === 'elapsed') {
     activity.timestamps = {
       start: Math.floor(custom.customStartTimestamp || Date.now()),
@@ -1452,7 +1523,6 @@ async function buildCustomActivity(settings) {
     };
   }
 
-  // Resolve custom images via user App ID or asset relay (never expose relay without a resolved large image)
   let resolvedLarge = undefined;
   if (custom.largeImageUrl?.trim() && assetAppId) {
     resolvedLarge = await resolveExternalAsset(custom.largeImageUrl, assetAppId, token);
@@ -1523,11 +1593,10 @@ async function syncPresence({ force = false } = {}) {
   if (settings.mode === 'custom') {
     activity = await buildCustomActivity(settings);
   } else {
-    activity = await buildAutoAnimeActivity(settings);
+    activity = await buildAutoPresenceActivity(settings);
   }
 
   const activities = activity ? [activity] : [];
-  // Compare signature excluding minor 1s elapsed jitter while still detecting start/end presence or seek shifts
   const signatureObj = activity
     ? {
         ...activity,
@@ -1556,6 +1625,7 @@ async function syncPresence({ force = false } = {}) {
       ? {
           type: activity.type,
           name: activity.name,
+          platform: activity.platform || '',
           details: activity.details || '',
           state: activity.state || '',
         }
@@ -1581,73 +1651,123 @@ function schedulePresenceSync(immediate = false) {
 }
 
 // ---------------------------------------------------------------------------
-// Chrome Lifecycle, Alarms & Message Listeners
+// Chrome Lifecycle, Domain Pattern Matching & Message Listeners
 // ---------------------------------------------------------------------------
 
-function matchesDomainPattern(rawUrlOrHost, rawPattern) {
-  let targetHost = '';
-  let targetPath = '/';
-  const rawInput = String(rawUrlOrHost || '').trim().toLowerCase();
-  if (/^https?:\/\//i.test(rawInput)) {
-    try {
-      const parsed = new URL(rawInput);
-      targetHost = parsed.hostname.toLowerCase().replace(/^www\./, '');
-      targetPath = `${parsed.pathname || '/'}${parsed.search || ''}`.toLowerCase();
-    } catch {
-      targetHost = rawInput.replace(/^www\./, '');
-    }
-  } else {
-    targetHost = rawInput.replace(/^www\./, '');
-  }
-
-  const cleanedPattern = String(rawPattern || '')
+function extractHostPattern(rawPattern) {
+  return String(rawPattern || '')
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//i, '')
+    .replace(/\/\*?.*$/, '')
+    .replace(/\*$/, (match, offset, str) => {
+      // Preserve subdomain/TLD wildcard like hianime.* or reanime.cz*, strip only path/url trailing star
+      return str.includes('.') && str[offset - 1] !== '.' ? '' : match;
+    })
     .replace(/^www\./, '');
-  if (!targetHost || !cleanedPattern) return false;
+}
 
-  const slashIdx = cleanedPattern.indexOf('/');
-  const hostPatRaw = slashIdx === -1 ? cleanedPattern : cleanedPattern.slice(0, slashIdx);
-  const pathPatRaw = slashIdx === -1 ? '' : cleanedPattern.slice(slashIdx);
+function matchesDomainPattern(rawUrlOrHost, rawPattern) {
+  const rawInput = String(rawUrlOrHost || '').trim().toLowerCase();
+  const rawPat = String(rawPattern || '').trim().toLowerCase();
+  if (!rawInput || !rawPat) return false;
 
-  // Treat "reanime.cz*" (dot already before suffix, trailing wildcard with no dot before *) as matching exact host or host subdomains/suffixes
-  const normalizedHostPat =
-    hostPatRaw.endsWith('*') && hostPatRaw.includes('.') && !hostPatRaw.endsWith('.*')
-      ? hostPatRaw.slice(0, -1)
-      : hostPatRaw;
-
-  let hostMatches = false;
-  if (normalizedHostPat.includes('*')) {
-    const escaped = normalizedHostPat
+  // Handle internal browser / extension scheme rules (chrome://extensions*, chrome-extension://*)
+  if (/^(?:chrome|chrome-extension|edge|brave):\/\//i.test(rawPat)) {
+    const schemeRegexStr = rawPat
       .split('*')
       .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-      .join('[a-z0-9.-]+');
-    hostMatches = new RegExp(`(?:^|\\.)${escaped}$`, 'i').test(targetHost);
-  } else {
-    hostMatches = targetHost === normalizedHostPat || targetHost.endsWith(`.${normalizedHostPat}`);
+      .join('.*');
+    return new RegExp(`^${schemeRegexStr}`, 'i').test(rawInput);
   }
 
-  if (!hostMatches) return false;
-  if (!pathPatRaw || pathPatRaw === '/*' || pathPatRaw === '*') return true;
+  let host = '';
+  let pathname = '';
+  try {
+    if (/^https?:\/\//i.test(rawInput)) {
+      const u = new URL(rawInput);
+      host = u.hostname.toLowerCase().replace(/^www\./, '');
+      pathname = u.pathname.toLowerCase();
+    } else {
+      host = rawInput.replace(/^www\./, '');
+    }
+  } catch {
+    host = rawInput.replace(/^www\./, '');
+  }
 
-  const escapedPath = pathPatRaw
+  const pat = rawPat.replace(/^https?:\/\//i, '').replace(/^www\./, '');
+  if (!host || !pat) return false;
+
+  const slashIdx = pat.indexOf('/');
+  const patHost = slashIdx >= 0 ? pat.slice(0, slashIdx) : pat;
+  const patPath = slashIdx >= 0 ? pat.slice(slashIdx) : '';
+
+  // Handle patterns like reanime.cz* where * follows TLD instead of a dot
+  const hostStarRegex = patHost
     .split('*')
     .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*');
-  return new RegExp(`^${escapedPath}`, 'i').test(targetPath);
+    .join('[a-z0-9.-]*');
+
+  const hostMatches = patHost.includes('*')
+    ? new RegExp(`^(?:[a-z0-9-]+\\.)*${hostStarRegex}$`, 'i').test(host)
+    : host === patHost || host.endsWith(`.${patHost}`);
+
+  if (!hostMatches) return false;
+
+  if (patPath && patPath !== '/' && patPath !== '/*' && pathname) {
+    const pathPrefix = patPath.replace(/\*.*$/, '');
+    if (pathPrefix && !pathname.startsWith(pathPrefix)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isHomePageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const u = new URL(rawUrl);
+    const p = u.pathname.toLowerCase();
+    const isRootOrHome = /^\/(?:|home|index(?:\.[a-z0-9]+)?|browse)\/?$/i.test(p);
+    if (!isRootOrHome) return false;
+    if (
+      u.searchParams.has('v') ||
+      u.searchParams.has('ep') ||
+      u.searchParams.has('episode') ||
+      u.searchParams.has('list') ||
+      u.searchParams.has('watch')
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isTabUrlAllowed(rawUrl, scraper) {
   if (!rawUrl || typeof rawUrl !== 'string') return true;
   if (!/^https?:\/\//i.test(rawUrl)) return false;
+
   const mode = scraper?.domainMode || 'allowlist';
   const allowList = (scraper?.allowlistDomains || scraper?.domains || []).filter(Boolean);
   const blockList = (scraper?.blocklistDomains || []).filter(Boolean);
+  const excludeHomeDomains = (scraper?.excludeHomeDomains || []).filter(Boolean);
 
   if (blockList.some((p) => matchesDomainPattern(rawUrl, p))) {
     return false;
   }
+
+  if (isHomePageUrl(rawUrl)) {
+    if (scraper?.excludeHomeTabs) {
+      return false;
+    }
+    if (excludeHomeDomains.some((p) => matchesDomainPattern(rawUrl, p))) {
+      return false;
+    }
+  }
+
   if (mode === 'allowlist') {
     return allowList.some((p) => matchesDomainPattern(rawUrl, p));
   }
@@ -1660,7 +1780,6 @@ async function scanTabMedia(tabId, urlHint = '') {
   try {
     await chrome.tabs.sendMessage(tabId, { type: 'RESCAN_MEDIA' });
   } catch {
-    // Content script wasn't injected yet (e.g., tab open before extension install/reload)
     try {
       await chrome.scripting.executeScript({
         target: { tabId, allFrames: true },
@@ -1685,34 +1804,35 @@ async function scanOpenTabs() {
       }
     }
   } catch {
-    // Ignore tab query errors
+    // Ignore
   }
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
+function resetRuntimeMediaState() {
   tabMediaMap.clear();
   activeTrackedTabId = null;
   lastPresenceSignature = '';
-  setStatus({ activeAnime: null });
+  setStatus({ activeMedia: null });
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
   await saveInitialDefaults();
+  resetRuntimeMediaState();
   const settings = await getSettings();
   await scanOpenTabs();
   chrome.alarms.create(UPDATE_CHECK_ALARM, { periodInMinutes: 60 });
-  if (settings.enabled && settings.autoConnect && settings.token) {
+  if (settings.enabled && settings.autoConnect && !settings.manuallyDisconnected && settings.token) {
     connectGateway();
   }
 });
 
 chrome.runtime.onStartup.addListener(async () => {
-  tabMediaMap.clear();
-  activeTrackedTabId = null;
-  lastPresenceSignature = '';
-  setStatus({ activeAnime: null });
   await saveInitialDefaults();
+  resetRuntimeMediaState();
   const settings = await getSettings();
   await scanOpenTabs();
   chrome.alarms.create(UPDATE_CHECK_ALARM, { periodInMinutes: 60 });
-  if (settings.enabled && settings.autoConnect && settings.token) {
+  if (settings.enabled && settings.autoConnect && !settings.manuallyDisconnected && settings.token) {
     connectGateway();
   }
   setTimeout(() => {
@@ -1731,7 +1851,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
   if (alarm.name !== KEEPALIVE_ALARM) return;
   const settings = await getSettings();
-  if (!settings.enabled || !settings.token || intentionalDisconnect) {
+  if (!settings.enabled || !settings.token || settings.manuallyDisconnected || intentionalDisconnect) {
     return;
   }
   const state = await syncSocketStateFromOffscreen();
@@ -1748,9 +1868,9 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
     if (tabMediaMap.has(tabId)) {
       const media = tabMediaMap.get(tabId);
       const settings = await getSettings();
-      if (media?.title && isTabUrlAllowed(media.pageUrl || tab?.url, settings.scraper)) {
+      if ((media?.title || media?.isBrowsing) && isTabUrlAllowed(media.pageUrl || tab?.url, settings.scraper)) {
         activeTrackedTabId = tabId;
-        setStatus({ activeAnime: media });
+        setStatus({ activeMedia: media });
         schedulePresenceSync(true);
       }
     }
@@ -1758,7 +1878,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
       await scanTabMedia(tabId, tab.url);
     }
   } catch {
-    // Ignore tab lookup failure
+    // Ignore
   }
 });
 
@@ -1791,12 +1911,16 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
       const nextEntry = tabMediaMap.keys().next();
       activeTrackedTabId = nextEntry.done ? null : nextEntry.value;
       setStatus({
-        activeAnime: activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null,
+        activeMedia: activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null,
       });
       schedulePresenceSync(true);
     }
   }
 });
+
+function isTrustedExtensionSender(sender) {
+  return Boolean(sender && sender.id === chrome.runtime.id && !sender.tab);
+}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.target === 'offscreen') {
@@ -1804,6 +1928,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message?.type === 'OFFSCREEN_READY') {
+    if (!isTrustedExtensionSender(sender)) return false;
     if (offscreenReadyResolver) {
       offscreenReadyResolver();
       offscreenReadyResolver = null;
@@ -1812,15 +1937,144 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
-  const isInternalExtensionSender = sender?.id === chrome.runtime.id && !sender?.tab;
-
   (async () => {
-    switch (message?.type) {
-      case 'OFFSCREEN_WS_OPEN': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
+    const type = message?.type;
+
+    // Content script reports are restricted to tab senders
+    if (type === 'ANIME_MEDIA_UPDATE') {
+      const tabId = sender?.tab?.id;
+      if (!tabId) {
+        sendResponse({ ok: false });
+        return;
+      }
+
+      const settings = await getSettings();
+      const existing = tabMediaMap.get(tabId) || {};
+      const incoming = message.payload || {};
+      const isTopFrame = sender.frameId === 0;
+      const frameId = sender.frameId ?? 0;
+      const pageUrl = isTopFrame && incoming.pageUrl ? incoming.pageUrl : existing.pageUrl || sender.tab.url || '';
+
+      if (!isTabUrlAllowed(pageUrl, settings.scraper)) {
+        tabMediaMap.delete(tabId);
+        if (activeTrackedTabId === tabId) {
+          activeTrackedTabId = null;
+          setStatus({ activeMedia: null });
+          schedulePresenceSync(true);
         }
+        sendResponse({ ok: false, blockedByFilter: true });
+        return;
+      }
+
+      const now = Date.now();
+      const merged = {
+        ...existing,
+        pageUrl,
+        siteName:
+          isTopFrame && incoming.siteName !== undefined
+            ? incoming.siteName
+            : existing.siteName || inferSiteNameFromUrl(pageUrl) || '',
+        title: isTopFrame && incoming.title ? incoming.title : existing.title || incoming.title || '',
+        episode: isTopFrame && incoming.episode !== undefined ? incoming.episode : existing.episode || incoming.episode || '',
+        episodeTitle: isTopFrame
+          ? incoming.episodeTitle ?? existing.episodeTitle ?? ''
+          : existing.episodeTitle || '',
+        coverUrl: isTopFrame && incoming.coverUrl ? incoming.coverUrl : existing.coverUrl || incoming.coverUrl || '',
+        startedAt: existing.startedAt || now,
+        updatedAt: now,
+      };
+
+      if (isTopFrame) {
+        merged.isBrowsing = Boolean(incoming.isBrowsing && !incoming.hasVideo);
+        if (incoming.isBrowsing && !incoming.hasVideo) {
+          // Top frame transitioned to catalog/browsing view without playback
+          merged.hasVideo = false;
+          merged.isPaused = false;
+          merged.currentTime = 0;
+          merged.duration = 0;
+          merged.videoFrameId = null;
+        }
+      }
+
+      if (incoming.hasVideo) {
+        const sameVideoFrame = existing.videoFrameId === undefined || existing.videoFrameId === null || existing.videoFrameId === frameId;
+        const activeVideoFrameStale = existing.videoUpdatedAt && now - existing.videoUpdatedAt > 5000;
+        const incomingIsActive = !incoming.isPaused || (incoming.currentTime || 0) > 0 || (incoming.duration || 0) > 0;
+
+        if (sameVideoFrame || activeVideoFrameStale || incomingIsActive) {
+          const prevPaused = Boolean(existing.isPaused);
+          const nextPaused = Boolean(incoming.isPaused);
+          merged.hasVideo = true;
+          merged.isBrowsing = false;
+          merged.videoFrameId = frameId;
+          merged.currentTime = incoming.currentTime ?? 0;
+          merged.duration = incoming.duration ?? 0;
+          merged.isPaused = nextPaused;
+          merged.videoUpdatedAt = now;
+
+          if (
+            !existing.hasVideo ||
+            (prevPaused && !nextPaused) ||
+            Boolean(incoming.seeked)
+          ) {
+            merged.startedAt = Math.floor(now - (merged.currentTime || 0) * 1000);
+          }
+        }
+      }
+
+      tabMediaMap.set(tabId, merged);
+
+      const hasDisplayable = Boolean(merged.title || (merged.isBrowsing && settings.showBrowsingStatus));
+      const shouldPromote =
+        hasDisplayable &&
+        (sender.tab?.active || (merged.hasVideo && !merged.isPaused) || activeTrackedTabId === null || activeTrackedTabId === tabId);
+
+      if (shouldPromote) {
+        activeTrackedTabId = tabId;
+      }
+
+      if (activeTrackedTabId === tabId && hasDisplayable) {
+        setStatus({ activeMedia: merged });
+        const stateChanged =
+          existing.isPaused !== merged.isPaused ||
+          existing.hasVideo !== merged.hasVideo ||
+          existing.isBrowsing !== merged.isBrowsing ||
+          existing.title !== merged.title ||
+          existing.episode !== merged.episode ||
+          (!existing.duration && merged.duration > 0) ||
+          Boolean(incoming.seeked);
+        schedulePresenceSync(stateChanged);
+      }
+
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (type === 'ANIME_MEDIA_CLEARED') {
+      const tabId = sender?.tab?.id;
+      if (tabId && tabMediaMap.has(tabId)) {
+        tabMediaMap.delete(tabId);
+        if (activeTrackedTabId === tabId) {
+          const nextEntry = tabMediaMap.keys().next();
+          activeTrackedTabId = nextEntry.done ? null : nextEntry.value;
+          setStatus({
+            activeMedia: activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null,
+          });
+          schedulePresenceSync(true);
+        }
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    // All privileged management / gateway / credential actions require extension UI or offscreen sender
+    if (!isTrustedExtensionSender(sender)) {
+      sendResponse({ ok: false, error: 'Unauthorized sender' });
+      return;
+    }
+
+    switch (type) {
+      case 'OFFSCREEN_WS_OPEN': {
         wsReadyState = WebSocket.OPEN;
         chrome.alarms.create(KEEPALIVE_ALARM, { periodInMinutes: 0.5 });
         sendResponse({ ok: true });
@@ -1828,20 +2082,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'OFFSCREEN_WS_MESSAGE': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         await handleGatewayMessage(message.data);
         sendResponse({ ok: true });
         break;
       }
 
       case 'OFFSCREEN_WS_CLOSE': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         handleGatewayClose(message.code, {
           opened: message.opened,
           reason: message.reason,
@@ -1851,141 +2097,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
       }
 
-      case 'ANIME_MEDIA_UPDATE': {
-        if (sender?.id !== chrome.runtime.id || !sender?.tab?.id) {
-          sendResponse({ ok: false });
-          return;
-        }
-        const tabId = sender.tab.id;
-        const settings = await getSettings();
-        const existing = tabMediaMap.get(tabId) || {};
-        const incoming = message.payload || {};
-        const isTopFrame = sender.frameId === 0;
-        const pageUrl = isTopFrame && incoming.pageUrl ? incoming.pageUrl : existing.pageUrl || sender.tab.url || '';
-
-        if (!isTabUrlAllowed(pageUrl, settings.scraper)) {
-          tabMediaMap.delete(tabId);
-          if (activeTrackedTabId === tabId) {
-            activeTrackedTabId = null;
-            setStatus({ activeAnime: null });
-            schedulePresenceSync(true);
-          }
-          sendResponse({ ok: false, blockedByFilter: true });
-          return;
-        }
-
-        const now = Date.now();
-        const merged = {
-          ...existing,
-          pageUrl,
-          siteName:
-            isTopFrame && incoming.siteName !== undefined
-              ? incoming.siteName
-              : existing.siteName || inferSiteNameFromUrl(pageUrl) || '',
-          title: isTopFrame && incoming.title ? incoming.title : existing.title || incoming.title || '',
-          episode: isTopFrame && incoming.episode ? incoming.episode : existing.episode || incoming.episode || '',
-          episodeTitle: isTopFrame
-            ? incoming.episodeTitle ?? existing.episodeTitle ?? ''
-            : existing.episodeTitle || '',
-          coverUrl: isTopFrame && incoming.coverUrl ? incoming.coverUrl : existing.coverUrl || incoming.coverUrl || '',
-          isBrowsing: isTopFrame ? Boolean(incoming.isBrowsing) : Boolean(existing.isBrowsing),
-          startedAt: existing.startedAt || now,
-          updatedAt: now,
-        };
-
-        if (incoming.hasVideo) {
-          const sameFrame = existing.videoFrameId === undefined || existing.videoFrameId === sender.frameId;
-          const activeFrameRecentlyPlaying =
-            Boolean(existing.hasVideo) &&
-            !existing.isPaused &&
-            now - (existing.videoUpdatedAt || 0) < 12000;
-
-          // Prevent hidden/idle secondary iframe <video> tags from overwriting an actively playing player with a false pause state
-          const acceptVideoUpdate = sameFrame || !incoming.isPaused || !activeFrameRecentlyPlaying;
-
-          if (acceptVideoUpdate) {
-            const incomingTime = Number(incoming.currentTime ?? 0);
-            const incomingDuration = Number(incoming.duration ?? 0);
-            const incomingPaused = Boolean(incoming.isPaused);
-            const resumedFromPause = Boolean(existing.isPaused) && !incomingPaused;
-            const startedFirstVideo = !existing.hasVideo && !incomingPaused;
-
-            merged.hasVideo = true;
-            merged.isBrowsing = false;
-            merged.videoFrameId = sender.frameId;
-            merged.currentTime = Number.isFinite(incomingTime) ? incomingTime : 0;
-            merged.duration = Number.isFinite(incomingDuration) ? incomingDuration : 0;
-            merged.isPaused = incomingPaused;
-            merged.videoUpdatedAt = now;
-
-            if (!incomingPaused && (startedFirstVideo || resumedFromPause || incoming.seeked || !existing.startedAt)) {
-              merged.startedAt = Math.max(0, now - merged.currentTime * 1000);
-            }
-          }
-        } else if (isTopFrame && incoming.isBrowsing && (!existing.hasVideo || now - (existing.videoUpdatedAt || 0) > 4000)) {
-          merged.hasVideo = false;
-          merged.isPaused = false;
-          merged.currentTime = 0;
-          merged.duration = 0;
-          merged.isBrowsing = true;
-          delete merged.videoFrameId;
-        }
-
-        tabMediaMap.set(tabId, merged);
-
-        const hasTrackableActivity = Boolean(merged.title) || Boolean(merged.isBrowsing);
-        const shouldPromote =
-          hasTrackableActivity &&
-          (sender.tab?.active || (merged.hasVideo && !merged.isPaused) || activeTrackedTabId === null || activeTrackedTabId === tabId);
-
-        if (shouldPromote) {
-          activeTrackedTabId = tabId;
-        }
-
-        if (activeTrackedTabId === tabId && hasTrackableActivity) {
-          setStatus({ activeAnime: merged });
-          const stateChanged =
-            Boolean(existing.isPaused) !== Boolean(merged.isPaused) ||
-            Boolean(existing.hasVideo) !== Boolean(merged.hasVideo) ||
-            Boolean(existing.isBrowsing) !== Boolean(merged.isBrowsing) ||
-            (!existing.duration && merged.duration > 0) ||
-            existing.title !== merged.title ||
-            existing.episode !== merged.episode ||
-            Boolean(incoming.seeked) ||
-            Boolean(incoming.forceSync);
-          schedulePresenceSync(stateChanged);
-        }
-
-        sendResponse({ ok: true });
-        break;
-      }
-
-      case 'ANIME_MEDIA_CLEARED': {
-        if (sender?.id !== chrome.runtime.id) {
-          sendResponse({ ok: false });
-          return;
-        }
-        const tabId = sender?.tab?.id;
-        if (tabId && tabMediaMap.has(tabId)) {
-          tabMediaMap.delete(tabId);
-          if (activeTrackedTabId === tabId) {
-            const nextEntry = tabMediaMap.keys().next();
-            activeTrackedTabId = nextEntry.done ? null : nextEntry.value;
-            setStatus({
-              activeAnime: activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null,
-            });
-            schedulePresenceSync(true);
-          }
-        }
-        sendResponse({ ok: true });
-        break;
-      }
-
       case 'SCAN_ACTIVE_TAB': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         try {
           const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
           if (activeTab?.id && activeTab.url) {
@@ -1998,11 +2110,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
       }
 
-      case 'GET_STATUS': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
+      case 'GET_OPEN_TABS': {
+        try {
+          const tabs = await chrome.tabs.query({});
+          const cleaned = tabs
+            .filter(
+              (t) =>
+                t?.url &&
+                (/^(?:https?|chrome-extension):\/\//i.test(t.url) ||
+                  /^chrome:\/\/extensions/i.test(t.url))
+            )
+            .sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)))
+            .map((t) => ({
+              id: t.id,
+              title: t.title || 'Untitled tab',
+              url: sanitizePublicUrl(t.url) || t.url,
+              active: Boolean(t.active),
+              favIconUrl:
+                typeof t.favIconUrl === 'string' && /^https?:\/\//i.test(t.favIconUrl)
+                  ? t.favIconUrl
+                  : '',
+              isHome: /^https?:\/\//i.test(t.url) && isHomePageUrl(t.url),
+            }));
+          sendResponse({ ok: true, tabs: cleaned });
+        } catch {
+          sendResponse({ ok: false, tabs: [] });
         }
+        break;
+      }
+
+      case 'GET_STATUS': {
         const settings = await getSettings();
         sendResponse({
           status: gatewayStatus,
@@ -2013,31 +2150,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'SAVE_TOKEN': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
-        const raw = typeof message.token === 'string' ? message.token.replace(/^"|"$/g, '').trim() : '';
-        if (!raw) {
-          sendResponse({ ok: false, error: 'Please enter a Discord token.' });
-          return;
-        }
-        await saveEncryptedToken(raw);
-        intentionalDisconnect = false;
-        reconnectAttempts = 0;
-        const settings = await getSettings();
-        if (settings.enabled) {
+        const raw = typeof message.token === 'string' ? message.token : '';
+        const saved = await saveEncryptedToken(raw);
+        if (saved) {
+          await chrome.storage.local.set({ manuallyDisconnected: false, enabled: true });
+          intentionalDisconnect = false;
+          reconnectAttempts = 0;
           await connectGateway({ resume: false, force: true });
+        } else {
+          disconnectGateway('Token cleared', true);
         }
-        sendResponse({ ok: true, hasToken: true, status: gatewayStatus });
+        sendResponse({ ok: true, hasToken: Boolean(saved), status: gatewayStatus });
         break;
       }
 
       case 'CLEAR_TOKEN': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         await saveEncryptedToken('');
         disconnectGateway('Token cleared', true);
         sendResponse({ ok: true, hasToken: false, status: gatewayStatus });
@@ -2045,40 +2172,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'CHECK_FOR_UPDATES': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         const res = await checkGitHubForUpdate();
         sendResponse(res);
         break;
       }
 
       case 'FETCH_UPDATE_FILES': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         const res = await fetchGitHubUpdateBundle();
         sendResponse(res);
         break;
       }
 
       case 'TRY_SILENT_UPDATE': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         const res = await attemptSilentAutoUpdate({ forceEvenIfSame: true });
         sendResponse(res);
         break;
       }
 
       case 'OPEN_UPDATER': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         await chrome.tabs.create({
           url: chrome.runtime.getURL('options.html?tab=connection&update=1'),
           active: true,
@@ -2088,10 +2199,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'RELOAD_EXTENSION': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         sendResponse({ ok: true });
         setTimeout(() => {
           chrome.runtime.reload();
@@ -2100,15 +2207,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'CONNECT_GATEWAY': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
+        await chrome.storage.local.set({ manuallyDisconnected: false });
         intentionalDisconnect = false;
         reconnectAttempts = 0;
-        tabMediaMap.clear();
-        activeTrackedTabId = null;
-        lastPresenceSignature = '';
+        resetRuntimeMediaState();
         await scanOpenTabs();
         await connectGateway({ resume: false, force: true });
         sendResponse({ ok: true, status: gatewayStatus });
@@ -2116,20 +2218,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'DISCONNECT_GATEWAY': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
-        disconnectGateway('Disconnected by user', true);
+        await chrome.storage.local.set({ manuallyDisconnected: true });
+        disconnectGateway('Disconnected', true);
         sendResponse({ ok: true, status: gatewayStatus });
         break;
       }
 
       case 'CLEAR_PRESENCE': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         lastPresenceSignature = '';
         if (wsReadyState === WebSocket.OPEN) {
           sendPresencePayload([]);
@@ -2140,17 +2235,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'SETTINGS_UPDATED': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         const settings = await getSettings();
         for (const [tabId, media] of tabMediaMap.entries()) {
           if (!isTabUrlAllowed(media.pageUrl, settings.scraper)) {
             tabMediaMap.delete(tabId);
             if (activeTrackedTabId === tabId) {
               activeTrackedTabId = null;
-              setStatus({ activeAnime: null });
+              setStatus({ activeMedia: null });
             }
           }
         }
@@ -2158,34 +2249,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await scanOpenTabs();
         }
         if (!settings.enabled || !settings.token) {
-          disconnectGateway(settings.enabled ? 'Token cleared' : 'RPC disabled', true);
-        } else if (wsReadyState !== WebSocket.OPEN) {
-          await connectGateway({ resume: false });
-        } else {
+          disconnectGateway(settings.enabled ? 'Token not configured' : 'Rich Presence disabled', true);
+        } else if (wsReadyState === WebSocket.OPEN) {
           await syncPresence({ force: true });
+        } else if (!settings.manuallyDisconnected && !intentionalDisconnect) {
+          await connectGateway({ resume: false });
         }
         sendResponse({ ok: true, status: gatewayStatus });
         break;
       }
 
       case 'TEST_CONNECTION': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
+        const overrideRaw = typeof message.token === 'string' ? message.token.replace(/^"|"$/g, '').trim() : '';
+        let activeToken = overrideRaw;
+        if (overrideRaw) {
+          activeToken = await saveEncryptedToken(overrideRaw);
+        } else {
+          const settings = await getSettings();
+          activeToken = (settings.token || '').trim();
         }
-        const providedToken =
-          typeof message.token === 'string' ? message.token.replace(/^"|"$/g, '').trim() : '';
-        const tokenToTest = providedToken || (await getDecryptedToken());
-        if (!tokenToTest) {
-          sendResponse({ ok: false, error: 'Enter a Discord token or link your account first.' });
+
+        if (!activeToken) {
+          sendResponse({ ok: false, error: 'Please enter a Discord token first.' });
           return;
         }
         try {
           const res = await fetch(`${DISCORD_API_BASE}/users/@me`, {
-            headers: { Authorization: tokenToTest },
+            headers: { Authorization: activeToken },
           });
           if (!res.ok) {
-            sendResponse({ ok: false, error: `Discord returned HTTP ${res.status}` });
+            sendResponse({ ok: false, error: `Verification failed (HTTP ${res.status})` });
             return;
           }
           const user = await res.json();
@@ -2198,16 +2291,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             },
           });
         } catch {
-          sendResponse({ ok: false, error: 'Network error reaching Discord API.' });
+          sendResponse({ ok: false, error: 'Network error reaching Discord.' });
         }
         break;
       }
 
       case 'AUTO_LINK_DISCORD': {
-        if (!isInternalExtensionSender) {
-          sendResponse({ ok: false });
-          return;
-        }
         const result = await autoLinkDiscordFromTab();
         sendResponse(result);
         break;
@@ -2217,11 +2306,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ ok: false });
     }
   })();
-  return true; // Keep message channel open for async responses
+  return true;
 });
 
 // ---------------------------------------------------------------------------
-// 1-Click Auto-Link: Open Discord & Automatically Retrieve User Token
+// 1-Click Account Link
 // ---------------------------------------------------------------------------
 
 let loginPollTimer = null;
@@ -2251,7 +2340,7 @@ async function installTokenGrabberHooks(tabId) {
             return origSetHeader.apply(this, arguments);
           };
         } catch {
-          // Ignore XHR hook failure
+          // Ignore
         }
 
         try {
@@ -2272,18 +2361,18 @@ async function installTokenGrabberHooks(tabId) {
                   }
                 }
               } catch {
-                // Ignore fetch inspection failure
+                // Ignore
               }
               return origFetch.apply(this, arguments);
             };
           }
         } catch {
-          // Ignore fetch hook failure
+          // Ignore
         }
       },
     });
   } catch {
-    // Tab may not be ready yet
+    // Ignore
   }
 }
 
@@ -2300,14 +2389,12 @@ async function extractTokenFromTab(tabId) {
           !val.startsWith('Bot ') &&
           !val.startsWith('Bearer ');
 
-        // 1. Captured from live Discord API request headers
         if (isToken(window.__represenceCapturedToken)) {
-          const tok = window.__represenceCapturedToken;
+          const captured = window.__represenceCapturedToken;
           delete window.__represenceCapturedToken;
-          return tok;
+          return captured;
         }
 
-        // 2. Clean iframe localStorage (bypasses Discord's window.localStorage deletion)
         try {
           const frame = document.createElement('iframe');
           frame.style.display = 'none';
@@ -2323,7 +2410,6 @@ async function extractTokenFromTab(tabId) {
             if (isToken(cleaned)) return cleaned;
           }
 
-          // Multi-account switcher fallback
           if (rawMultiTokens) {
             const parsed = JSON.parse(rawMultiTokens);
             if (parsed && typeof parsed === 'object') {
@@ -2339,7 +2425,6 @@ async function extractTokenFromTab(tabId) {
           // Fallback to webpack scan
         }
 
-        // 3. Webpack internal token store scan (safe string chunk ID)
         try {
           let found = '';
           window.webpackChunkdiscord_app?.push([
@@ -2381,7 +2466,7 @@ async function showConnectedToastOnDiscordTab(tabId) {
         if (existing) existing.remove();
         const toast = document.createElement('div');
         toast.id = 'represence-linked-toast';
-        toast.textContent = 'Represence: Account linked! Your encrypted token is saved locally.';
+        toast.textContent = 'Represence: Discord account linked and ready.';
         Object.assign(toast.style, {
           position: 'fixed',
           top: '16px',
@@ -2402,7 +2487,7 @@ async function showConnectedToastOnDiscordTab(tabId) {
       },
     });
   } catch {
-    // Ignore toast injection failure
+    // Ignore
   }
 }
 
@@ -2418,7 +2503,7 @@ async function stopLoginWatcher() {
 async function finalizeAutoLink(tabId, token) {
   await stopLoginWatcher();
   await saveEncryptedToken(token);
-  await chrome.storage.local.set({ enabled: true });
+  await chrome.storage.local.set({ enabled: true, manuallyDisconnected: false });
   intentionalDisconnect = false;
   reconnectAttempts = 0;
   await connectGateway({ resume: false });
@@ -2475,7 +2560,6 @@ function startLoginWatcher(tabId) {
 async function autoLinkDiscordFromTab() {
   const existingTabs = await chrome.tabs.query({ url: 'https://discord.com/*' });
 
-  // Prefer already-open Discord app/channels tabs first
   const sortedTabs = [...existingTabs].sort((a, b) => {
     const aApp = /discord\.com\/(channels|app)/.test(a.url || '') ? 0 : 1;
     const bApp = /discord\.com\/(channels|app)/.test(b.url || '') ? 0 : 1;
@@ -2493,7 +2577,6 @@ async function autoLinkDiscordFromTab() {
     }
   }
 
-  // Otherwise open or focus https://discord.com/app so user can sign in once
   let targetTab = sortedTabs[0];
   if (targetTab?.id) {
     const onAppOrLogin = /discord\.com\/(channels|app|login)/.test(targetTab.url || '');
@@ -2508,7 +2591,7 @@ async function autoLinkDiscordFromTab() {
   if (targetTab?.id) {
     setStatus({
       state: 'connecting',
-      message: 'Waiting for Discord login...',
+      message: 'Waiting for Discord sign-in...',
     });
     await installTokenGrabberHooks(targetTab.id);
     startLoginWatcher(targetTab.id);
@@ -2518,7 +2601,7 @@ async function autoLinkDiscordFromTab() {
     ok: true,
     linked: false,
     pendingLogin: true,
-    message: 'Brought you to Discord — sign in and Represence will grab your token automatically.',
+    message: 'Opened Discord Web. Sign in to connect automatically.',
   };
 }
 
@@ -2539,28 +2622,10 @@ function isNewerVersion(latest, current) {
   return false;
 }
 
-function arrayBufferToBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
-function decodeBase64Utf8(b64) {
-  const bin = atob(String(b64 || '').replace(/\s+/g, ''));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
-}
-
 async function fetchPublicManifest() {
   const prefixes = GITHUB_SUBPATH ? [GITHUB_SUBPATH, ''] : [''];
   let lastStatus = 0;
 
-  // 1. Prefer raw.githubusercontent.com (no 60/hr REST API rate limit)
   for (const prefix of prefixes) {
     const rel = prefix ? `${prefix}/manifest.json` : 'manifest.json';
     const rawUrl = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_BRANCH}/${rel}?t=${Date.now()}`;
@@ -2578,7 +2643,6 @@ async function fetchPublicManifest() {
     }
   }
 
-  // 2. GitHub Contents API fallback (in case raw CDN hasn't updated after visibility change)
   const ghHeaders = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
@@ -2610,11 +2674,11 @@ async function checkGitHubForUpdate() {
   try {
     const hit = await fetchPublicManifest();
     if (!hit.ok) {
-      let error = `GitHub returned HTTP ${hit.status || 'error'}.`;
+      let error = `Update server returned HTTP ${hit.status || 'error'}.`;
       if (hit.status === 404) {
-        error = `Could not find manifest.json on public GitHub (${GITHUB_OWNER}/${GITHUB_REPO}, branch ${GITHUB_BRANCH}).`;
+        error = `Release manifest not found (${GITHUB_OWNER}/${GITHUB_REPO}, ${GITHUB_BRANCH}).`;
       } else if (hit.status === 403) {
-        error = 'GitHub rate limit reached. Try again in a minute.';
+        error = 'Rate limit reached. Please try again in a minute.';
       }
       return { ok: false, currentVersion, error };
     }
@@ -2632,7 +2696,7 @@ async function checkGitHubForUpdate() {
     return {
       ok: false,
       currentVersion,
-      error: err instanceof Error ? err.message : 'Network error reaching GitHub.',
+      error: err instanceof Error ? err.message : 'Network error checking for updates.',
     };
   }
 }
@@ -2650,7 +2714,7 @@ async function fetchGitHubUpdateBundle() {
     const treeUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees/${encodeURIComponent(GITHUB_BRANCH)}?recursive=1`;
     const treeRes = await fetch(treeUrl, { headers: ghHeaders, cache: 'no-store' });
     if (!treeRes.ok) {
-      throw new Error(`GitHub tree request returned HTTP ${treeRes.status}`);
+      throw new Error(`Update server returned HTTP ${treeRes.status}`);
     }
     const treeJson = await treeRes.json();
     const allNodes = Array.isArray(treeJson?.tree) ? treeJson.tree : [];
@@ -2675,14 +2739,14 @@ async function fetchGitHubUpdateBundle() {
           base64 = arrayBufferToBase64(buf);
         }
       } catch {
-        // Fallback to Git Blobs API
+        // Fallback to blobs API
       }
 
       if (!base64 && node.sha) {
         const blobUrl = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${encodeURIComponent(node.sha)}`;
         const blobRes = await fetch(blobUrl, { headers: ghHeaders, cache: 'no-store' });
         if (!blobRes.ok) {
-          throw new Error(`GitHub blob error ${blobRes.status}`);
+          throw new Error(`Update download error ${blobRes.status}`);
         }
         const blobJson = await blobRes.json();
         base64 = String(blobJson?.content || '').replace(/\s+/g, '');
@@ -2697,7 +2761,7 @@ async function fetchGitHubUpdateBundle() {
       return {
         ok: false,
         currentVersion: check.currentVersion,
-        error: 'No extension files found in the GitHub repository.',
+        error: 'No extension files found.',
       };
     }
 
@@ -2712,7 +2776,7 @@ async function fetchGitHubUpdateBundle() {
     return {
       ok: false,
       currentVersion: check.currentVersion,
-      error: err instanceof Error ? err.message : 'Failed downloading extension files from GitHub.',
+      error: err instanceof Error ? err.message : 'Failed downloading update files.',
     };
   }
 }

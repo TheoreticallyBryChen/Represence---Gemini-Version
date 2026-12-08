@@ -3,11 +3,16 @@
 
 import React, { useState } from 'react';
 
+export type ActivityPlatform = '' | 'ps5' | 'ps4' | 'xbox';
+
+export type PausedTimestampMode = 'hide' | 'line2' | 'discord';
+
 export interface PresencePreviewData {
   mode: 'auto' | 'custom';
   activityType: 0 | 1 | 2 | 3 | 5;
   streamUrl: string;
   activityName: string;
+  activityPlatform?: ActivityPlatform;
   details: string;
   state: string;
   largeImageUrl: string;
@@ -15,9 +20,11 @@ export interface PresencePreviewData {
   smallImageUrl: string;
   smallImageText: string;
   timestampMode: 'elapsed' | 'countdown' | 'none';
+  pausedTimestampMode?: PausedTimestampMode;
   elapsedSeconds: number;
   durationSeconds: number;
   isPaused: boolean;
+  isBrowsing?: boolean;
   showProgressBar: boolean;
   button1Label: string;
   button1Url: string;
@@ -35,6 +42,26 @@ const TYPE_HEADERS: Record<number, string> = {
   5: 'Competing in',
 };
 
+const PLAYSTATION_LOGO_PATH =
+  'M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z';
+
+const XBOX_LOGO_PATH =
+  'M4.797 15.485c1.124-2.52 3.2-5.44 4.487-6.962-1.248-1.246-2.162-1.931-2.818-2.3A7.977 7.977 0 0 0 4 12c0 1.25.286 2.432.797 3.485zm4.051-10.84C10.448 5.05 12 5.959 12 5.959v-.005s1.552-.904 3.151-1.31A7.974 7.974 0 0 0 12 4c-1.12 0-2.185.23-3.152.645zm8.686 1.578c-.655.37-1.568 1.055-2.816 2.3 1.287 1.523 3.362 4.441 4.486 6.961A7.968 7.968 0 0 0 20 12c0-2.27-.946-4.32-2.466-5.777zm.408 11.133c-1.403-2.236-4.09-4.944-5.942-6.343-1.85 1.4-4.539 4.108-5.941 6.345A7.98 7.98 0 0 0 12 20a7.98 7.98 0 0 0 5.942-2.644zM12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z';
+
+const PLATFORM_META: Record<
+  Exclude<ActivityPlatform, ''>,
+  { label: string; paths: string[] }
+> = {
+  ps5: { label: 'PS5', paths: [PLAYSTATION_LOGO_PATH] },
+  ps4: { label: 'PS4', paths: [PLAYSTATION_LOGO_PATH] },
+  xbox: { label: 'Xbox', paths: [XBOX_LOGO_PATH] },
+};
+
+function isSafeHttpUrl(url: string): boolean {
+  if (!url) return false;
+  return /^https?:\/\//i.test(url.trim());
+}
+
 function formatTime(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
   const h = Math.floor(s / 3600);
@@ -50,13 +77,25 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
   const [failedLargeUrl, setFailedLargeUrl] = useState<string>('');
   const [failedSmallUrl, setFailedSmallUrl] = useState<string>('');
 
-  const largeErr = Boolean(data.largeImageUrl && failedLargeUrl === data.largeImageUrl);
-  const smallErr = Boolean(data.smallImageUrl && failedSmallUrl === data.smallImageUrl);
+  const safeLargeUrl = isSafeHttpUrl(data.largeImageUrl) ? data.largeImageUrl.trim() : '';
+  const safeSmallUrl = isSafeHttpUrl(data.smallImageUrl) ? data.smallImageUrl.trim() : '';
+  const largeErr = Boolean(safeLargeUrl && failedLargeUrl === safeLargeUrl);
+  const smallErr = Boolean(safeSmallUrl && failedSmallUrl === safeSmallUrl);
 
-  const verb = TYPE_HEADERS[data.activityType] || 'Watching';
-  const isStreaming = data.activityType === 1;
+  const verb = data.isBrowsing ? 'Online in' : TYPE_HEADERS[data.activityType] || 'Watching';
+  const isStreaming = !data.isBrowsing && data.activityType === 1;
+  const pausedMode = data.pausedTimestampMode || 'hide';
+
+  // Hide Discord timestamps & progress bar when paused unless pausedTimestampMode === 'discord'
+  const allowTimestamps =
+    !data.isBrowsing && (!data.isPaused || pausedMode === 'discord');
+
   const showProgress =
-    data.mode === 'auto' && data.showProgressBar && data.durationSeconds > 0;
+    allowTimestamps &&
+    data.mode === 'auto' &&
+    data.showProgressBar &&
+    data.durationSeconds > 0;
+
   const pct =
     data.durationSeconds > 0
       ? Math.min(100, Math.max(0, (data.elapsedSeconds / data.durationSeconds) * 100))
@@ -69,12 +108,18 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
 
   const displayName = data.discordDisplayName?.trim() || 'Discord User';
   const username = data.discordUsername?.trim() || 'username';
+  const platformInfo =
+    data.activityPlatform && data.activityPlatform in PLATFORM_META
+      ? PLATFORM_META[data.activityPlatform]
+      : null;
 
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-900">Live Discord Preview</span>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+          Live Discord Preview
+        </span>
+        <span className="text-xs text-slate-500 dark:text-zinc-400">
           {data.mode === 'auto' ? 'Auto Presence' : 'Custom Presence'}
         </span>
       </div>
@@ -84,7 +129,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
         className="rounded-xl overflow-hidden text-[#F2F3F5] select-none"
         style={{
           backgroundColor: '#111214',
-          boxShadow: '0 10px 30px rgba(15, 23, 42, 0.18)',
+          boxShadow: '0 10px 30px rgba(15, 23, 42, 0.22)',
         }}
       >
         {/* Profile Banner */}
@@ -103,7 +148,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
             }}
           >
             <span className="text-2xl font-bold text-[#F2F3F5]">
-              {displayName[0]?.toUpperCase() || 'H'}
+              {displayName[0]?.toUpperCase() || 'R'}
             </span>
             <span
               title={isStreaming ? 'Streaming' : 'Online'}
@@ -135,6 +180,25 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
             <span className="text-[12px] font-semibold text-[#F2F3F5] truncate">
               {data.activityName ? `${verb} ${data.activityName}` : `${verb} Represence`}
             </span>
+            {platformInfo && (
+              <span
+                title={`Platform: ${platformInfo.label}`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#2B2D31] text-[#DBDEE1] text-[10.5px] font-semibold shrink-0"
+              >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  {platformInfo.paths.map((d, i) => (
+                    <path key={i} d={d} />
+                  ))}
+                </svg>
+                <span>{platformInfo.label}</span>
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -143,13 +207,13 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
               className="relative w-[60px] h-[60px] rounded-lg shrink-0 flex items-center justify-center"
               style={{ backgroundColor: '#2B2D31' }}
             >
-              {data.largeImageUrl && !largeErr ? (
+              {safeLargeUrl && !largeErr ? (
                 <img
-                  src={data.largeImageUrl}
+                  src={safeLargeUrl}
                   alt={data.largeImageText || data.activityName}
                   title={data.largeImageText || undefined}
                   referrerPolicy="no-referrer"
-                  onError={() => setFailedLargeUrl(data.largeImageUrl)}
+                  onError={() => setFailedLargeUrl(safeLargeUrl)}
                   className="w-full h-full object-cover rounded-lg"
                 />
               ) : (
@@ -174,13 +238,13 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
                 </svg>
               )}
 
-              {data.smallImageUrl && !smallErr && (
+              {safeSmallUrl && !smallErr && (
                 <img
-                  src={data.smallImageUrl}
+                  src={safeSmallUrl}
                   alt={data.smallImageText || 'Badge'}
                   title={data.smallImageText || undefined}
                   referrerPolicy="no-referrer"
-                  onError={() => setFailedSmallUrl(data.smallImageUrl)}
+                  onError={() => setFailedSmallUrl(safeSmallUrl)}
                   className="absolute -bottom-1 -right-1 w-[22px] h-[22px] rounded-full object-cover"
                   style={{
                     border: '3px solid #1E1F22',
@@ -197,7 +261,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
               {data.state && (
                 <div className="text-[12.5px] text-[#DBDEE1] truncate">{data.state}</div>
               )}
-              {!showProgress && data.timestampMode !== 'none' && (
+              {allowTimestamps && !showProgress && data.timestampMode !== 'none' && (
                 <div className="text-[12px] font-medium tabular-nums pt-0.5" style={{ color: '#23A55A' }}>
                   {data.timestampMode === 'countdown'
                     ? `${formatTime(Math.max(0, data.durationSeconds - data.elapsedSeconds))} left`

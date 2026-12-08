@@ -1,6 +1,4 @@
 // Represence — Content Script Scraper & HTML5 <video> Tracker
-// Auto-detects Reanime, HiAnime, AniWatch, Crunchyroll, Netflix, AnimeKai, Miruro,
-// 9anime, Aniwave, Gogoanime, AnimePahe, KickAssAnime, Bilibili, YouTube + generic HTML5 <video>
 
 (function initRepresenceContentScript() {
   if (window.__REPRESENCE_INITIALIZED__) return;
@@ -8,6 +6,7 @@
 
   const isTopFrame = window === window.top;
   const scriptInitTime = Date.now();
+
   const DEFAULT_ALLOWLIST_DOMAINS = [
     'https://reanime.cz*',
     'https://hianime.*',
@@ -32,9 +31,12 @@
 
   let scraperConfig = {
     enabled: true,
+    showBrowsingStatus: false,
     domainMode: 'allowlist',
     allowlistDomains: [...DEFAULT_ALLOWLIST_DOMAINS],
     blocklistDomains: [],
+    excludeHomeTabs: false,
+    excludeHomeDomains: [],
     domains: [],
     globalSelectors: { title: '', episode: '', episodeTitle: '', cover: '' },
     siteRules: [],
@@ -44,6 +46,7 @@
   let lastUrl = location.href;
   let lastReportTime = 0;
   let mutationDebounce = null;
+  let lastSentKey = '';
 
   // -------------------------------------------------------------------------
   // Built-in Modular Site Adapters
@@ -230,6 +233,7 @@
             episode: '',
             episodeTitle: '',
             coverUrl: '',
+            isCatalogPage: true,
           };
         }
         const rawTitle =
@@ -296,7 +300,8 @@
         rawPrimary ||
         '';
       if (!val || /^data:/i.test(val)) return '';
-      return new URL(val, location.href).toString();
+      const resolved = new URL(val, location.href).toString();
+      return /^https?:\/\//i.test(resolved) ? resolved : '';
     } catch {
       return '';
     }
@@ -313,7 +318,8 @@
     const raw = getMeta(nameOrProp);
     if (!raw || /^data:/i.test(raw)) return '';
     try {
-      return new URL(raw, location.href).toString();
+      const resolved = new URL(raw, location.href).toString();
+      return /^https?:\/\//i.test(resolved) ? resolved : '';
     } catch {
       return '';
     }
@@ -343,78 +349,107 @@
   }
 
   function matchesDomainPattern(rawUrlOrHost, rawPattern) {
-    let targetHost = '';
-    let targetPath = '/';
     const rawInput = String(rawUrlOrHost || '').trim().toLowerCase();
-    if (/^https?:\/\//i.test(rawInput)) {
-      try {
-        const parsed = new URL(rawInput);
-        targetHost = parsed.hostname.toLowerCase().replace(/^www\./, '');
-        targetPath = `${parsed.pathname || '/'}${parsed.search || ''}`.toLowerCase();
-      } catch {
-        targetHost = rawInput.replace(/^www\./, '');
-      }
-    } else {
-      targetHost = rawInput.replace(/^www\./, '');
-    }
+    const rawPat = String(rawPattern || '').trim().toLowerCase();
+    if (!rawInput || !rawPat) return false;
 
-    const cleanedPattern = String(rawPattern || '')
-      .trim()
-      .toLowerCase()
-      .replace(/^https?:\/\//i, '')
-      .replace(/^www\./, '');
-    if (!targetHost || !cleanedPattern) return false;
-
-    const slashIdx = cleanedPattern.indexOf('/');
-    const hostPatRaw = slashIdx === -1 ? cleanedPattern : cleanedPattern.slice(0, slashIdx);
-    const pathPatRaw = slashIdx === -1 ? '' : cleanedPattern.slice(slashIdx);
-
-    const normalizedHostPat =
-      hostPatRaw.endsWith('*') && hostPatRaw.includes('.') && !hostPatRaw.endsWith('.*')
-        ? hostPatRaw.slice(0, -1)
-        : hostPatRaw;
-
-    let hostMatches = false;
-    if (normalizedHostPat.includes('*')) {
-      const escaped = normalizedHostPat
+    if (/^(?:chrome|chrome-extension|edge|brave):\/\//i.test(rawPat)) {
+      const schemeRegexStr = rawPat
         .split('*')
         .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-        .join('[a-z0-9.-]+');
-      hostMatches = new RegExp(`(?:^|\\.)${escaped}$`, 'i').test(targetHost);
-    } else {
-      hostMatches = targetHost === normalizedHostPat || targetHost.endsWith(`.${normalizedHostPat}`);
+        .join('.*');
+      return new RegExp(`^${schemeRegexStr}`, 'i').test(rawInput);
     }
 
-    if (!hostMatches) return false;
-    if (!pathPatRaw || pathPatRaw === '/*' || pathPatRaw === '*') return true;
+    let host = '';
+    let pathname = '';
+    try {
+      if (/^https?:\/\//i.test(rawInput)) {
+        const u = new URL(rawInput);
+        host = u.hostname.toLowerCase().replace(/^www\./, '');
+        pathname = u.pathname.toLowerCase();
+      } else {
+        host = rawInput.replace(/^www\./, '');
+      }
+    } catch {
+      host = rawInput.replace(/^www\./, '');
+    }
 
-    const escapedPath = pathPatRaw
+    const pat = rawPat.replace(/^https?:\/\//i, '').replace(/^www\./, '');
+    if (!host || !pat) return false;
+
+    const slashIdx = pat.indexOf('/');
+    const patHost = slashIdx >= 0 ? pat.slice(0, slashIdx) : pat;
+    const patPath = slashIdx >= 0 ? pat.slice(slashIdx) : '';
+
+    const hostStarRegex = patHost
       .split('*')
       .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-      .join('.*');
-    return new RegExp(`^${escapedPath}`, 'i').test(targetPath);
+      .join('[a-z0-9.-]*');
+
+    const hostMatches = patHost.includes('*')
+      ? new RegExp(`^(?:[a-z0-9-]+\\.)*${hostStarRegex}$`, 'i').test(host)
+      : host === patHost || host.endsWith(`.${patHost}`);
+
+    if (!hostMatches) return false;
+
+    if (patPath && patPath !== '/' && patPath !== '/*' && pathname) {
+      const pathPrefix = patPath.replace(/\*.*$/, '');
+      if (pathPrefix && !pathname.startsWith(pathPrefix)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  function isHomePageUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    try {
+      const u = new URL(rawUrl);
+      const p = u.pathname.toLowerCase();
+      const isRootOrHome = /^\/(?:|home|index(?:\.[a-z0-9]+)?|browse)\/?$/i.test(p);
+      if (!isRootOrHome) return false;
+      if (
+        u.searchParams.has('v') ||
+        u.searchParams.has('ep') ||
+        u.searchParams.has('episode') ||
+        u.searchParams.has('list') ||
+        u.searchParams.has('watch')
+      ) {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function isDomainExplicitlyAllowlisted() {
     if (!isTopFrame) return false;
-    const url = location.href.toLowerCase();
     const allowList = (scraperConfig.allowlistDomains || scraperConfig.domains || []).filter(Boolean);
-    return allowList.some((d) => matchesDomainPattern(url, d));
+    return scraperConfig.domainMode === 'allowlist' && allowList.some((d) => matchesDomainPattern(location.href, d));
   }
 
   function isDomainAllowed() {
-    // Child iframes host third-party video embeds — background checks full tab URL
     if (!isTopFrame) return true;
-    const url = location.href.toLowerCase();
-    if (!/^https?:\/\//i.test(url)) return false;
     const allowList = (scraperConfig.allowlistDomains || scraperConfig.domains || []).filter(Boolean);
     const blockList = (scraperConfig.blocklistDomains || []).filter(Boolean);
+    const excludeHomeDomains = (scraperConfig.excludeHomeDomains || []).filter(Boolean);
 
-    if (blockList.some((d) => matchesDomainPattern(url, d))) {
+    if (blockList.some((d) => matchesDomainPattern(location.href, d))) {
       return false;
     }
+    if (isHomePageUrl(location.href)) {
+      if (scraperConfig.excludeHomeTabs) {
+        return false;
+      }
+      if (excludeHomeDomains.some((d) => matchesDomainPattern(location.href, d))) {
+        return false;
+      }
+    }
     if (scraperConfig.domainMode === 'allowlist') {
-      return allowList.some((d) => matchesDomainPattern(url, d));
+      return allowList.some((d) => matchesDomainPattern(location.href, d));
     }
     return true;
   }
@@ -422,10 +457,7 @@
   function getMatchingCustomRule() {
     const host = location.hostname.toLowerCase();
     const rules = Array.isArray(scraperConfig?.siteRules) ? scraperConfig.siteRules : [];
-    const siteMatch = rules.find((rule) => {
-      const domain = String(rule?.domain || '').trim().toLowerCase();
-      return domain && (host === domain || host.endsWith(`.${domain}`));
-    });
+    const siteMatch = rules.find((rule) => matchesDomainPattern(host, rule?.domain));
     if (siteMatch && typeof siteMatch === 'object') {
       return siteMatch;
     }
@@ -500,6 +532,7 @@
       coverUrl: customCover || adapterResult.coverUrl || fallbackCover || '',
       siteName: detectSiteName(host),
       pageUrl: location.href,
+      isCatalogPage: Boolean(adapterResult.isCatalogPage),
     };
   }
 
@@ -524,45 +557,35 @@
     return scored[0]?.v || videos[0];
   }
 
-  let lastSentKey = '';
-
-  function hasActiveVideoElement(video) {
-    return Boolean(
-      video &&
-        (video.duration > 20 ||
-          video.readyState >= 1 ||
-          !video.paused ||
-          Boolean(video.currentSrc || video.src))
-    );
-  }
-
-  function isWatchOrPlaybackUrl() {
-    const pathAndQuery = `${location.pathname} ${location.search}`;
-    return /\/(watch|episode|ep[\s\-_]*\d+|shorts|live|embed|play|v)\b|[?&](?:v|ep|episode)=/i.test(
-      pathAndQuery
-    );
-  }
-
-  function isKnownMediaSite() {
-    const host = location.hostname.toLowerCase();
-    const rule = getMatchingCustomRule();
-    return (
-      isDomainExplicitlyAllowlisted() ||
-      SITE_ADAPTERS.some((a) => a.match(host)) ||
-      Boolean(rule.title || rule.episode)
-    );
-  }
-
   function looksLikePlaybackPage(meta, video) {
-    if (hasActiveVideoElement(video)) return true;
+    if (meta.isCatalogPage) return false;
+    if (video && (video.duration > 20 || !video.paused || video.currentTime > 0 || (video.readyState >= 2 && Boolean(video.currentSrc || video.src)))) {
+      return true;
+    }
+    const host = location.hostname.toLowerCase();
+    const isKnownSite = isDomainExplicitlyAllowlisted() || SITE_ADAPTERS.some((a) => a.match(host));
     const hasEmbedIframe = Boolean(document.querySelector('iframe[src], iframe[data-src]'));
-    if (meta.episode) return true;
-    if (isKnownMediaSite() && (hasEmbedIframe || isWatchOrPlaybackUrl())) return true;
-    const textHint = `${document.title} ${location.pathname} ${location.search}`;
-    if (meta.title && hasEmbedIframe && /(episode|ep[\s\-_]*\d+|watch|stream|play)/i.test(textHint)) {
+    const pathAndQuery = `${location.pathname} ${location.search}`;
+    const looksLikeWatchUrl = /(?:\/watch|\/episode|\/ep[\-_]?\d+|\/v\/|\/video\/|\?v=|\/shorts\/|\/live\/)/i.test(pathAndQuery);
+
+    if (isKnownSite && meta.title && (meta.episode || hasEmbedIframe || looksLikeWatchUrl)) {
+      return true;
+    }
+
+    const rule = getMatchingCustomRule();
+    if ((rule.title || rule.episode) && meta.title) return true;
+
+    if (meta.title && (hasEmbedIframe || meta.episode) && /(episode|ep[\s\-_]*\d+|watch|stream|play)/i.test(`${document.title} ${pathAndQuery}`)) {
       return true;
     }
     return false;
+  }
+
+  function looksLikeBrowsingPage(meta) {
+    if (!isTopFrame) return false;
+    if (meta.isCatalogPage) return true;
+    const host = location.hostname.toLowerCase();
+    return isDomainExplicitlyAllowlisted() || SITE_ADAPTERS.some((a) => a.match(host));
   }
 
   function safeSendMessage(msg) {
@@ -570,19 +593,8 @@
       if (!chrome?.runtime?.id) return;
       Promise.resolve(chrome.runtime.sendMessage(msg)).catch(() => {});
     } catch {
-      // Extension context invalidated after reload
+      // Extension context invalidated
     }
-  }
-
-  function computePausedState(video) {
-    if (!video) return false;
-    if (video.ended) return true;
-    if (!video.paused) return false;
-    // Avoid reporting newly mounted unbuffered videos as "Paused" on initial startup before playback starts
-    if (video.currentTime === 0 && video.readyState < 2 && Date.now() - scriptInitTime < 4500) {
-      return false;
-    }
-    return true;
   }
 
   function reportPresence({ force = false, seeked = false } = {}) {
@@ -592,21 +604,78 @@
     const video = findPrimaryVideo();
     const meta = isTopFrame ? scrapeMetadata() : {};
 
-    if (!isTopFrame && !video) return;
+    if (!isTopFrame) {
+      if (!video) return;
+      // Do not emit an idle paused state from a freshly loaded unbuffered iframe
+      if (video.paused && video.currentTime === 0 && video.readyState < 2 && Date.now() - scriptInitTime < 4500) {
+        return;
+      }
+      const hasUsableVideo = !video.paused || video.currentTime > 0 || video.duration > 20 || video.readyState >= 2;
+      if (!hasUsableVideo) return;
+    } else {
+      const isPlayback = looksLikePlaybackPage(meta, video);
+      if (!isPlayback) {
+        if (scraperConfig.showBrowsingStatus && looksLikeBrowsingPage(meta)) {
+          const now = Date.now();
+          const browseKey = `browse|${meta.siteName || ''}|${location.pathname}`;
+          const browseChanged = browseKey !== lastSentKey;
+          if (!force && !browseChanged && now - lastReportTime < 1500) return;
+          lastReportTime = now;
+          lastSentKey = browseKey;
+          safeSendMessage({
+            type: 'ANIME_MEDIA_UPDATE',
+            payload: {
+              ...meta,
+              isBrowsing: true,
+              hasVideo: false,
+              currentTime: 0,
+              duration: 0,
+              isPaused: false,
+              seeked: false,
+            },
+          });
+        } else if (lastSentKey) {
+          lastSentKey = '';
+          safeSendMessage({ type: 'ANIME_MEDIA_CLEARED' });
+        }
+        return;
+      }
+    }
 
-    const isPlayback = looksLikePlaybackPage(meta, video);
-    const isBrowsing = Boolean(isTopFrame && !isPlayback && !video && isKnownMediaSite());
+    // Startup guard: wait briefly before reporting an initial paused state if video hasn't buffered/started yet
+    const startupUnbufferedPaused =
+      video &&
+      video.paused &&
+      video.currentTime === 0 &&
+      video.readyState < 2 &&
+      Date.now() - scriptInitTime < 4500;
 
-    if (isTopFrame && !isPlayback && !isBrowsing) return;
+    if (startupUnbufferedPaused && isTopFrame) {
+      // Send metadata without falsely pinning isPaused: true before playback begins
+      const prePlayKey = `pre|${meta.title || ''}|${meta.episode || ''}`;
+      if (force || prePlayKey !== lastSentKey) {
+        lastReportTime = Date.now();
+        lastSentKey = prePlayKey;
+        safeSendMessage({
+          type: 'ANIME_MEDIA_UPDATE',
+          payload: {
+            ...meta,
+            hasVideo: false,
+            currentTime: 0,
+            duration: 0,
+            isPaused: false,
+            seeked: false,
+          },
+        });
+      }
+      return;
+    }
 
-    const hasVideo = Boolean(video);
-    const duration = video && Number.isFinite(video.duration) ? Number(video.duration) : 0;
-    const currentTime = video ? Number(video.currentTime || 0) : 0;
-    const isPaused = computePausedState(video);
-
+    const isPaused = video ? Boolean(video.paused || video.ended) : false;
+    const durationVal = video && Number.isFinite(video.duration) ? Number(video.duration) : 0;
     const stateKey = isTopFrame
-      ? `${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${isPaused}|${hasVideo ? 1 : 0}|${duration > 0 ? 1 : 0}|${isBrowsing ? 1 : 0}`
-      : `${isPaused}|${hasVideo ? 1 : 0}|${duration > 0 ? 1 : 0}`;
+      ? `${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`
+      : `${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`;
     const stateChanged = stateKey !== lastSentKey;
 
     const now = Date.now();
@@ -618,14 +687,12 @@
     safeSendMessage({
       type: 'ANIME_MEDIA_UPDATE',
       payload: {
-        ...(isTopFrame ? meta : {}),
-        hasVideo,
-        isBrowsing,
-        currentTime,
-        duration,
+        ...meta,
+        hasVideo: Boolean(video),
+        currentTime: video ? Number(video.currentTime || 0) : 0,
+        duration: durationVal,
         isPaused,
         seeked,
-        forceSync: Boolean(force || stateChanged),
       },
     });
   }
@@ -636,7 +703,7 @@
     trackedVideo = video;
 
     const onPlay = () => reportPresence({ force: true });
-    const onPlaying = () => reportPresence({ force: true });
+    const onPlaying = () => reportPresence({ force: true, seeked: true });
     const onPause = () => reportPresence({ force: true });
     const onSeeked = () => reportPresence({ force: true, seeked: true });
     const onLoadedMeta = () => reportPresence({ force: true });
@@ -654,6 +721,7 @@
       onCanPlay,
       onTimeUpdate,
     };
+
     video.addEventListener('play', onPlay);
     video.addEventListener('playing', onPlaying);
     video.addEventListener('pause', onPause);
@@ -713,7 +781,7 @@
 
   const observer = new MutationObserver(() => {
     if (mutationDebounce) clearTimeout(mutationDebounce);
-    mutationDebounce = setTimeout(() => scanDom(false), 350);
+    mutationDebounce = setTimeout(() => scanDom(false), 250);
   });
 
   if (document.body) {
@@ -726,22 +794,21 @@
       const result = original.apply(this, args);
       setTimeout(() => {
         scanDom(true);
-      }, 250);
+      }, 200);
       return result;
     };
   };
 
   wrapHistoryMethod('pushState');
   wrapHistoryMethod('replaceState');
-  window.addEventListener('popstate', () => setTimeout(() => scanDom(true), 250));
-  window.addEventListener('hashchange', () => setTimeout(() => scanDom(true), 250));
+  window.addEventListener('popstate', () => setTimeout(() => scanDom(true), 200));
+  window.addEventListener('hashchange', () => setTimeout(() => scanDom(true), 200));
   window.addEventListener('beforeunload', () => {
     if (isTopFrame) {
       safeSendMessage({ type: 'ANIME_MEDIA_CLEARED' });
     }
   });
 
-  // Allow background/popup to trigger an immediate scan
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === 'RESCAN_MEDIA') {
       scanDom(true);
@@ -757,9 +824,10 @@
 
   async function loadConfig() {
     try {
-      const data = await chrome.storage.local.get(['enabled', 'scraper']);
+      const data = await chrome.storage.local.get(['enabled', 'showBrowsingStatus', 'scraper']);
       scraperConfig = {
         enabled: data.enabled !== false,
+        showBrowsingStatus: Boolean(data.showBrowsingStatus),
         domainMode: data.scraper?.domainMode || 'allowlist',
         allowlistDomains: Array.isArray(data.scraper?.allowlistDomains)
           ? data.scraper.allowlistDomains
@@ -770,6 +838,10 @@
           ? data.scraper.blocklistDomains
           : data.scraper?.domainMode === 'blocklist' && Array.isArray(data.scraper?.domains)
           ? data.scraper.domains
+          : [],
+        excludeHomeTabs: Boolean(data.scraper?.excludeHomeTabs),
+        excludeHomeDomains: Array.isArray(data.scraper?.excludeHomeDomains)
+          ? data.scraper.excludeHomeDomains
           : [],
         domains: data.scraper?.domains || [],
         globalSelectors: data.scraper?.globalSelectors || {},
@@ -782,7 +854,7 @@
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && (changes.enabled || changes.scraper)) {
+    if (area === 'local' && (changes.enabled || changes.showBrowsingStatus || changes.scraper)) {
       loadConfig();
     }
   });

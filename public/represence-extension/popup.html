@@ -11,31 +11,34 @@
     <header class="topbar">
       <div class="brand">
         <svg width="20" height="23" viewBox="0 0 267 308" fill="none" aria-hidden="true">
-          <path d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z" fill="url(#paint0_linear_popup_brand)"/>
+          <path d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z" fill="url(#paint0_linear_popup_hdr)"/>
           <defs>
-            <linearGradient id="paint0_linear_popup_brand" x1="-20.5282" y1="133.839" x2="267.472" y2="133.839" gradientUnits="userSpaceOnUse">
-              <stop class="logo-stop-start"/>
-              <stop offset="1" class="logo-stop-end"/>
+            <linearGradient id="paint0_linear_popup_hdr" x1="-20.5282" y1="133.839" x2="267.472" y2="133.839" gradientUnits="userSpaceOnUse">
+              <stop style="stop-color: var(--logo-stop-1);" />
+              <stop offset="1" style="stop-color: var(--logo-stop-2);" />
             </linearGradient>
           </defs>
         </svg>
       </div>
       <div class="topbar-actions">
         <span id="statusLabel" class="status-text" data-state="disconnected">Disconnected</span>
-        <button id="popupThemeBtn" class="btn-ghost" type="button" title="Cycle theme">System</button>
-        <button id="openOptionsBtn" class="btn-ghost" type="button" title="Open Full Settings">Settings</button>
+        <button id="popupThemeBtn" class="theme-btn" type="button" title="Switch theme">System</button>
+        <button id="openOptionsBtn" class="btn-ghost" title="Open Settings">Settings</button>
       </div>
     </header>
 
     <div class="segmented" role="tablist" aria-label="Presence Mode">
-      <button id="modeAutoBtn" class="seg-btn active" role="tab" aria-selected="true" type="button">Auto Presence</button>
-      <button id="modeCustomBtn" class="seg-btn" role="tab" aria-selected="false" type="button">Custom Presence</button>
+      <button id="modeAutoBtn" class="seg-btn active" role="tab" aria-selected="true">Auto Presence</button>
+      <button id="modeCustomBtn" class="seg-btn" role="tab" aria-selected="false">Custom Presence</button>
     </div>
 
-    <section class="preview-box" aria-label="Activity Preview">
+    <section class="preview-box" aria-label="Live Discord Presence Preview">
       <div class="preview-header">
-        <span id="previewTypeLabel" class="preview-kicker">Watching Represence</span>
-        <span id="previewTimer" class="preview-timer"></span>
+        <div class="preview-kicker-wrap">
+          <span id="previewTypeLabel" class="preview-kicker">Watching</span>
+          <span id="previewPlatformBadge" class="preview-platform-badge" hidden></span>
+        </div>
+        <span id="previewTimer" class="preview-timer">00:00</span>
       </div>
       <div class="preview-body">
         <div class="preview-art" id="previewArtWrap">
@@ -45,16 +48,16 @@
               <path d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z" fill="url(#paint0_linear_popup_fallback)"/>
               <defs>
                 <linearGradient id="paint0_linear_popup_fallback" x1="-20.5282" y1="133.839" x2="267.472" y2="133.839" gradientUnits="userSpaceOnUse">
-                  <stop class="logo-stop-start"/>
-                  <stop offset="1" class="logo-stop-end"/>
+                  <stop style="stop-color: var(--logo-stop-1);" />
+                  <stop offset="1" style="stop-color: var(--logo-stop-2);" />
                 </linearGradient>
               </defs>
             </svg>
           </div>
         </div>
         <div class="preview-meta">
-          <div id="previewTitle" class="preview-title">No active media</div>
-          <div id="previewDetails" class="preview-line">Open a supported site or choose Custom</div>
+          <div id="previewTitle" class="preview-title">No active stream</div>
+          <div id="previewDetails" class="preview-line">Open a supported site or switch to Custom</div>
           <div id="previewState" class="preview-line muted">Idle</div>
           <div id="previewProgressWrap" class="progress-track" hidden>
             <div id="previewProgressFill" class="progress-fill" style="width: 0%"></div>
@@ -70,7 +73,7 @@
         <select id="quickPresetSelect" class="select-input"></select>
       </div>
       <div class="quick-custom-summary">
-        <button id="editInStudioBtn" class="btn-secondary full-width" type="button">Customize in Studio</button>
+        <button id="editInStudioBtn" class="btn-secondary full-width">Edit Custom Presence</button>
       </div>
     </section>
 
@@ -79,20 +82,20 @@
         Link Discord Account
       </button>
       <div class="field-header">
-        <span id="tokenHint" class="helper-text">Opens Discord Web to link your session securely.</span>
+        <span id="tokenHint" class="helper-text">Opens Discord Web to link your account securely.</span>
         <button id="toggleManualTokenBtn" class="link-btn" type="button">Manual</button>
       </div>
       <div id="manualTokenBox" hidden>
         <div class="field-header" style="margin-bottom: 5px;">
-          <label for="tokenInput" class="field-label">Manual Account Token</label>
-          <span id="popupTokenBadge" class="token-status-pill">No token saved</span>
+          <label for="tokenInput" class="field-label">Manual Token (Write-Only)</label>
+          <span id="popupTokenStatus" class="status-pill">No token saved</span>
         </div>
         <div class="token-row">
           <input
             id="tokenInput"
             type="password"
             class="text-input"
-            placeholder="Enter token to save (write-only)"
+            placeholder="Enter token to save"
             autocomplete="new-password"
             spellcheck="false"
           />
@@ -109,31 +112,31 @@
         <span class="switch-track"></span>
       </label>
       <label class="toggle-row">
-        <span class="toggle-label">Show Progress Bar</span>
+        <span class="toggle-label">Show playback progress</span>
         <input id="toggleProgress" type="checkbox" class="switch-input" />
         <span class="switch-track"></span>
       </label>
       <label class="toggle-row">
-        <span class="toggle-label">Hide presence when paused</span>
+        <span class="toggle-label">Hide activity when paused</span>
         <input id="toggleClearPause" type="checkbox" class="switch-input" />
         <span class="switch-track"></span>
       </label>
       <label class="toggle-row">
         <span class="toggle-label">Show browsing status</span>
-        <input id="toggleBrowsingStatus" type="checkbox" class="switch-input" />
+        <input id="toggleBrowsing" type="checkbox" class="switch-input" />
         <span class="switch-track"></span>
       </label>
     </section>
 
     <footer class="footer">
-      <button id="connectBtn" class="btn-secondary" type="button">Connect</button>
-      <button id="disconnectClearBtn" class="btn-danger-outline" type="button">Disconnect</button>
+      <button id="connectBtn" class="btn-secondary">Connect</button>
+      <button id="disconnectClearBtn" class="btn-danger-outline">Disconnect / Clear</button>
     </footer>
 
     <div id="updateBanner" class="update-banner" hidden>
       <div class="update-banner-meta">
         <div id="updateBannerText" class="update-banner-title">Update available</div>
-        <div id="updateBannerSub" class="update-banner-sub">Install the latest version without losing settings.</div>
+        <div id="updateBannerSub" class="update-banner-sub">Apply latest update while keeping saved settings.</div>
       </div>
       <button id="updateNowBtn" class="btn-primary update-banner-btn" type="button">Update Now</button>
     </div>

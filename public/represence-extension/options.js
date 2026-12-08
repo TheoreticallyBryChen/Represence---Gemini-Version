@@ -6,15 +6,32 @@ const ACTIVITY_VERBS = {
   5: 'Competing in',
 };
 
+const PLAYSTATION_LOGO_PATH =
+  'M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z';
+
+const XBOX_LOGO_PATH =
+  'M4.797 15.485c1.124-2.52 3.2-5.44 4.487-6.962-1.248-1.246-2.162-1.931-2.818-2.3A7.977 7.977 0 0 0 4 12c0 1.25.286 2.432.797 3.485zm4.051-10.84C10.448 5.05 12 5.959 12 5.959v-.005s1.552-.904 3.151-1.31A7.974 7.974 0 0 0 12 4c-1.12 0-2.185.23-3.152.645zm8.686 1.578c-.655.37-1.568 1.055-2.816 2.3 1.287 1.523 3.362 4.441 4.486 6.961A7.968 7.968 0 0 0 20 12c0-2.27-.946-4.32-2.466-5.777zm.408 11.133c-1.403-2.236-4.09-4.944-5.942-6.343-1.85 1.4-4.539 4.108-5.941 6.345A7.98 7.98 0 0 0 12 20a7.98 7.98 0 0 0 5.942-2.644zM12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z';
+
+const PLATFORM_META = {
+  ps5: { label: 'PS5', paths: [PLAYSTATION_LOGO_PATH] },
+  ps4: { label: 'PS4', paths: [PLAYSTATION_LOGO_PATH] },
+  xbox: { label: 'Xbox', paths: [XBOX_LOGO_PATH] },
+};
+
 let state = {
   status: null,
   settings: null,
+  activeTab: 'studio',
+  domainSearch: '',
+  openTabs: [],
 };
 
-let activeTabId = 'studio';
-let domainSearchQuery = '';
-
 const $ = (id) => document.getElementById(id);
+
+function isSafeHttpUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  return /^https?:\/\//i.test(url.trim());
+}
 
 function formatSec(sec) {
   const s = Math.max(0, Math.floor(sec || 0));
@@ -27,106 +44,343 @@ function formatSec(sec) {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
-function safeImageUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== 'string') return '';
-  try {
-    const parsed = new URL(rawUrl.trim());
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : '';
-  } catch {
-    return '';
-  }
+function showFeedback(elId, msg, isError = false) {
+  const el = $(elId);
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = isError ? 'var(--danger)' : '#16a34a';
+  setTimeout(() => {
+    if (el.textContent === msg) el.textContent = '';
+  }, 3200);
 }
 
-function createTrashIconSvg() {
+function createSvgElement(width, height, viewBox, paths, fillMode = false) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('width', '15');
-  svg.setAttribute('height', '15');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('width', String(width));
+  svg.setAttribute('height', String(height));
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('fill', fillMode ? 'currentColor' : 'none');
+  if (!fillMode) {
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+  }
   svg.setAttribute('aria-hidden', 'true');
-
-  ['M3 6h18', 'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6', 'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'].forEach((d) => {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d);
-    svg.appendChild(path);
+  paths.forEach((d) => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
   });
   return svg;
 }
 
-function renderButtonsPreview(labels) {
-  const wrap = $('dcButtons');
-  wrap.replaceChildren();
+function createTrashIconSvg() {
+  return createSvgElement(15, 15, '0 0 24 24', [
+    'M3 6h18',
+    'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6',
+    'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2',
+  ]);
+}
+
+function renderPlatformBadge(platformKey) {
+  const el = $('dcPlatformBadge');
+  if (!el) return;
+  const info = PLATFORM_META[platformKey];
+  if (!info) {
+    el.hidden = true;
+    el.replaceChildren();
+    return;
+  }
+  const icon = createSvgElement(13, 13, '0 0 24 24', info.paths, true);
+  const label = document.createElement('span');
+  label.textContent = info.label;
+  el.replaceChildren(icon, label);
+  el.hidden = false;
+}
+
+function setButtonsPreview(labels) {
+  const container = $('dcButtons');
+  container.replaceChildren();
   if (!labels || labels.length === 0) {
-    wrap.hidden = true;
+    container.hidden = true;
     return;
   }
   labels.forEach((label) => {
     const div = document.createElement('div');
     div.className = 'dc-btn-preview';
     div.textContent = label;
-    wrap.appendChild(div);
+    container.appendChild(div);
   });
-  wrap.hidden = false;
-}
-
-function showFeedback(elId, msg) {
-  const el = $(elId);
-  if (!el) return;
-  el.textContent = msg;
-  setTimeout(() => {
-    if (el.textContent === msg) el.textContent = '';
-  }, 3000);
+  container.hidden = false;
 }
 
 // ---------------------------------------------------------------------------
-// Theme Management (System Default / Light / Dark)
+// Custom Non-Native Dropdown Engine
+// ---------------------------------------------------------------------------
+
+const customSelectMap = new WeakMap();
+const customSelectRegistry = new Set();
+
+function closeAllCustomSelectMenus(exceptSelect = null) {
+  customSelectRegistry.forEach((selectEl) => {
+    if (!selectEl.isConnected) {
+      const stale = customSelectMap.get(selectEl);
+      if (stale?.menu?.parentElement === document.body) {
+        stale.menu.remove();
+      }
+      customSelectRegistry.delete(selectEl);
+      return;
+    }
+    if (selectEl === exceptSelect) return;
+    const entry = customSelectMap.get(selectEl);
+    if (!entry) return;
+    entry.menu.hidden = true;
+    if (entry.menu.parentElement === document.body) {
+      entry.wrap.appendChild(entry.menu);
+    }
+    entry.trigger.classList.remove('open');
+    entry.trigger.setAttribute('aria-expanded', 'false');
+  });
+}
+
+function positionCustomSelectMenu(entry) {
+  const rect = entry.trigger.getBoundingClientRect();
+  const minW = Math.max(rect.width, entry.compact ? 156 : 160);
+  const maxAllowedW = Math.max(140, window.innerWidth - 16);
+  const menuW = Math.min(minW, maxAllowedW);
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuW - 8));
+
+  entry.menu.style.minWidth = `${menuW}px`;
+  entry.menu.style.maxWidth = `${maxAllowedW}px`;
+  entry.menu.style.left = `${left}px`;
+
+  const estHeight = Math.min(240, Math.max(40, entry.selectEl.options.length * 34 + 10));
+  const spaceBelow = window.innerHeight - rect.bottom - 8;
+  const spaceAbove = rect.top - 8;
+  if (spaceBelow < estHeight && spaceAbove > spaceBelow) {
+    entry.menu.style.top = 'auto';
+    entry.menu.style.bottom = `${Math.max(8, window.innerHeight - rect.top + 4)}px`;
+  } else {
+    entry.menu.style.bottom = 'auto';
+    entry.menu.style.top = `${Math.min(window.innerHeight - 48, rect.bottom + 4)}px`;
+  }
+}
+
+function syncCustomSelect(selectEl) {
+  const entry = customSelectMap.get(selectEl);
+  if (!entry) return;
+  const options = Array.from(selectEl.options || []);
+  const selectedOpt = options.find((o) => o.value === selectEl.value) || options[0] || null;
+  entry.valueSpan.textContent = selectedOpt ? selectedOpt.textContent : '';
+
+  const ariaLabel =
+    selectEl.getAttribute('aria-label') ||
+    document.querySelector(`label[for="${selectEl.id}"]`)?.textContent?.trim() ||
+    'Select option';
+  entry.trigger.setAttribute('aria-label', ariaLabel);
+
+  const buttons = options.map((opt) => {
+    const isSelected = opt.value === selectEl.value;
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `rp-select-option${isSelected ? ' selected' : ''}`;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+
+    const text = document.createElement('span');
+    text.textContent = opt.textContent;
+    item.appendChild(text);
+
+    if (isSelected) {
+      const check = createSvgElement(13, 13, '0 0 24 24', ['M20 6L9 17l-5-5']);
+      check.classList.add('rp-select-check');
+      item.appendChild(check);
+    }
+
+    item.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const changed = selectEl.value !== opt.value;
+      selectEl.value = opt.value;
+      syncCustomSelect(selectEl);
+      closeAllCustomSelectMenus();
+      entry.trigger.focus();
+      if (changed) {
+        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    return item;
+  });
+
+  entry.menu.replaceChildren(...buttons);
+}
+
+function syncAllCustomSelects() {
+  customSelectRegistry.forEach((selectEl) => {
+    if (selectEl.isConnected) syncCustomSelect(selectEl);
+  });
+}
+
+function upgradeCustomSelect(selectEl, { compact = false } = {}) {
+  if (!selectEl) return null;
+  if (customSelectMap.has(selectEl)) {
+    syncCustomSelect(selectEl);
+    return customSelectMap.get(selectEl).wrap;
+  }
+
+  const wrap = document.createElement('div');
+  wrap.className = `rp-select-wrap${compact ? ' compact' : ''}`;
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'rp-select-trigger';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+
+  const valueSpan = document.createElement('span');
+  valueSpan.className = 'rp-select-value';
+
+  const chevron = createSvgElement(14, 14, '0 0 24 24', ['M6 9l6 6 6-6']);
+  chevron.classList.add('rp-select-chevron');
+
+  trigger.append(valueSpan, chevron);
+
+  const menu = document.createElement('div');
+  menu.className = 'rp-select-menu';
+  menu.setAttribute('role', 'listbox');
+  menu.hidden = true;
+
+  const parent = selectEl.parentNode;
+  if (parent) {
+    parent.insertBefore(wrap, selectEl);
+  }
+  selectEl.classList.add('rp-native-select');
+  selectEl.tabIndex = -1;
+  selectEl.setAttribute('aria-hidden', 'true');
+  wrap.append(selectEl, trigger, menu);
+
+  const entry = { selectEl, wrap, trigger, valueSpan, menu, compact };
+  customSelectMap.set(selectEl, entry);
+  customSelectRegistry.add(selectEl);
+  syncCustomSelect(selectEl);
+
+  const openMenu = () => {
+    closeAllCustomSelectMenus(selectEl);
+    syncCustomSelect(selectEl);
+    document.body.appendChild(menu);
+    menu.hidden = false;
+    positionCustomSelectMenu(entry);
+    trigger.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
+  };
+
+  trigger.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (menu.hidden) {
+      openMenu();
+    } else {
+      closeAllCustomSelectMenus();
+    }
+  });
+
+  trigger.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (menu.hidden) {
+        openMenu();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        closeAllCustomSelectMenus();
+      }
+    } else if (e.key === 'Escape') {
+      closeAllCustomSelectMenus();
+    }
+  });
+
+  selectEl.addEventListener('focus', () => trigger.focus());
+  selectEl.addEventListener('change', () => syncCustomSelect(selectEl));
+
+  return wrap;
+}
+
+document.addEventListener('click', (e) => {
+  const target = e.target;
+  if (
+    target instanceof Element &&
+    (target.closest('.rp-select-wrap') || target.closest('.rp-select-menu'))
+  ) {
+    return;
+  }
+  closeAllCustomSelectMenus();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeAllCustomSelectMenus();
+  }
+});
+
+window.addEventListener('resize', () => closeAllCustomSelectMenus());
+document.addEventListener(
+  'scroll',
+  (e) => {
+    if (e.target instanceof Element && e.target.closest('.rp-select-menu')) return;
+    closeAllCustomSelectMenus();
+  },
+  true
+);
+
+// ---------------------------------------------------------------------------
+// Theme Management (System / Light / Dark)
 // ---------------------------------------------------------------------------
 
 function applyTheme(theme) {
-  const mode = theme === 'light' || theme === 'dark' ? theme : 'system';
-  if (mode === 'system') {
+  const resolved = ['light', 'dark'].includes(theme) ? theme : 'system';
+  if (resolved === 'system') {
     document.documentElement.removeAttribute('data-theme');
   } else {
-    document.documentElement.setAttribute('data-theme', mode);
+    document.documentElement.setAttribute('data-theme', resolved);
   }
-  const label = mode === 'light' ? 'Theme: Light' : mode === 'dark' ? 'Theme: Dark' : 'Theme: System';
-  if ($('themeCycleLabel')) {
-    $('themeCycleLabel').textContent = label;
-  }
-  if ($('connThemeSelect')) {
-    $('connThemeSelect').value = mode;
+  const labelMap = { system: 'System', light: 'Light', dark: 'Dark' };
+  const btnLabel = $('themeToggleLabel');
+  if (btnLabel) btnLabel.textContent = labelMap[resolved];
+  const sel = $('connThemeSelect');
+  if (sel && sel.value !== resolved) {
+    sel.value = resolved;
+    syncCustomSelect(sel);
   }
 }
 
-$('themeCycleBtn')?.addEventListener('click', () => {
+$('themeToggleBtn').addEventListener('click', () => {
+  const order = ['system', 'light', 'dark'];
   const current = state.settings?.theme || 'system';
-  const next = current === 'system' ? 'light' : current === 'light' ? 'dark' : 'system';
+  const next = order[(order.indexOf(current) + 1) % order.length];
   applyTheme(next);
   saveSettingsPatch({ theme: next });
 });
 
-$('connThemeSelect')?.addEventListener('change', (e) => {
+$('connThemeSelect').addEventListener('change', (e) => {
   const next = e.target.value;
   applyTheme(next);
   saveSettingsPatch({ theme: next });
 });
 
 // ---------------------------------------------------------------------------
-// Tab Navigation & Topbar Mode Switcher Visibility
+// Tab & Topbar Mode Switcher Visibility
 // ---------------------------------------------------------------------------
 
-function updateModeSwitcherVisibility() {
+function updateModeSwitcherVisibility(tabId) {
   const switcher = $('topbarModeSwitcher');
   if (!switcher) return;
-  switcher.hidden = !(activeTabId === 'studio' || activeTabId === 'connection');
+  // Only display Auto Presence / Custom Presence mode switcher on Studio and Settings
+  const visible = tabId === 'studio' || tabId === 'connection';
+  switcher.hidden = !visible;
 }
 
 function switchTab(tabId) {
-  activeTabId = tabId;
+  closeAllCustomSelectMenus();
+  state.activeTab = tabId;
   document.querySelectorAll('.tab-btn').forEach((b) => {
     const active = b.dataset.tab === tabId;
     b.classList.toggle('active', active);
@@ -137,7 +391,10 @@ function switchTab(tabId) {
     panel.hidden = !active;
     panel.classList.toggle('active', active);
   });
-  updateModeSwitcherVisibility();
+  updateModeSwitcherVisibility(tabId);
+  if (tabId === 'scraper') {
+    refreshOpenTabs();
+  }
 }
 
 document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -158,6 +415,7 @@ function getStudioCustomDraft() {
     type: Number($('studioActivityType').value),
     streamUrl: $('customStreamUrl').value.trim(),
     name: $('customName').value.trim() || 'Represence',
+    platform: $('customActivityPlatform').value || '',
     details: $('customDetails').value.trim(),
     state: $('customState').value.trim(),
     largeImageUrl: $('customLargeImg').value.trim(),
@@ -179,16 +437,14 @@ function renderDiscordPreview() {
   const status = state.status;
   if (!settings) return;
 
-  const safeAvatar = safeImageUrl(status?.user?.avatar);
   if (status?.user) {
     $('dcDisplayName').textContent = status.user.globalName || status.user.username;
     $('dcUsername').textContent = status.user.username;
-    if (safeAvatar) {
-      $('dcAvatarImg').src = safeAvatar;
+    if (isSafeHttpUrl(status.user.avatar)) {
+      $('dcAvatarImg').src = status.user.avatar;
       $('dcAvatarImg').hidden = false;
       $('dcAvatarFallback').hidden = true;
     } else {
-      $('dcAvatarImg').removeAttribute('src');
       $('dcAvatarImg').hidden = true;
       $('dcAvatarFallback').hidden = false;
       $('dcAvatarFallback').textContent = (status.user.username || 'R')[0].toUpperCase();
@@ -196,7 +452,6 @@ function renderDiscordPreview() {
   } else {
     $('dcDisplayName').textContent = 'Discord User';
     $('dcUsername').textContent = 'represence';
-    $('dcAvatarImg').removeAttribute('src');
     $('dcAvatarImg').hidden = true;
     $('dcAvatarFallback').hidden = false;
     $('dcAvatarFallback').textContent = 'R';
@@ -214,29 +469,27 @@ function renderDiscordPreview() {
     $('dcStatusBadge').dataset.type = isStream ? 'streaming' : 'online';
     if (bannerEl) bannerEl.classList.toggle('streaming', isStream);
     $('dcActivityKicker').textContent = `${verb} ${draft.name}`;
+    renderPlatformBadge(draft.platform);
+
     $('dcTitle').textContent = draft.details || draft.name;
     $('dcDetails').textContent = draft.state || '';
     $('dcState').textContent = '';
 
-    const safeLarge = safeImageUrl(draft.largeImageUrl);
-    if (safeLarge) {
-      $('dcLargeImg').src = safeLarge;
+    if (isSafeHttpUrl(draft.largeImageUrl)) {
+      $('dcLargeImg').src = draft.largeImageUrl;
       $('dcLargeImg').title = draft.largeImageText || '';
       $('dcLargeImg').hidden = false;
       $('dcLargeFallback').hidden = true;
     } else {
-      $('dcLargeImg').removeAttribute('src');
       $('dcLargeImg').hidden = true;
       $('dcLargeFallback').hidden = false;
     }
 
-    const safeSmall = safeImageUrl(draft.smallImageUrl);
-    if (safeSmall) {
-      $('dcSmallImg').src = safeSmall;
+    if (isSafeHttpUrl(draft.smallImageUrl)) {
+      $('dcSmallImg').src = draft.smallImageUrl;
       $('dcSmallImg').title = draft.smallImageText || '';
       $('dcSmallImg').hidden = false;
     } else {
-      $('dcSmallImg').removeAttribute('src');
       $('dcSmallImg').hidden = true;
     }
 
@@ -252,170 +505,426 @@ function renderDiscordPreview() {
       $('dcTimer').hidden = true;
     }
 
-    const labels = [draft.button1Label, draft.button2Label].filter(Boolean);
-    renderButtonsPreview(labels);
+    const buttons = [draft.button1Label, draft.button2Label].filter(Boolean);
+    setButtonsPreview(buttons);
     return;
   }
 
   $('dcStatusBadge').dataset.type = 'online';
   if (bannerEl) bannerEl.classList.remove('streaming');
-  const anime = status?.activeAnime;
+  const media = status?.activeMedia;
   const customHeader = $('autoActivityName').value.trim();
-  const detectedSite = (anime?.siteName || '').trim();
+  const detectedSite = (media?.siteName || '').trim();
   const headerName = customHeader || detectedSite;
+  const platformKey = $('autoActivityPlatform').value || '';
+  renderPlatformBadge(platformKey);
 
-  // Browsing state preview
-  if (anime?.isBrowsing && !anime?.hasVideo) {
+  // Browsing / non-playback preview
+  if (media?.isBrowsing && !media?.hasVideo) {
     $('dcActivityKicker').textContent = headerName ? `Playing ${headerName}` : 'Playing Represence';
-    if (settings.showBrowsingStatus) {
-      $('dcTitle').textContent = 'Browsing catalog';
-      $('dcDetails').textContent = 'Looking for something to watch';
-      $('dcState').textContent = '';
-      $('dcLargeImg').removeAttribute('src');
-      $('dcLargeImg').hidden = true;
-      $('dcLargeFallback').hidden = false;
-      $('dcSmallImg').hidden = true;
-      $('dcProgressWrap').hidden = true;
-      const elapsedSec = Math.max(0, Math.floor((Date.now() - (anime.startedAt || Date.now())) / 1000));
-      $('dcTimer').textContent = `${formatSec(elapsedSec)} elapsed`;
-      $('dcTimer').hidden = false;
-      renderButtonsPreview([]);
-    } else {
-      $('dcTitle').textContent = 'Browsing status hidden';
-      $('dcDetails').textContent = 'Enable "Show browsing status" to display while browsing';
-      $('dcState').textContent = '';
-      $('dcLargeImg').removeAttribute('src');
-      $('dcLargeImg').hidden = true;
-      $('dcLargeFallback').hidden = false;
-      $('dcSmallImg').hidden = true;
-      $('dcProgressWrap').hidden = true;
-      $('dcTimer').hidden = true;
-      renderButtonsPreview([]);
-    }
-    return;
-  }
-
-  $('dcActivityKicker').textContent = headerName ? `Watching ${headerName}` : 'Watching Represence';
-
-  if (anime?.title) {
-    $('dcTitle').textContent = anime.title;
-    const hasDuration = settings.showProgressBar && Number.isFinite(anime.duration) && anime.duration > 0;
-    let descPart = '';
-    if (anime.episode) {
-      const epTitle = anime.episodeTitle ? ` - ${anime.episodeTitle}` : '';
-      descPart = `Episode ${anime.episode}${epTitle}`;
-    } else if (anime.episodeTitle) {
-      descPart = anime.episodeTitle;
-    }
-    let stateText = descPart;
-    if (anime.isPaused) {
-      let timePart = '';
-      if (hasDuration) {
-        timePart = `${formatSec(anime.currentTime)} / ${formatSec(anime.duration)}`;
-      } else if (Number.isFinite(anime.currentTime) && anime.currentTime > 0) {
-        timePart = formatSec(anime.currentTime);
-      }
-      const combined = [descPart, timePart].filter(Boolean).join(' · ');
-      stateText = combined ? `${combined} (Paused)` : 'Paused';
-    }
-    $('dcDetails').textContent = stateText;
+    $('dcTitle').textContent = 'Browsing catalog';
+    $('dcDetails').textContent = detectedSite
+      ? `Looking for something to watch on ${detectedSite}`
+      : 'Looking for something to watch';
     $('dcState').textContent = '';
-
-    const safeCover = safeImageUrl(anime.coverUrl);
-    if (safeCover) {
-      $('dcLargeImg').src = safeCover;
-      $('dcLargeImg').hidden = false;
-      $('dcLargeFallback').hidden = true;
-    } else {
-      $('dcLargeImg').removeAttribute('src');
-      $('dcLargeImg').hidden = true;
-      $('dcLargeFallback').hidden = false;
-    }
-    $('dcSmallImg').hidden = true;
-
-    // Omit active timers/progress when paused to match Discord payload behavior
-    if (anime.isPaused) {
-      $('dcProgressWrap').hidden = true;
-      $('dcTimer').hidden = true;
-    } else if (hasDuration) {
-      const pct = Math.min(100, Math.max(0, (anime.currentTime / anime.duration) * 100));
-      $('dcElapsedLabel').textContent = formatSec(anime.currentTime);
-      $('dcTotalLabel').textContent = formatSec(anime.duration);
-      $('dcProgressFill').style.width = `${pct.toFixed(1)}%`;
-      $('dcProgressWrap').hidden = false;
-      $('dcTimer').hidden = true;
-    } else {
-      $('dcProgressWrap').hidden = true;
-      const elapsedSec = Math.max(0, Math.floor((Date.now() - (anime.startedAt || Date.now())) / 1000));
-      $('dcTimer').textContent = `${formatSec(elapsedSec)} elapsed`;
-      $('dcTimer').hidden = false;
-    }
-
-    renderButtonsPreview(['Watch Now']);
-  } else {
-    $('dcTitle').textContent = 'Ready for Media';
-    $('dcDetails').textContent = 'Open a supported site to start auto-detection';
-    $('dcState').textContent = '';
-    $('dcLargeImg').removeAttribute('src');
     $('dcLargeImg').hidden = true;
     $('dcLargeFallback').hidden = false;
     $('dcSmallImg').hidden = true;
     $('dcProgressWrap').hidden = true;
     $('dcTimer').hidden = true;
-    renderButtonsPreview([]);
+    setButtonsPreview(settings.applicationId ? ['Open Page'] : []);
+    return;
+  }
+
+  $('dcActivityKicker').textContent = headerName ? `Watching ${headerName}` : 'Watching Represence';
+
+  if (media?.title) {
+    $('dcTitle').textContent = media.title;
+    const pausedMode = $('studioPausedTsMode').value || settings.pausedTimestampMode || 'hide';
+    const hasDuration = settings.showProgressBar && Number.isFinite(media.duration) && media.duration > 0;
+    let descPart = '';
+    if (media.episode) {
+      const epTitle = media.episodeTitle ? ` - ${media.episodeTitle}` : '';
+      descPart = `Episode ${media.episode}${epTitle}`;
+    } else if (media.episodeTitle) {
+      descPart = media.episodeTitle;
+    }
+
+    let stateText = descPart;
+    if (media.isPaused) {
+      if (pausedMode === 'line2') {
+        let timePart = '';
+        if (hasDuration) {
+          timePart = `${formatSec(media.currentTime)} / ${formatSec(media.duration)}`;
+        } else if (Number.isFinite(media.currentTime) && media.currentTime > 0) {
+          timePart = formatSec(media.currentTime);
+        }
+        const combined = [descPart, timePart].filter(Boolean).join(' · ');
+        stateText = combined ? `${combined} (Paused)` : '(Paused)';
+      } else {
+        stateText = descPart ? `${descPart} (Paused)` : 'Paused';
+      }
+    }
+    $('dcDetails').textContent = stateText;
+    $('dcState').textContent = '';
+
+    if (isSafeHttpUrl(media.coverUrl)) {
+      $('dcLargeImg').src = media.coverUrl;
+      $('dcLargeImg').hidden = false;
+      $('dcLargeFallback').hidden = true;
+    } else {
+      $('dcLargeImg').hidden = true;
+      $('dcLargeFallback').hidden = false;
+    }
+    $('dcSmallImg').hidden = true;
+
+    const showDiscordTimersWhenPaused = !media.isPaused || pausedMode === 'discord';
+    if (!showDiscordTimersWhenPaused) {
+      $('dcProgressWrap').hidden = true;
+      $('dcTimer').hidden = true;
+    } else if (hasDuration) {
+      const pct = Math.min(100, Math.max(0, (media.currentTime / media.duration) * 100));
+      $('dcElapsedLabel').textContent = formatSec(media.currentTime);
+      $('dcTotalLabel').textContent = formatSec(media.duration);
+      $('dcProgressFill').style.width = `${pct.toFixed(1)}%`;
+      $('dcProgressWrap').hidden = false;
+      $('dcTimer').hidden = true;
+    } else {
+      $('dcProgressWrap').hidden = true;
+      const elapsedSec = media.isPaused
+        ? Math.max(0, Math.floor(media.currentTime || 0))
+        : Math.max(0, Math.floor((Date.now() - (media.startedAt || Date.now())) / 1000));
+      $('dcTimer').textContent = `${formatSec(elapsedSec)} elapsed`;
+      $('dcTimer').hidden = false;
+    }
+
+    setButtonsPreview(['Watch Now']);
+  } else {
+    $('dcTitle').textContent = 'Re:ZERO -Starting Life in Another World-';
+    $('dcDetails').textContent = 'Episode 15 - The Outside of Madness';
+    $('dcState').textContent = 'Open a supported media tab to start';
+    $('dcLargeImg').hidden = true;
+    $('dcLargeFallback').hidden = false;
+    $('dcSmallImg').hidden = true;
+    $('dcProgressWrap').hidden = false;
+    $('dcElapsedLabel').textContent = '08:14';
+    $('dcTotalLabel').textContent = '24:00';
+    $('dcProgressFill').style.width = '34%';
+    $('dcTimer').hidden = true;
+    setButtonsPreview(['Watch Now']);
   }
 }
 
-function renderDetectedAnimeBox(status) {
-  const anime = status?.activeAnime;
-  if (anime?.isBrowsing && !anime?.hasVideo) {
-    $('detectedTitleVal').textContent = anime.siteName ? `Browsing ${anime.siteName}` : 'Browsing catalog';
-    $('detectedEpVal').textContent = state.settings?.showBrowsingStatus
-      ? 'Browsing catalog (Active)'
-      : 'Browsing catalog (Hidden by preference)';
+function renderDetectedMediaBox(status) {
+  const media = status?.activeMedia;
+  if (media?.isBrowsing && !media?.hasVideo) {
+    $('detectedTitleVal').textContent = media.siteName || 'Catalog Page';
+    $('detectedEpVal').textContent = 'Browsing catalog';
     $('detectedEpVal').classList.remove('muted');
-    $('detectedUrlVal').textContent = anime.pageUrl || '—';
-  } else if (anime?.title) {
-    $('detectedTitleVal').textContent = anime.title;
-    const hasDur = Number.isFinite(anime.duration) && anime.duration > 0;
-    const epDesc = anime.episode
-      ? `Episode ${anime.episode}${anime.episodeTitle ? ` - ${anime.episodeTitle}` : ''}`
-      : anime.episodeTitle || '';
-    if (anime.isPaused) {
+    $('detectedUrlVal').textContent = media.pageUrl || '—';
+  } else if (media?.title) {
+    $('detectedTitleVal').textContent = media.title;
+    const hasDur = Number.isFinite(media.duration) && media.duration > 0;
+    const epDesc = media.episode
+      ? `Episode ${media.episode}${media.episodeTitle ? ` - ${media.episodeTitle}` : ''}`
+      : media.episodeTitle || '';
+    if (media.isPaused) {
       const tPart = hasDur
-        ? `${formatSec(anime.currentTime)} / ${formatSec(anime.duration)}`
-        : Number.isFinite(anime.currentTime) && anime.currentTime > 0
-        ? formatSec(anime.currentTime)
+        ? `${formatSec(media.currentTime)} / ${formatSec(media.duration)}`
+        : Number.isFinite(media.currentTime) && media.currentTime > 0
+        ? formatSec(media.currentTime)
         : '';
       const combined = [epDesc, tPart].filter(Boolean).join(' · ');
-      $('detectedEpVal').textContent = combined ? `${combined} (Paused)` : 'Paused';
+      $('detectedEpVal').textContent = combined ? `${combined} (Paused)` : '(Paused)';
     } else {
       $('detectedEpVal').textContent = epDesc || 'Playing';
     }
     $('detectedEpVal').classList.remove('muted');
-    $('detectedUrlVal').textContent = anime.pageUrl || '—';
+    $('detectedUrlVal').textContent = media.pageUrl || '—';
   } else {
-    $('detectedTitleVal').textContent = 'No active media detected';
-    $('detectedEpVal').textContent = 'Open a supported site or start video playback';
+    $('detectedTitleVal').textContent = 'Waiting for active media tab...';
+    $('detectedEpVal').textContent = 'Open a supported site or play a browser video';
     $('detectedEpVal').classList.add('muted');
     $('detectedUrlVal').textContent = '—';
   }
 }
 
 // ---------------------------------------------------------------------------
-// Site Filtering & Add-Site Modal
+// Site Filtering (All Sites / Whitelist / Blocklist + Search + Add Modal)
 // ---------------------------------------------------------------------------
 
 const DOMAIN_MODE_DESCRIPTIONS = {
-  all: 'All Sites active — Detection runs on all sites except those on your Blocklist.',
-  allowlist: 'Whitelist active — Detection runs only on sites listed in your Whitelist.',
-  blocklist: 'Blocklist active — Detection runs everywhere except sites on your Blocklist.',
+  all: 'All Sites active — detection runs on all sites except entries in Blocklist.',
+  allowlist: 'Whitelist active — detection runs only on whitelisted site patterns below.',
+  blocklist: 'Blocklist active — detection runs everywhere except blocked site patterns below.',
 };
+
+function formatReadablePattern(raw) {
+  let clean = String(raw || '').trim().toLowerCase().replace(/\s+/g, '');
+  if (!clean) return '';
+  if (/^(?:chrome|chrome-extension|edge|brave):\/\//i.test(clean)) {
+    return clean;
+  }
+  if (!/^https?:\/\//i.test(clean)) {
+    clean = clean.replace(/^www\./, '');
+    if (!clean.includes('/') && !clean.endsWith('*')) {
+      clean = `${clean}/*`;
+    }
+    return `https://${clean}`;
+  }
+  return clean.replace(/^https?:\/\/www\./i, 'https://');
+}
+
+function matchesSitePatternClient(rawUrlOrHost, rawPattern) {
+  const rawInput = String(rawUrlOrHost || '').trim().toLowerCase();
+  const rawPat = String(rawPattern || '').trim().toLowerCase();
+  if (!rawInput || !rawPat) return false;
+
+  if (/^(?:chrome|chrome-extension|edge|brave):\/\//i.test(rawPat)) {
+    const schemeRegexStr = rawPat
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*');
+    return new RegExp(`^${schemeRegexStr}`, 'i').test(rawInput);
+  }
+
+  let host = '';
+  let pathname = '';
+  try {
+    if (/^https?:\/\//i.test(rawInput)) {
+      const u = new URL(rawInput);
+      host = u.hostname.toLowerCase().replace(/^www\./, '');
+      pathname = u.pathname.toLowerCase();
+    } else {
+      host = rawInput.replace(/^www\./, '');
+    }
+  } catch {
+    host = rawInput.replace(/^www\./, '');
+  }
+  const pat = rawPat.replace(/^https?:\/\//i, '').replace(/^www\./, '');
+  if (!host || !pat) return false;
+  const slashIdx = pat.indexOf('/');
+  const patHost = slashIdx >= 0 ? pat.slice(0, slashIdx) : pat;
+  const patPath = slashIdx >= 0 ? pat.slice(slashIdx) : '';
+  const hostStarRegex = patHost
+    .split('*')
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[a-z0-9.-]*');
+  const hostMatches = patHost.includes('*')
+    ? new RegExp(`^(?:[a-z0-9-]+\\.)*${hostStarRegex}$`, 'i').test(host)
+    : host === patHost || host.endsWith(`.${patHost}`);
+  if (!hostMatches) return false;
+  if (patPath && patPath !== '/' && patPath !== '/*' && pathname) {
+    const pathPrefix = patPath.replace(/\*.*$/, '');
+    if (pathPrefix && !pathname.startsWith(pathPrefix)) return false;
+  }
+  return true;
+}
+
+function getTabRuleStatus(tabUrl, scraper) {
+  const allowList = Array.isArray(scraper?.allowlistDomains) ? scraper.allowlistDomains : [];
+  const blockList = Array.isArray(scraper?.blocklistDomains) ? scraper.blocklistDomains : [];
+  const excludeHomes = Array.isArray(scraper?.excludeHomeDomains) ? scraper.excludeHomeDomains : [];
+
+  const isBlocked = blockList.some((p) => matchesSitePatternClient(tabUrl, p));
+  const isAllowed = allowList.some((p) => matchesSitePatternClient(tabUrl, p));
+  const isHomeExcluded = excludeHomes.some((p) => matchesSitePatternClient(tabUrl, p));
+  return { isBlocked, isAllowed, isHomeExcluded };
+}
+
+function renderOpenTabsList() {
+  const container = $('openTabsContainer');
+  if (!container) return;
+  container.replaceChildren();
+
+  const tabs = Array.isArray(state.openTabs) ? state.openTabs : [];
+  const scraper = state.settings?.scraper || {};
+
+  if (tabs.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'domain-empty';
+    empty.textContent = 'No open browser website tabs found. Open a tab and click Refresh Tabs.';
+    container.appendChild(empty);
+    return;
+  }
+
+  tabs.forEach((tab) => {
+    const row = document.createElement('div');
+    row.className = 'open-tab-item';
+
+    const left = document.createElement('div');
+    left.className = 'open-tab-left';
+
+    const iconBox = document.createElement('div');
+    iconBox.className = 'open-tab-favicon';
+    if (isSafeHttpUrl(tab.favIconUrl)) {
+      const img = document.createElement('img');
+      img.src = tab.favIconUrl;
+      img.alt = '';
+      img.addEventListener('error', () => {
+        iconBox.textContent = (tab.title || 'W')[0].toUpperCase();
+      });
+      iconBox.appendChild(img);
+    } else {
+      iconBox.textContent = (tab.title || 'W')[0].toUpperCase();
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'open-tab-meta';
+
+    const titleRow = document.createElement('div');
+    titleRow.className = 'open-tab-title-row';
+
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'open-tab-title';
+    titleSpan.textContent = tab.title || 'Untitled Tab';
+    titleRow.appendChild(titleSpan);
+
+    if (tab.isHome) {
+      const homeBadge = document.createElement('span');
+      homeBadge.className = 'domain-badge idle';
+      homeBadge.textContent = 'Home tab';
+      titleRow.appendChild(homeBadge);
+    }
+
+    const ruleStatus = getTabRuleStatus(tab.url, scraper);
+    if (ruleStatus.isBlocked) {
+      const b = document.createElement('span');
+      b.className = 'domain-badge block';
+      b.textContent = 'Blocked';
+      titleRow.appendChild(b);
+    } else if (ruleStatus.isAllowed) {
+      const a = document.createElement('span');
+      a.className = 'domain-badge allow';
+      a.textContent = ruleStatus.isHomeExcluded ? 'Whitelisted (No Home)' : 'Whitelisted';
+      titleRow.appendChild(a);
+    }
+
+    const urlDiv = document.createElement('div');
+    urlDiv.className = 'open-tab-url mono';
+    urlDiv.textContent = tab.url;
+
+    meta.append(titleRow, urlDiv);
+    left.append(iconBox, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'open-tab-actions';
+
+    const scopeSelect = document.createElement('select');
+    scopeSelect.className = 'open-tab-scope';
+    scopeSelect.setAttribute('aria-label', `Home tab behavior for ${tab.title}`);
+
+    const optInclude = document.createElement('option');
+    optInclude.value = 'include';
+    optInclude.textContent = 'Include home tab';
+
+    const optExclude = document.createElement('option');
+    optExclude.value = 'exclude';
+    optExclude.textContent = 'Exclude home tab';
+
+    scopeSelect.append(optInclude, optExclude);
+    scopeSelect.value = ruleStatus.isHomeExcluded || tab.isHome ? 'exclude' : 'include';
+
+    const toSiteWildcardPattern = (rawTabUrl) => {
+      const lower = String(rawTabUrl || '').toLowerCase();
+      if (lower.startsWith('chrome://extensions')) return 'chrome://extensions*';
+      if (lower.startsWith('chrome-extension://')) return 'chrome-extension://*';
+      try {
+        const u = new URL(rawTabUrl);
+        const host = u.hostname.toLowerCase().replace(/^www\./, '');
+        return host ? `https://${host}/*` : formatReadablePattern(rawTabUrl);
+      } catch {
+        return formatReadablePattern(rawTabUrl);
+      }
+    };
+
+    const allowBtn = document.createElement('button');
+    allowBtn.type = 'button';
+    allowBtn.className = 'btn-primary open-tab-btn';
+    allowBtn.textContent = ruleStatus.isAllowed ? 'Update Allow' : 'Whitelist';
+    allowBtn.addEventListener('click', async () => {
+      const pattern = toSiteWildcardPattern(tab.url);
+      if (!pattern) return;
+      const sc = state.settings?.scraper || {};
+      const allowList = Array.isArray(sc.allowlistDomains) ? sc.allowlistDomains : [];
+      const blockList = Array.isArray(sc.blocklistDomains) ? sc.blocklistDomains : [];
+      const excludeHomes = Array.isArray(sc.excludeHomeDomains) ? sc.excludeHomeDomains : [];
+      const excludeHome = scopeSelect.value === 'exclude';
+
+      const nextAllow = Array.from(new Set([pattern, ...allowList]));
+      const nextBlock = blockList.filter((d) => !matchesSitePatternClient(tab.url, d) && d !== pattern);
+      const nextExcludeHomes = excludeHome
+        ? Array.from(new Set([pattern, ...excludeHomes]))
+        : excludeHomes.filter((d) => !matchesSitePatternClient(tab.url, d) && d !== pattern);
+
+      await saveSettingsPatch({
+        scraper: {
+          ...sc,
+          seeded: true,
+          patternFormatVersion: 3,
+          allowlistDomains: nextAllow,
+          blocklistDomains: nextBlock,
+          excludeHomeDomains: nextExcludeHomes,
+        },
+      });
+      showFeedback(
+        'scraperSaveMsg',
+        `${excludeHome ? 'Whitelisted (home tab excluded)' : 'Whitelisted'}: ${pattern}`
+      );
+    });
+
+    const blockBtn = document.createElement('button');
+    blockBtn.type = 'button';
+    blockBtn.className = 'btn-danger-outline open-tab-btn';
+    blockBtn.textContent = ruleStatus.isBlocked ? 'Blocked' : 'Blocklist';
+    blockBtn.addEventListener('click', async () => {
+      const pattern = toSiteWildcardPattern(tab.url);
+      if (!pattern) return;
+      const sc = state.settings?.scraper || {};
+      const allowList = Array.isArray(sc.allowlistDomains) ? sc.allowlistDomains : [];
+      const blockList = Array.isArray(sc.blocklistDomains) ? sc.blocklistDomains : [];
+      const excludeHomes = Array.isArray(sc.excludeHomeDomains) ? sc.excludeHomeDomains : [];
+
+      await saveSettingsPatch({
+        scraper: {
+          ...sc,
+          seeded: true,
+          patternFormatVersion: 3,
+          allowlistDomains: allowList.filter((d) => !matchesSitePatternClient(tab.url, d) && d !== pattern),
+          blocklistDomains: Array.from(new Set([pattern, ...blockList])),
+          excludeHomeDomains: excludeHomes.filter((d) => !matchesSitePatternClient(tab.url, d) && d !== pattern),
+        },
+      });
+      showFeedback('scraperSaveMsg', `Added ${pattern} to Blocklist`);
+    });
+
+    actions.append(scopeSelect, allowBtn, blockBtn);
+    upgradeCustomSelect(scopeSelect, { compact: true });
+    row.append(left, actions);
+    container.appendChild(row);
+  });
+}
+
+async function refreshOpenTabs() {
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'GET_OPEN_TABS' });
+    if (res?.ok && Array.isArray(res.tabs)) {
+      state.openTabs = res.tabs;
+    } else {
+      state.openTabs = [];
+    }
+  } catch {
+    state.openTabs = [];
+  }
+  renderOpenTabsList();
+}
 
 function renderDomainFilter(scraper) {
   const mode = scraper?.domainMode || 'allowlist';
   const allowlist = Array.isArray(scraper?.allowlistDomains) ? scraper.allowlistDomains : [];
   const blocklist = Array.isArray(scraper?.blocklistDomains) ? scraper.blocklistDomains : [];
+  const excludeHomeDomains = Array.isArray(scraper?.excludeHomeDomains) ? scraper.excludeHomeDomains : [];
+  const query = (state.domainSearch || '').trim().toLowerCase();
 
   document.querySelectorAll('.filter-pill').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.domainMode === mode);
@@ -438,28 +947,29 @@ function renderDomainFilter(scraper) {
     ];
   }
 
-  const query = domainSearchQuery.trim().toLowerCase();
-  const filteredEntries = query
-    ? visibleEntries.filter((entry) => entry.domain.toLowerCase().includes(query))
-    : visibleEntries;
+  if (query) {
+    visibleEntries = visibleEntries.filter((entry) =>
+      entry.domain.toLowerCase().includes(query)
+    );
+  }
 
-  if (filteredEntries.length === 0) {
+  if (visibleEntries.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'domain-empty';
     if (query) {
-      empty.textContent = `No sites matching "${domainSearchQuery.trim()}".`;
+      empty.textContent = `No sites matching "${state.domainSearch}".`;
     } else if (mode === 'blocklist') {
-      empty.textContent = 'No blocked sites configured. Use Add Site to block a domain.';
+      empty.textContent = 'No blocked sites yet. Click "Add Site" or pick an open tab above.';
     } else if (mode === 'allowlist') {
-      empty.textContent = 'No whitelisted sites configured. Use Add Site to add a URL pattern.';
+      empty.textContent = 'No whitelisted sites yet. Click "Add Site" or pick an open tab above.';
     } else {
-      empty.textContent = 'No site rules configured yet. Use Add Site to add a URL pattern.';
+      empty.textContent = 'No site rules configured yet. Click "Add Site" or pick an open tab above.';
     }
     container.appendChild(empty);
     return;
   }
 
-  filteredEntries.forEach(({ domain, index, listType }) => {
+  visibleEntries.forEach(({ domain, index, listType }) => {
     const row = document.createElement('div');
     row.className = 'domain-item';
 
@@ -474,12 +984,44 @@ function renderDomainFilter(scraper) {
     if (listType === 'blocklist') {
       badge.className = 'domain-badge block';
       badge.textContent = 'Blocklist';
-    } else {
+    } else if (mode === 'allowlist') {
       badge.className = 'domain-badge allow';
+      badge.textContent = 'Whitelist';
+    } else {
+      badge.className = 'domain-badge idle';
       badge.textContent = 'Whitelist';
     }
 
     left.append(host, badge);
+
+    const rowActions = document.createElement('div');
+    rowActions.className = 'domain-row-actions';
+
+    if (listType === 'allowlist') {
+      const isHomeExcluded = excludeHomeDomains.includes(domain);
+      const homeBtn = document.createElement('button');
+      homeBtn.type = 'button';
+      homeBtn.className = `home-rule-btn${isHomeExcluded ? ' excluded' : ''}`;
+      homeBtn.textContent = isHomeExcluded ? 'Home Excluded' : 'Home Included';
+      homeBtn.title = isHomeExcluded
+        ? 'Click to include this site home tab'
+        : 'Click to exclude this site home tab';
+      homeBtn.addEventListener('click', async () => {
+        const nextScraper = { ...state.settings.scraper };
+        const currentExcludes = Array.isArray(nextScraper.excludeHomeDomains)
+          ? nextScraper.excludeHomeDomains
+          : [];
+        nextScraper.excludeHomeDomains = isHomeExcluded
+          ? currentExcludes.filter((d) => d !== domain)
+          : Array.from(new Set([...currentExcludes, domain]));
+        await saveSettingsPatch({ scraper: nextScraper });
+        showFeedback(
+          'scraperSaveMsg',
+          isHomeExcluded ? `Home tab included for ${domain}` : `Home tab excluded for ${domain}`
+        );
+      });
+      rowActions.appendChild(homeBtn);
+    }
 
     const removeBtn = document.createElement('button');
     removeBtn.className = 'domain-trash-btn';
@@ -493,61 +1035,94 @@ function renderDomainFilter(scraper) {
         nextScraper.blocklistDomains = blocklist.filter((_, idx) => idx !== index);
       } else {
         nextScraper.allowlistDomains = allowlist.filter((_, idx) => idx !== index);
+        nextScraper.excludeHomeDomains = excludeHomeDomains.filter((d) => d !== domain);
       }
       await saveSettingsPatch({ scraper: nextScraper });
       showFeedback('scraperSaveMsg', `Removed ${domain}`);
     });
 
-    row.append(left, removeBtn);
+    rowActions.appendChild(removeBtn);
+    row.append(left, rowActions);
     container.appendChild(row);
   });
 }
 
+// Add Site Modal Controls
+function syncModalHomeWrapVisibility() {
+  const isBlocklist = $('modalSiteListSelect').value === 'blocklist';
+  const wrap = $('modalHomeRuleWrap');
+  if (wrap) wrap.hidden = isBlocklist;
+}
+
 function openAddSiteModal() {
-  const modal = $('addSiteModal');
-  if (!modal) return;
-  const activeMode = state.settings?.scraper?.domainMode;
-  $('modalSiteListSelect').value = activeMode === 'blocklist' ? 'blocklist' : 'allowlist';
+  const mode = state.settings?.scraper?.domainMode || 'allowlist';
+  $('modalSiteListSelect').value = mode === 'blocklist' ? 'blocklist' : 'allowlist';
+  $('modalHomeRuleSelect').value = 'include';
   $('modalSiteUrlInput').value = '';
-  modal.hidden = false;
+  syncModalHomeWrapVisibility();
+  syncAllCustomSelects();
+  $('addSiteModal').hidden = false;
   setTimeout(() => $('modalSiteUrlInput').focus(), 20);
 }
 
 function closeAddSiteModal() {
-  const modal = $('addSiteModal');
-  if (modal) modal.hidden = true;
+  closeAllCustomSelectMenus();
+  $('addSiteModal').hidden = true;
 }
 
-function normalizeSitePattern(raw) {
-  let clean = String(raw || '').trim().toLowerCase();
-  if (!clean) return '';
-  if (clean === 'reanime.*') return 'https://reanime.cz*';
-  if (/^https?:\/\//i.test(clean)) {
-    return clean.replace(/^(https?:\/\/)www\./i, '$1');
+$('modalSiteListSelect').addEventListener('change', syncModalHomeWrapVisibility);
+$('refreshOpenTabsBtn').addEventListener('click', refreshOpenTabs);
+$('scraperExcludeHomeTabs').addEventListener('change', async (e) => {
+  await saveSettingsPatch({
+    scraper: {
+      ...state.settings.scraper,
+      excludeHomeTabs: e.target.checked,
+    },
+  });
+  showFeedback(
+    'scraperSaveMsg',
+    e.target.checked ? 'Home tabs excluded across all sites' : 'Home tabs included unless set per site'
+  );
+});
+
+$('openAddSiteModalBtn').addEventListener('click', openAddSiteModal);
+$('closeAddSiteModalBtn').addEventListener('click', closeAddSiteModal);
+$('cancelAddSiteModalBtn').addEventListener('click', closeAddSiteModal);
+$('addSiteModal').addEventListener('click', (e) => {
+  if (e.target === $('addSiteModal')) {
+    closeAddSiteModal();
   }
-  clean = clean.replace(/^www\./i, '');
-  if (clean.includes('/')) return `https://${clean}`;
-  if (clean.endsWith('*')) return `https://${clean}`;
-  return `https://${clean}/*`;
-}
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('addSiteModal').hidden) {
+    closeAddSiteModal();
+  }
+});
 
-async function addSitesFromModal() {
+async function submitAddSiteModal() {
   const raw = $('modalSiteUrlInput').value;
   const incoming = raw
     .split(',')
-    .map(normalizeSitePattern)
+    .map(formatReadablePattern)
     .filter(Boolean);
   if (incoming.length === 0) return;
 
   const targetType = $('modalSiteListSelect').value === 'blocklist' ? 'blocklist' : 'allowlist';
+  const homeRule = $('modalHomeRuleSelect').value === 'exclude' ? 'exclude' : 'include';
   const scraper = state.settings?.scraper || {};
   const allowlist = Array.isArray(scraper.allowlistDomains) ? scraper.allowlistDomains : [];
   const blocklist = Array.isArray(scraper.blocklistDomains) ? scraper.blocklistDomains : [];
+  const excludeHomes = Array.isArray(scraper.excludeHomeDomains) ? scraper.excludeHomeDomains : [];
+
+  const nextExcludeHomes =
+    targetType === 'allowlist' && homeRule === 'exclude'
+      ? Array.from(new Set([...incoming, ...excludeHomes]))
+      : excludeHomes.filter((d) => !incoming.includes(d));
 
   const nextScraper = {
     ...scraper,
     seeded: true,
-    patternFormatVersion: 2,
+    patternFormatVersion: 3,
     domainMode: scraper.domainMode || 'allowlist',
     allowlistDomains:
       targetType === 'allowlist'
@@ -557,6 +1132,7 @@ async function addSitesFromModal() {
       targetType === 'blocklist'
         ? Array.from(new Set([...incoming, ...blocklist]))
         : blocklist.filter((d) => !incoming.includes(d)),
+    excludeHomeDomains: nextExcludeHomes,
   };
 
   closeAddSiteModal();
@@ -567,44 +1143,48 @@ async function addSitesFromModal() {
   );
 }
 
+$('confirmAddSiteModalBtn').addEventListener('click', submitAddSiteModal);
+$('modalSiteUrlInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    submitAddSiteModal();
+  }
+});
+
+$('domainSearchInput').addEventListener('input', (e) => {
+  state.domainSearch = e.target.value;
+  renderDomainFilter(state.settings?.scraper);
+});
+
 // ---------------------------------------------------------------------------
 // Populate Forms & Lists
 // ---------------------------------------------------------------------------
 
 function populateForms(status, settings) {
-  state = { status, settings };
+  state = { ...state, status, settings };
   if (!settings) return;
 
   applyTheme(settings.theme || 'system');
 
   $('connStatusText').dataset.state = status?.state || 'disconnected';
-  if (status?.state === 'connected' && settings.mode === 'auto') {
-    if (status?.activeAnime?.isBrowsing && !status?.activeAnime?.hasVideo) {
-      $('connStatusText').textContent = settings.showBrowsingStatus ? 'Browsing catalog' : 'Connected';
-    } else if (status?.activeAnime?.title) {
-      $('connStatusText').textContent = `Watching: ${status.activeAnime.title}`;
-    } else {
-      $('connStatusText').textContent = status?.message || 'Connected';
-    }
-  } else {
-    $('connStatusText').textContent = status?.message || 'Disconnected';
-  }
+  $('connStatusText').textContent =
+    status?.state === 'connected' && status?.activeMedia?.title && settings.mode === 'auto'
+      ? `Watching: ${status.activeMedia.title}`
+      : status?.state === 'connected' && status?.activeMedia?.isBrowsing && settings.mode === 'auto'
+      ? 'Browsing catalog'
+      : status?.message || 'Disconnected';
   $('headerConnectBtn').textContent = status?.state === 'connected' ? 'Disconnect' : 'Connect';
 
   const hasToken = Boolean(settings.hasToken);
   $('stepTokenDot').classList.toggle('ok', hasToken);
   $('stepTokenText').textContent = hasToken
-    ? '1. Discord Account Linked'
+    ? '1. Discord account linked'
     : '1. Link Discord Account';
 
-  const tokenBadge = $('connTokenStatusBadge');
+  const tokenBadge = $('connTokenBadge');
   if (tokenBadge) {
-    tokenBadge.className = hasToken ? 'domain-badge allow' : 'domain-badge idle';
     tokenBadge.textContent = hasToken ? 'Token saved (encrypted)' : 'No token saved';
-  }
-  // Write-only token input: never populate saved credentials in the DOM
-  if ($('connToken')) {
-    $('connToken').value = '';
+    tokenBadge.className = `domain-badge ${hasToken ? 'allow' : 'idle'}`;
   }
 
   const isCustom = settings.mode === 'custom';
@@ -620,17 +1200,24 @@ function populateForms(status, settings) {
   $('studioAutoCard').hidden = isCustom;
   $('studioCustomCard').hidden = !isCustom;
 
+  // Sync Studio Auto Presence controls
   const c = settings.customPresence || {};
   $('autoActivityName').value = settings.autoActivityName || '';
+  $('autoActivityPlatform').value = PLATFORM_META[settings.autoActivityPlatform]
+    ? settings.autoActivityPlatform
+    : '';
+  $('studioPausedTsMode').value = settings.pausedTimestampMode || 'hide';
   $('studioAutoFetchCover').checked = settings.autoFetchCover !== false;
   $('studioShowProgress').checked = settings.showProgressBar !== false;
   $('studioClearPause').checked = Boolean(settings.clearOnPause);
   $('studioBrowsingStatus').checked = Boolean(settings.showBrowsingStatus);
 
+  // Sync Custom Presence controls
   $('studioActivityType').value = String(c.type ?? 3);
   $('streamUrlField').hidden = Number(c.type ?? 3) !== 1;
   $('customStreamUrl').value = c.streamUrl || '';
   $('customName').value = c.name || '';
+  $('customActivityPlatform').value = PLATFORM_META[c.platform] ? c.platform : '';
   $('customDetails').value = c.details || '';
   $('customState').value = c.state || '';
   $('customLargeImg').value = c.largeImageUrl || '';
@@ -645,18 +1232,29 @@ function populateForms(status, settings) {
   $('customBtn2Label').value = c.button2Label || '';
   $('customBtn2Url').value = c.button2Url || '';
 
-  renderDetectedAnimeBox(status);
+  renderDetectedMediaBox(status);
   renderPresetsList(settings.presets || []);
 
+  // Sync Site Filtering
   const sc = settings.scraper || {};
+  $('scraperExcludeHomeTabs').checked = Boolean(sc.excludeHomeTabs);
   $('globalTitleSel').value = sc.globalSelectors?.title || '';
   $('globalEpSel').value = sc.globalSelectors?.episode || '';
   $('globalEpTitleSel').value = sc.globalSelectors?.episodeTitle || '';
   $('globalCoverSel').value = sc.globalSelectors?.cover || '';
+  renderOpenTabsList();
   renderDomainFilter(sc);
   renderSiteRulesList(sc.siteRules || []);
 
+  // Write-only token field: NEVER populate existing token into the DOM
+  if (document.activeElement !== $('connToken')) {
+    $('connToken').value = '';
+  }
+
+  // Sync Settings controls
   $('connAppId').value = settings.applicationId || '';
+  $('connThemeSelect').value = settings.theme || 'system';
+  $('connPausedTsMode').value = settings.pausedTimestampMode || 'hide';
   $('extVersionBadge').textContent = `v${chrome.runtime.getManifest().version}`;
   $('connEnabled').checked = settings.enabled !== false;
   $('connAutoConnect').checked = settings.autoConnect !== false;
@@ -665,14 +1263,22 @@ function populateForms(status, settings) {
   $('connClearPause').checked = Boolean(settings.clearOnPause);
   $('connBrowsingStatus').checked = Boolean(settings.showBrowsingStatus);
 
+  const autoConnectDesc = $('connAutoConnectDesc');
+  if (autoConnectDesc) {
+    autoConnectDesc.textContent = settings.manuallyDisconnected
+      ? 'Auto-connect is paused because you manually disconnected. Click Connect to resume.'
+      : 'Automatically connect when Chrome launches unless manually disconnected.';
+  }
+
   if (status?.state === 'connected' && status?.user) {
     $('connAutoLinkBtn').textContent = `Linked as @${status.user.username} (Re-sync)`;
   } else if (hasToken) {
-    $('connAutoLinkBtn').textContent = 'Re-link Discord Account';
+    $('connAutoLinkBtn').textContent = 'Re-sync Discord Account';
   } else {
     $('connAutoLinkBtn').textContent = 'Link Discord Account';
   }
 
+  syncAllCustomSelects();
   renderDiscordPreview();
 }
 
@@ -736,7 +1342,7 @@ function renderSiteRulesList(rules) {
   if (rules.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'list-item-sub';
-    empty.textContent = 'No site-specific selector rules configured.';
+    empty.textContent = 'No per-site overrides configured.';
     container.appendChild(empty);
     return;
   }
@@ -797,9 +1403,11 @@ async function saveSettingsPatch(patch) {
 // ---------------------------------------------------------------------------
 
 $('studioModeAuto').addEventListener('click', () => {
+  switchTab('studio');
   saveSettingsPatch({ mode: 'auto' });
 });
 $('studioModeCustom').addEventListener('click', () => {
+  switchTab('studio');
   saveSettingsPatch({ mode: 'custom' });
 });
 
@@ -811,9 +1419,7 @@ $('scanActiveTabBtn').addEventListener('click', async () => {
     $('scanActiveTabBtn').textContent = 'Scan Active Tab';
     showFeedback(
       'autoSaveMsg',
-      state.status?.activeAnime?.title || state.status?.activeAnime?.isBrowsing
-        ? 'Detected active tab'
-        : 'No supported media found on active tab'
+      state.status?.activeMedia?.title ? 'Active media detected' : 'No media detected on active tab'
     );
   }, 350);
 });
@@ -821,14 +1427,22 @@ $('scanActiveTabBtn').addEventListener('click', async () => {
 $('saveAutoSettingsBtn').addEventListener('click', async () => {
   await saveSettingsPatch({
     autoActivityName: $('autoActivityName').value.trim(),
+    autoActivityPlatform: $('autoActivityPlatform').value || '',
+    pausedTimestampMode: $('studioPausedTsMode').value || 'hide',
     autoFetchCover: $('studioAutoFetchCover').checked,
     showProgressBar: $('studioShowProgress').checked,
     clearOnPause: $('studioClearPause').checked,
     showBrowsingStatus: $('studioBrowsingStatus').checked,
   });
-  showFeedback('autoSaveMsg', 'Preferences saved');
+  showFeedback('autoSaveMsg', 'Settings saved');
 });
 
+$('autoActivityPlatform').addEventListener('change', (e) => {
+  saveSettingsPatch({ autoActivityPlatform: e.target.value || '' });
+});
+$('studioPausedTsMode').addEventListener('change', (e) => {
+  saveSettingsPatch({ pausedTimestampMode: e.target.value || 'hide' });
+});
 $('studioAutoFetchCover').addEventListener('change', (e) => {
   saveSettingsPatch({ autoFetchCover: e.target.checked });
 });
@@ -846,6 +1460,7 @@ $('studioActivityType').addEventListener('change', (e) => {
   $('streamUrlField').hidden = Number(e.target.value) !== 1;
   renderDiscordPreview();
 });
+$('customActivityPlatform').addEventListener('change', renderDiscordPreview);
 
 $('customTimestampMode').addEventListener('change', (e) => {
   $('countdownField').hidden = e.target.value !== 'countdown';
@@ -891,7 +1506,7 @@ $('saveCustomPresenceBtn').addEventListener('click', async () => {
 $('savePresetBtn').addEventListener('click', async () => {
   const label = $('newPresetName').value.trim();
   if (!label) {
-    showFeedback('studioSaveMsg', 'Enter a preset name');
+    showFeedback('studioSaveMsg', 'Enter a preset name first', true);
     return;
   }
   const newPreset = {
@@ -905,7 +1520,7 @@ $('savePresetBtn').addEventListener('click', async () => {
   showFeedback('studioSaveMsg', `Saved "${label}"`);
 });
 
-// Site Filtering controls
+// Site filtering controls
 document.querySelectorAll('.filter-pill').forEach((btn) => {
   btn.addEventListener('click', async () => {
     const nextMode = btn.dataset.domainMode;
@@ -918,42 +1533,12 @@ document.querySelectorAll('.filter-pill').forEach((btn) => {
     showFeedback(
       'scraperSaveMsg',
       nextMode === 'all'
-        ? 'Showing All Sites'
+        ? 'Filter set to All Sites'
         : nextMode === 'allowlist'
         ? 'Whitelist mode active'
         : 'Blocklist mode active'
     );
   });
-});
-
-$('domainSearchInput').addEventListener('input', (e) => {
-  domainSearchQuery = e.target.value || '';
-  if (state.settings?.scraper) {
-    renderDomainFilter(state.settings.scraper);
-  }
-});
-
-$('openAddSiteModalBtn').addEventListener('click', openAddSiteModal);
-$('closeAddSiteModalBtn').addEventListener('click', closeAddSiteModal);
-$('cancelAddSiteBtn').addEventListener('click', closeAddSiteModal);
-$('confirmAddSiteBtn').addEventListener('click', addSitesFromModal);
-$('modalSiteUrlInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    addSitesFromModal();
-  } else if (e.key === 'Escape') {
-    closeAddSiteModal();
-  }
-});
-$('addSiteModal').addEventListener('click', (e) => {
-  if (e.target === $('addSiteModal')) {
-    closeAddSiteModal();
-  }
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('addSiteModal').hidden) {
-    closeAddSiteModal();
-  }
 });
 
 $('saveSelectorsBtn').addEventListener('click', async () => {
@@ -972,8 +1557,7 @@ $('saveSelectorsBtn').addEventListener('click', async () => {
 });
 
 $('addSiteRuleBtn').addEventListener('click', async () => {
-  const rawHost = $('ruleDomain').value.trim().toLowerCase();
-  const domain = rawHost.replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^www\./, '');
+  const domain = formatReadablePattern($('ruleDomain').value);
   if (!domain) return;
   const newRule = {
     domain,
@@ -993,14 +1577,15 @@ $('addSiteRuleBtn').addEventListener('click', async () => {
       siteRules: nextRules,
     },
   });
-  showFeedback('scraperSaveMsg', `Added rule for ${domain}`);
+  showFeedback('scraperSaveMsg', `Added override for ${domain}`);
 });
 
-// Token & Settings
+// Settings & Write-Only Token Controls
 $('connToggleManualBtn').addEventListener('click', () => {
   const isHidden = $('connManualBox').hidden;
   $('connManualBox').hidden = !isHidden;
-  $('connToggleManualBtn').textContent = isHidden ? 'Hide manual input' : 'Enter token manually';
+  $('connToggleManualBtn').textContent = isHidden ? 'Hide manual input' : 'Use manual token';
+  $('connToken').value = '';
 });
 
 $('connAutoLinkBtn').addEventListener('click', async () => {
@@ -1009,32 +1594,32 @@ $('connAutoLinkBtn').addEventListener('click', async () => {
   const res = await chrome.runtime.sendMessage({ type: 'AUTO_LINK_DISCORD' });
   $('connAutoLinkBtn').disabled = false;
   if (res?.linked) {
-    $('connAutoLinkHint').textContent = 'Account linked and token stored encrypted.';
+    $('connAutoLinkHint').textContent = 'Discord account linked and ready.';
   } else if (res?.pendingLogin) {
-    $('connAutoLinkHint').textContent = 'Sign in on discord.com/app to complete linking.';
+    $('connAutoLinkHint').textContent = res.message;
   } else {
-    $('connAutoLinkHint').textContent = 'Sign in to discord.com/app and try again.';
+    $('connAutoLinkHint').textContent = 'Sign in on discord.com/app and try again.';
   }
   await loadState();
 });
 
 $('saveTokenOnlyBtn').addEventListener('click', async () => {
-  const token = $('connToken').value.trim();
-  if (!token) {
-    showFeedback('connSaveMsg', 'Enter a token to save or overwrite');
+  const raw = $('connToken').value.trim();
+  $('connToken').value = '';
+  if (!raw) {
+    showFeedback('connSaveMsg', 'Enter a token to save', true);
     return;
   }
-  const res = await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token });
-  $('connToken').value = '';
+  const res = await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token: raw });
   if (res?.ok) {
-    showFeedback('connSaveMsg', 'Token encrypted & saved');
     await loadState();
+    showFeedback('connSaveMsg', 'Token encrypted and saved');
   } else {
-    showFeedback('connSaveMsg', res?.error || 'Could not save token');
+    showFeedback('connSaveMsg', 'Could not save token', true);
   }
 });
 
-$('clearTokenOnlyBtn').addEventListener('click', async () => {
+$('connClearTokenBtn').addEventListener('click', async () => {
   $('connToken').value = '';
   await chrome.runtime.sendMessage({ type: 'CLEAR_TOKEN' });
   await loadState();
@@ -1042,24 +1627,29 @@ $('clearTokenOnlyBtn').addEventListener('click', async () => {
 });
 
 $('testConnBtn').addEventListener('click', async () => {
-  const candidateToken = $('connToken').value.trim();
+  const entered = $('connToken').value.trim();
+  $('connToken').value = '';
   const res = await chrome.runtime.sendMessage({
     type: 'TEST_CONNECTION',
-    ...(candidateToken ? { token: candidateToken } : {}),
+    ...(entered ? { token: entered } : {}),
   });
+  await loadState();
   if (res?.ok) {
     showFeedback('connSaveMsg', `Verified as ${res.user.globalName} (@${res.user.username})`);
   } else {
-    showFeedback('connSaveMsg', res?.error || 'Verification failed');
+    showFeedback('connSaveMsg', res?.error || 'Verification failed', true);
   }
 });
 
 function setUpdateStatus(msg, isError = false) {
   const el = $('updateStatusMsg');
   el.textContent = msg;
-  el.style.color = isError ? 'var(--danger)' : 'var(--success)';
+  el.style.color = isError ? 'var(--danger)' : '#16a34a';
 }
 
+$('connPausedTsMode').addEventListener('change', (e) => {
+  saveSettingsPatch({ pausedTimestampMode: e.target.value || 'hide' });
+});
 $('connEnabled').addEventListener('change', (e) => {
   saveSettingsPatch({ enabled: e.target.checked });
 });
@@ -1080,14 +1670,15 @@ $('connBrowsingStatus').addEventListener('change', (e) => {
 });
 
 $('saveConnBtn').addEventListener('click', async () => {
-  const candidateToken = $('connToken').value.trim();
-  if (candidateToken) {
-    await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token: candidateToken });
-    $('connToken').value = '';
+  const newToken = $('connToken').value.trim();
+  $('connToken').value = '';
+  if (newToken) {
+    await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token: newToken });
   }
   await saveSettingsPatch({
     applicationId: $('connAppId').value.trim(),
-    theme: $('connThemeSelect').value,
+    theme: $('connThemeSelect').value || 'system',
+    pausedTimestampMode: $('connPausedTsMode').value || 'hide',
     enabled: $('connEnabled').checked,
     autoConnect: $('connAutoConnect').checked,
     autoFetchCover: $('connAutoFetchCover').checked,
@@ -1095,7 +1686,7 @@ $('saveConnBtn').addEventListener('click', async () => {
     clearOnPause: $('connClearPause').checked,
     showBrowsingStatus: $('connBrowsingStatus').checked,
   });
-  showFeedback('connSaveMsg', 'Settings saved');
+  showFeedback('connSaveMsg', newToken ? 'Settings saved and token encrypted' : 'Settings saved');
 });
 
 async function runUpdateCheck() {
@@ -1157,7 +1748,7 @@ async function saveFolderHandle(handle) {
       tx.onerror = () => resolve();
     });
   } catch {
-    // Ignore IDB save failure
+    // Ignore
   }
 }
 
@@ -1171,7 +1762,7 @@ function base64ToBytes(b64) {
 async function writeBytesToFolder(rootDir, relPath, bytes) {
   const parts = String(relPath || '').split('/').filter(Boolean);
   if (parts.length === 0 || parts.some((p) => p === '.' || p === '..' || p.includes('\0'))) {
-    throw new Error('Invalid file path in update bundle.');
+    throw new Error('Invalid file path in update bundle');
   }
   let dir = rootDir;
   for (let i = 0; i < parts.length - 1; i++) {
@@ -1193,7 +1784,7 @@ async function performFolderUpdate() {
   try {
     let dirHandle = await getSavedFolderHandle();
     if (!dirHandle) {
-      setUpdateStatus('Select your unpacked extension folder to begin...');
+      setUpdateStatus('Select your extension folder to enable updates...');
       dirHandle = await window.showDirectoryPicker({
         mode: 'readwrite',
         id: 'represence-extension-folder',
@@ -1211,7 +1802,7 @@ async function performFolderUpdate() {
       }
     }
 
-    setUpdateStatus('Downloading latest release files...');
+    setUpdateStatus('Downloading update files...');
     const res = await chrome.runtime.sendMessage({ type: 'FETCH_UPDATE_FILES' });
     if (!res?.ok || !Array.isArray(res.files) || res.files.length === 0) {
       throw new Error(res?.error || 'Could not download update files.');
@@ -1225,7 +1816,9 @@ async function performFolderUpdate() {
       syncedCount += 1;
     }
 
-    setUpdateStatus(`Updated ${syncedCount} files (v${res.version}). Reloading...`);
+    setUpdateStatus(
+      `Updated ${syncedCount} files (v${res.version}) in "${dirHandle.name}". Reloading...`
+    );
     setTimeout(() => {
       chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
     }, 700);
@@ -1233,7 +1826,7 @@ async function performFolderUpdate() {
     if (err instanceof DOMException && err.name === 'AbortError') {
       setUpdateStatus('Folder selection cancelled.');
     } else {
-      setUpdateStatus(err instanceof Error ? err.message : 'Update sync failed.', true);
+      setUpdateStatus(err instanceof Error ? err.message : 'Update failed.', true);
     }
   } finally {
     $('syncGithubUpdateBtn').disabled = false;
@@ -1249,7 +1842,7 @@ $('reloadExtBtn').addEventListener('click', async () => {
 
 $('forceClearBtn').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'CLEAR_PRESENCE' });
-  showFeedback('connSaveMsg', 'Activity cleared');
+  showFeedback('connSaveMsg', 'Presence cleared');
 });
 
 $('headerConnectBtn').addEventListener('click', async () => {
@@ -1265,17 +1858,12 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'STATUS_BROADCAST') {
     state.status = msg.status;
     $('connStatusText').dataset.state = msg.status.state || 'disconnected';
-    if (msg.status?.state === 'connected' && state.settings?.mode === 'auto') {
-      if (msg.status?.activeAnime?.isBrowsing && !msg.status?.activeAnime?.hasVideo) {
-        $('connStatusText').textContent = state.settings?.showBrowsingStatus ? 'Browsing catalog' : 'Connected';
-      } else if (msg.status?.activeAnime?.title) {
-        $('connStatusText').textContent = `Watching: ${msg.status.activeAnime.title}`;
-      } else {
-        $('connStatusText').textContent = msg.status.message || 'Connected';
-      }
-    } else {
-      $('connStatusText').textContent = msg.status.message || 'Disconnected';
-    }
+    $('connStatusText').textContent =
+      msg.status?.state === 'connected' && msg.status?.activeMedia?.title && state.settings?.mode === 'auto'
+        ? `Watching: ${msg.status.activeMedia.title}`
+        : msg.status?.state === 'connected' && msg.status?.activeMedia?.isBrowsing && state.settings?.mode === 'auto'
+        ? 'Browsing catalog'
+        : msg.status.message || 'Disconnected';
     $('headerConnectBtn').textContent = msg.status.state === 'connected' ? 'Disconnect' : 'Connect';
     $('stepConnText').textContent =
       msg.status?.state === 'connected'
@@ -1283,9 +1871,9 @@ chrome.runtime.onMessage.addListener((msg) => {
         : `3. ${msg.status?.message || 'Disconnected'}`;
     if (msg.status?.state === 'connected' && msg.status?.user) {
       $('connAutoLinkBtn').textContent = `Linked as @${msg.status.user.username} (Re-sync)`;
-      $('connAutoLinkHint').textContent = 'Account linked and token stored encrypted.';
+      $('connAutoLinkHint').textContent = 'Discord account linked and encrypted locally.';
     }
-    renderDetectedAnimeBox(msg.status);
+    renderDetectedMediaBox(msg.status);
     renderDiscordPreview();
   }
 });
@@ -1294,17 +1882,19 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || savingLocalPatch) return;
   const relevantKeys = [
     'hasToken',
-    'encryptedToken',
     'applicationId',
     'enabled',
     'autoConnect',
+    'manuallyDisconnected',
     'showProgressBar',
     'clearOnPause',
+    'pausedTimestampMode',
     'autoFetchCover',
     'showBrowsingStatus',
     'theme',
     'mode',
     'autoActivityName',
+    'autoActivityPlatform',
     'customPresence',
     'presets',
     'scraper',
@@ -1314,13 +1904,17 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
 });
 
+document.querySelectorAll('select.input').forEach((el) => upgradeCustomSelect(el));
+
 const initialParams = new URLSearchParams(window.location.search);
 const initialTab = initialParams.get('tab');
 if (initialTab && ['studio', 'scraper', 'connection'].includes(initialTab)) {
   switchTab(initialTab);
 } else {
-  updateModeSwitcherVisibility();
+  switchTab('studio');
 }
+
+refreshOpenTabs().catch(() => {});
 
 loadState().then(() => {
   if (initialParams.get('update') === '1') {
