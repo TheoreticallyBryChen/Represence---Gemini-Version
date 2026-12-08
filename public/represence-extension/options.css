@@ -1114,12 +1114,20 @@ label {
   white-space: nowrap;
 }
 
+.domain-subbar {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .open-tabs-list {
-  margin-top: 14px;
+  margin-top: 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 310px;
+  gap: 6px;
+  max-height: 220px;
   overflow-y: auto;
 }
 
@@ -1127,12 +1135,13 @@ label {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 9px 11px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
   border-radius: 8px;
-  flex-wrap: wrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .open-tab-item:hover {
@@ -1140,12 +1149,49 @@ label {
   border-color: var(--border-strong);
 }
 
+.open-tab-item.selected {
+  background: var(--bg-surface);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+
+.open-tab-check {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.open-tab-check:checked {
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+}
+
+.open-tab-check:checked::after {
+  content: "";
+  width: 8px;
+  height: 5px;
+  border-left: 2px solid var(--btn-primary-fg);
+  border-bottom: 2px solid var(--btn-primary-fg);
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+
 .open-tab-left {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  flex: 1 1 220px;
+  flex: 1;
 }
 
 .open-tab-favicon {
@@ -1180,6 +1226,7 @@ label {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex-wrap: wrap;
 }
 
 .open-tab-title {
@@ -1189,6 +1236,7 @@ label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 250px;
 }
 
 .open-tab-url {
@@ -1200,29 +1248,15 @@ label {
   margin-top: 2px;
 }
 
-.open-tab-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.open-tab-scope {
-  height: 30px;
-  padding: 0 8px;
-  font-family: inherit;
-  font-size: 11.5px;
-  color: var(--text-primary);
+.open-tab-pattern-chip {
+  font-size: 10.5px;
+  color: var(--text-secondary);
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  outline: none;
-}
-
-.open-tab-btn {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 11.5px;
+  border-radius: 5px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sub-divider {
@@ -1423,6 +1457,7 @@ label {
 .modal-card {
   width: 100%;
   max-width: 440px;
+  max-height: calc(100vh - 36px);
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -1431,6 +1466,10 @@ label {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.modal-card-wide {
+  max-width: 560px;
 }
 
 .modal-head {
@@ -1478,6 +1517,29 @@ label {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.modal-tabs-section {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.modal-tabs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.modal-tabs-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 .modal-actions {

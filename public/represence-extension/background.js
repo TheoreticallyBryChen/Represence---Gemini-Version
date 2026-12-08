@@ -1919,7 +1919,15 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 });
 
 function isTrustedExtensionSender(sender) {
-  return Boolean(sender && sender.id === chrome.runtime.id && !sender.tab);
+  if (!sender || sender.id !== chrome.runtime.id) return false;
+  const extOrigin = `chrome-extension://${chrome.runtime.id}`;
+  if (typeof sender.origin === 'string' && sender.origin === extOrigin) {
+    return true;
+  }
+  if (typeof sender.url === 'string' && sender.url.startsWith(`${extOrigin}/`)) {
+    return true;
+  }
+  return !sender.tab;
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -2112,11 +2120,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       case 'GET_OPEN_TABS': {
         try {
+          const selfBase = chrome.runtime.getURL('');
           const tabs = await chrome.tabs.query({});
           const cleaned = tabs
             .filter(
               (t) =>
                 t?.url &&
+                !t.url.startsWith(selfBase) &&
                 (/^(?:https?|chrome-extension):\/\//i.test(t.url) ||
                   /^chrome:\/\/extensions/i.test(t.url))
             )

@@ -24,7 +24,25 @@ let state = {
   activeTab: 'studio',
   domainSearch: '',
   openTabs: [],
+  selectedModalTabIds: new Set(),
 };
+
+function getCurrentScraper() {
+  return (
+    state.settings?.scraper || {
+      seeded: true,
+      patternFormatVersion: 3,
+      domainMode: 'allowlist',
+      allowlistDomains: [],
+      blocklistDomains: [],
+      excludeHomeTabs: false,
+      excludeHomeDomains: [],
+      domains: [],
+      globalSelectors: { title: '', episode: '', episodeTitle: '', cover: '' },
+      siteRules: [],
+    }
+  );
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -734,25 +752,69 @@ function getTabRuleStatus(tabUrl, scraper) {
   return { isBlocked, isAllowed, isHomeExcluded };
 }
 
+function toSiteWildcardPattern(rawTabUrl) {
+  const lower = String(rawTabUrl || '').toLowerCase();
+  if (lower.startsWith('chrome://extensions')) return 'chrome://extensions*';
+  if (lower.startsWith('chrome-extension://')) return 'chrome-extension://*';
+  try {
+    const u = new URL(rawTabUrl);
+    const host = u.hostname.toLowerCase().replace(/^www\./, '');
+    return host ? `https://${host}/*` : formatReadablePattern(rawTabUrl);
+  } catch {
+    return formatReadablePattern(rawTabUrl);
+  }
+}
+
+function updateModalConfirmButton() {
+  const btn = $('confirmAddSiteModalBtn');
+  if (!btn) return;
+  const tabCount = state.selectedModalTabIds.size;
+  const typedCount = ($('modalSiteUrlInput')?.value || '')
+    .split(',')
+    .map(formatReadablePattern)
+    .filter(Boolean).length;
+  const total = tabCount + typedCount;
+  btn.textContent = total > 1 ? `Add ${total} Sites` : 'Add Site';
+}
+
 function renderOpenTabsList() {
   const container = $('openTabsContainer');
   if (!container) return;
   container.replaceChildren();
 
   const tabs = Array.isArray(state.openTabs) ? state.openTabs : [];
-  const scraper = state.settings?.scraper || {};
+  const scraper = getCurrentScraper();
 
   if (tabs.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'domain-empty';
     empty.textContent = 'No open browser website tabs found. Open a tab and click Refresh Tabs.';
     container.appendChild(empty);
+    updateModalConfirmButton();
     return;
   }
 
   tabs.forEach((tab) => {
-    const row = document.createElement('div');
-    row.className = 'open-tab-item';
+    const isSelected = state.selectedModalTabIds.has(tab.id);
+    const row = document.createElement('label');
+    row.className = `open-tab-item${isSelected ? ' selected' : ''}`;
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'open-tab-check';
+    checkbox.checked = isSelected;
+    checkbox.setAttribute('aria-label', `Select ${tab.title || tab.url}`);
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) {
+        state.selectedModalTabIds.add(tab.id);
+      } else {
+        state.selectedModalTabIds.delete(tab.id);
+      }
+      row.classList.toggle('selected', checkbox.checked);
+      const errEl = $('modalSiteError');
+      if (errEl) errEl.hidden = true;
+      updateModalConfirmButton();
+    });
 
     const left = document.createElement('div');
     left.className = 'open-tab-left';
@@ -807,104 +869,17 @@ function renderOpenTabsList() {
     urlDiv.textContent = tab.url;
 
     meta.append(titleRow, urlDiv);
-    left.append(iconBox, meta);
+    left.append(checkbox, iconBox, meta);
 
-    const actions = document.createElement('div');
-    actions.className = 'open-tab-actions';
+    const patternChip = document.createElement('span');
+    patternChip.className = 'open-tab-pattern-chip mono';
+    patternChip.textContent = toSiteWildcardPattern(tab.url);
 
-    const scopeSelect = document.createElement('select');
-    scopeSelect.className = 'open-tab-scope';
-    scopeSelect.setAttribute('aria-label', `Home tab behavior for ${tab.title}`);
-
-    const optInclude = document.createElement('option');
-    optInclude.value = 'include';
-    optInclude.textContent = 'Include home tab';
-
-    const optExclude = document.createElement('option');
-    optExclude.value = 'exclude';
-    optExclude.textContent = 'Exclude home tab';
-
-    scopeSelect.append(optInclude, optExclude);
-    scopeSelect.value = ruleStatus.isHomeExcluded || tab.isHome ? 'exclude' : 'include';
-
-    const toSiteWildcardPattern = (rawTabUrl) => {
-      const lower = String(rawTabUrl || '').toLowerCase();
-      if (lower.startsWith('chrome://extensions')) return 'chrome://extensions*';
-      if (lower.startsWith('chrome-extension://')) return 'chrome-extension://*';
-      try {
-        const u = new URL(rawTabUrl);
-        const host = u.hostname.toLowerCase().replace(/^www\./, '');
-        return host ? `https://${host}/*` : formatReadablePattern(rawTabUrl);
-      } catch {
-        return formatReadablePattern(rawTabUrl);
-      }
-    };
-
-    const allowBtn = document.createElement('button');
-    allowBtn.type = 'button';
-    allowBtn.className = 'btn-primary open-tab-btn';
-    allowBtn.textContent = ruleStatus.isAllowed ? 'Update Allow' : 'Whitelist';
-    allowBtn.addEventListener('click', async () => {
-      const pattern = toSiteWildcardPattern(tab.url);
-      if (!pattern) return;
-      const sc = state.settings?.scraper || {};
-      const allowList = Array.isArray(sc.allowlistDomains) ? sc.allowlistDomains : [];
-      const blockList = Array.isArray(sc.blocklistDomains) ? sc.blocklistDomains : [];
-      const excludeHomes = Array.isArray(sc.excludeHomeDomains) ? sc.excludeHomeDomains : [];
-      const excludeHome = scopeSelect.value === 'exclude';
-
-      const nextAllow = Array.from(new Set([pattern, ...allowList]));
-      const nextBlock = blockList.filter((d) => !matchesSitePatternClient(tab.url, d) && d !== pattern);
-      const nextExcludeHomes = excludeHome
-        ? Array.from(new Set([pattern, ...excludeHomes]))
-        : excludeHomes.filter((d) => !matchesSitePatternClient(tab.url, d) && d !== pattern);
-
-      await saveSettingsPatch({
-        scraper: {
-          ...sc,
-          seeded: true,
-          patternFormatVersion: 3,
-          allowlistDomains: nextAllow,
-          blocklistDomains: nextBlock,
-          excludeHomeDomains: nextExcludeHomes,
-        },
-      });
-      showFeedback(
-        'scraperSaveMsg',
-        `${excludeHome ? 'Whitelisted (home tab excluded)' : 'Whitelisted'}: ${pattern}`
-      );
-    });
-
-    const blockBtn = document.createElement('button');
-    blockBtn.type = 'button';
-    blockBtn.className = 'btn-danger-outline open-tab-btn';
-    blockBtn.textContent = ruleStatus.isBlocked ? 'Blocked' : 'Blocklist';
-    blockBtn.addEventListener('click', async () => {
-      const pattern = toSiteWildcardPattern(tab.url);
-      if (!pattern) return;
-      const sc = state.settings?.scraper || {};
-      const allowList = Array.isArray(sc.allowlistDomains) ? sc.allowlistDomains : [];
-      const blockList = Array.isArray(sc.blocklistDomains) ? sc.blocklistDomains : [];
-      const excludeHomes = Array.isArray(sc.excludeHomeDomains) ? sc.excludeHomeDomains : [];
-
-      await saveSettingsPatch({
-        scraper: {
-          ...sc,
-          seeded: true,
-          patternFormatVersion: 3,
-          allowlistDomains: allowList.filter((d) => !matchesSitePatternClient(tab.url, d) && d !== pattern),
-          blocklistDomains: Array.from(new Set([pattern, ...blockList])),
-          excludeHomeDomains: excludeHomes.filter((d) => !matchesSitePatternClient(tab.url, d) && d !== pattern),
-        },
-      });
-      showFeedback('scraperSaveMsg', `Added ${pattern} to Blocklist`);
-    });
-
-    actions.append(scopeSelect, allowBtn, blockBtn);
-    upgradeCustomSelect(scopeSelect, { compact: true });
-    row.append(left, actions);
+    row.append(left, patternChip);
     container.appendChild(row);
   });
+
+  updateModalConfirmButton();
 }
 
 async function refreshOpenTabs() {
@@ -912,6 +887,10 @@ async function refreshOpenTabs() {
     const res = await chrome.runtime.sendMessage({ type: 'GET_OPEN_TABS' });
     if (res?.ok && Array.isArray(res.tabs)) {
       state.openTabs = res.tabs;
+      const validIds = new Set(res.tabs.map((t) => t.id));
+      state.selectedModalTabIds.forEach((id) => {
+        if (!validIds.has(id)) state.selectedModalTabIds.delete(id);
+      });
     } else {
       state.openTabs = [];
     }
@@ -922,10 +901,11 @@ async function refreshOpenTabs() {
 }
 
 function renderDomainFilter(scraper) {
-  const mode = scraper?.domainMode || 'allowlist';
-  const allowlist = Array.isArray(scraper?.allowlistDomains) ? scraper.allowlistDomains : [];
-  const blocklist = Array.isArray(scraper?.blocklistDomains) ? scraper.blocklistDomains : [];
-  const excludeHomeDomains = Array.isArray(scraper?.excludeHomeDomains) ? scraper.excludeHomeDomains : [];
+  const safeScraper = scraper || getCurrentScraper();
+  const mode = safeScraper.domainMode || 'allowlist';
+  const allowlist = Array.isArray(safeScraper.allowlistDomains) ? safeScraper.allowlistDomains : [];
+  const blocklist = Array.isArray(safeScraper.blocklistDomains) ? safeScraper.blocklistDomains : [];
+  const excludeHomeDomains = Array.isArray(safeScraper.excludeHomeDomains) ? safeScraper.excludeHomeDomains : [];
   const query = (state.domainSearch || '').trim().toLowerCase();
 
   document.querySelectorAll('.filter-pill').forEach((btn) => {
@@ -961,11 +941,11 @@ function renderDomainFilter(scraper) {
     if (query) {
       empty.textContent = `No sites matching "${state.domainSearch}".`;
     } else if (mode === 'blocklist') {
-      empty.textContent = 'No blocked sites yet. Click "Add Site" or pick an open tab above.';
+      empty.textContent = 'No blocked sites yet. Click "Add Site" to enter a URL or pick from open tabs.';
     } else if (mode === 'allowlist') {
-      empty.textContent = 'No whitelisted sites yet. Click "Add Site" or pick an open tab above.';
+      empty.textContent = 'No whitelisted sites yet. Click "Add Site" to enter a URL or pick from open tabs.';
     } else {
-      empty.textContent = 'No site rules configured yet. Click "Add Site" or pick an open tab above.';
+      empty.textContent = 'No site rules configured yet. Click "Add Site" to enter a URL or pick from open tabs.';
     }
     container.appendChild(empty);
     return;
@@ -1009,7 +989,7 @@ function renderDomainFilter(scraper) {
         ? 'Click to include this site home tab'
         : 'Click to exclude this site home tab';
       homeBtn.addEventListener('click', async () => {
-        const nextScraper = { ...state.settings.scraper };
+        const nextScraper = { ...getCurrentScraper() };
         const currentExcludes = Array.isArray(nextScraper.excludeHomeDomains)
           ? nextScraper.excludeHomeDomains
           : [];
@@ -1032,7 +1012,7 @@ function renderDomainFilter(scraper) {
     removeBtn.setAttribute('aria-label', `Remove ${domain}`);
     removeBtn.appendChild(createTrashIconSvg());
     removeBtn.addEventListener('click', async () => {
-      const nextScraper = { ...state.settings.scraper };
+      const nextScraper = { ...getCurrentScraper() };
       if (listType === 'blocklist') {
         nextScraper.blocklistDomains = blocklist.filter((_, idx) => idx !== index);
       } else {
@@ -1057,18 +1037,27 @@ function syncModalHomeWrapVisibility() {
 }
 
 function openAddSiteModal() {
-  const mode = state.settings?.scraper?.domainMode || 'allowlist';
+  const mode = getCurrentScraper().domainMode || 'allowlist';
+  state.selectedModalTabIds.clear();
   $('modalSiteListSelect').value = mode === 'blocklist' ? 'blocklist' : 'allowlist';
   $('modalHomeRuleSelect').value = 'include';
   $('modalSiteUrlInput').value = '';
+  const errEl = $('modalSiteError');
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.hidden = true;
+  }
   syncModalHomeWrapVisibility();
   syncAllCustomSelects();
+  renderOpenTabsList();
   $('addSiteModal').hidden = false;
+  refreshOpenTabs().catch(() => {});
   setTimeout(() => $('modalSiteUrlInput').focus(), 20);
 }
 
 function closeAddSiteModal() {
   closeAllCustomSelectMenus();
+  state.selectedModalTabIds.clear();
   $('addSiteModal').hidden = true;
 }
 
@@ -1077,7 +1066,7 @@ $('refreshOpenTabsBtn').addEventListener('click', refreshOpenTabs);
 $('scraperExcludeHomeTabs').addEventListener('change', async (e) => {
   await saveSettingsPatch({
     scraper: {
-      ...state.settings.scraper,
+      ...getCurrentScraper(),
       excludeHomeTabs: e.target.checked,
     },
   });
@@ -1103,15 +1092,28 @@ document.addEventListener('keydown', (e) => {
 
 async function submitAddSiteModal() {
   const raw = $('modalSiteUrlInput').value;
-  const incoming = raw
+  const typedPatterns = raw
     .split(',')
     .map(formatReadablePattern)
     .filter(Boolean);
-  if (incoming.length === 0) return;
+  const selectedTabPatterns = (state.openTabs || [])
+    .filter((tab) => state.selectedModalTabIds.has(tab.id))
+    .map((tab) => toSiteWildcardPattern(tab.url))
+    .filter(Boolean);
+
+  const incoming = Array.from(new Set([...typedPatterns, ...selectedTabPatterns]));
+  if (incoming.length === 0) {
+    const errEl = $('modalSiteError');
+    if (errEl) {
+      errEl.textContent = 'Enter a site URL pattern or select at least one open tab.';
+      errEl.hidden = false;
+    }
+    return;
+  }
 
   const targetType = $('modalSiteListSelect').value === 'blocklist' ? 'blocklist' : 'allowlist';
   const homeRule = $('modalHomeRuleSelect').value === 'exclude' ? 'exclude' : 'include';
-  const scraper = state.settings?.scraper || {};
+  const scraper = getCurrentScraper();
   const allowlist = Array.isArray(scraper.allowlistDomains) ? scraper.allowlistDomains : [];
   const blocklist = Array.isArray(scraper.blocklistDomains) ? scraper.blocklistDomains : [];
   const excludeHomes = Array.isArray(scraper.excludeHomeDomains) ? scraper.excludeHomeDomains : [];
@@ -1146,6 +1148,11 @@ async function submitAddSiteModal() {
 }
 
 $('confirmAddSiteModalBtn').addEventListener('click', submitAddSiteModal);
+$('modalSiteUrlInput').addEventListener('input', () => {
+  const errEl = $('modalSiteError');
+  if (errEl) errEl.hidden = true;
+  updateModalConfirmButton();
+});
 $('modalSiteUrlInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
@@ -1329,7 +1336,7 @@ function renderPresetsList(presets) {
     delBtn.title = `Delete ${preset.label}`;
     delBtn.textContent = '×';
     delBtn.addEventListener('click', async () => {
-      const updated = (state.settings.presets || []).filter((p) => p.id !== preset.id);
+      const updated = (state.settings?.presets || []).filter((p) => p.id !== preset.id);
       await saveSettingsPatch({ presets: updated });
     });
 
@@ -1371,7 +1378,7 @@ function renderSiteRulesList(rules) {
       const nextRules = rules.filter((_, idx) => idx !== index);
       await saveSettingsPatch({
         scraper: {
-          ...state.settings.scraper,
+          ...getCurrentScraper(),
           siteRules: nextRules,
         },
       });
@@ -1383,8 +1390,14 @@ function renderSiteRulesList(rules) {
 }
 
 async function loadState() {
-  const res = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
-  if (res) populateForms(res.status, res.settings);
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
+    if (res?.settings) {
+      populateForms(res.status, res.settings);
+    }
+  } catch {
+    // Ignore transient service worker wake errors
+  }
 }
 
 let savingLocalPatch = false;
@@ -1392,6 +1405,9 @@ let savingLocalPatch = false;
 async function saveSettingsPatch(patch) {
   savingLocalPatch = true;
   try {
+    if (state.settings) {
+      state.settings = { ...state.settings, ...patch };
+    }
     await chrome.storage.local.set(patch);
     await chrome.runtime.sendMessage({ type: 'SETTINGS_UPDATED' });
     await loadState();
@@ -1528,7 +1544,7 @@ document.querySelectorAll('.filter-pill').forEach((btn) => {
     const nextMode = btn.dataset.domainMode;
     await saveSettingsPatch({
       scraper: {
-        ...state.settings.scraper,
+        ...getCurrentScraper(),
         domainMode: nextMode,
       },
     });
@@ -1546,7 +1562,7 @@ document.querySelectorAll('.filter-pill').forEach((btn) => {
 $('saveSelectorsBtn').addEventListener('click', async () => {
   await saveSettingsPatch({
     scraper: {
-      ...state.settings.scraper,
+      ...getCurrentScraper(),
       globalSelectors: {
         title: $('globalTitleSel').value.trim(),
         episode: $('globalEpSel').value.trim(),
@@ -1561,6 +1577,7 @@ $('saveSelectorsBtn').addEventListener('click', async () => {
 $('addSiteRuleBtn').addEventListener('click', async () => {
   const domain = formatReadablePattern($('ruleDomain').value);
   if (!domain) return;
+  const scraper = getCurrentScraper();
   const newRule = {
     domain,
     title: $('ruleTitle').value.trim(),
@@ -1568,14 +1585,14 @@ $('addSiteRuleBtn').addEventListener('click', async () => {
     episodeTitle: '',
     cover: $('ruleCover').value.trim(),
   };
-  const nextRules = [...(state.settings?.scraper?.siteRules || []), newRule];
+  const nextRules = [...(scraper.siteRules || []), newRule];
   $('ruleDomain').value = '';
   $('ruleTitle').value = '';
   $('ruleEpisode').value = '';
   $('ruleCover').value = '';
   await saveSettingsPatch({
     scraper: {
-      ...state.settings.scraper,
+      ...scraper,
       siteRules: nextRules,
     },
   });

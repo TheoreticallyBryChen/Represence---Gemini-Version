@@ -298,25 +298,6 @@
             <div class="panel-block">
               <div class="block-head">
                 <div>
-                  <h2>Open Browser Tabs</h2>
-                  <p>Pick any available tab to add its site to your Whitelist or Blocklist without typing rules.</p>
-                </div>
-                <div class="tabs-toolbar-actions">
-                  <label class="toggle-inline" title="Ignore homepage / root tabs on all sites">
-                    <span>Exclude home tabs</span>
-                    <input id="scraperExcludeHomeTabs" type="checkbox" class="switch-input" />
-                    <span class="switch-track"></span>
-                  </label>
-                  <button id="refreshOpenTabsBtn" class="btn-secondary compact" type="button">Refresh Tabs</button>
-                </div>
-              </div>
-
-              <div id="openTabsContainer" class="open-tabs-list"></div>
-            </div>
-
-            <div class="panel-block">
-              <div class="block-head">
-                <div>
                   <h2>Site Access Rules</h2>
                   <p id="domainModeDesc">Whitelist active — detection runs only on whitelisted sites.</p>
                 </div>
@@ -342,6 +323,14 @@
                   />
                 </div>
                 <button id="openAddSiteModalBtn" class="btn-primary" type="button">Add Site</button>
+              </div>
+
+              <div class="domain-subbar">
+                <label class="toggle-inline" title="Ignore homepage / root tabs on all sites">
+                  <span>Exclude home tabs across all sites</span>
+                  <input id="scraperExcludeHomeTabs" type="checkbox" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
               </div>
 
               <div id="domainListContainer" class="domain-list"></div>
@@ -631,17 +620,17 @@
 
   <!-- ADD SITE MODAL -->
   <div id="addSiteModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="addSiteModalTitle" hidden>
-    <div class="modal-card">
+    <div class="modal-card modal-card-wide">
       <div class="modal-head">
         <div>
           <h3 id="addSiteModalTitle">Add Site Rule</h3>
-          <p>Enter a website URL or wildcard pattern and choose which list to update.</p>
+          <p>Enter a website URL pattern or choose from currently open browser tabs.</p>
         </div>
         <button id="closeAddSiteModalBtn" class="modal-close-btn" type="button" aria-label="Close dialog">×</button>
       </div>
       <div class="modal-body">
         <div class="field">
-          <label for="modalSiteUrlInput">Site URL Pattern</label>
+          <label for="modalSiteUrlInput">Site URL Pattern (Optional if choosing tabs)</label>
           <input
             id="modalSiteUrlInput"
             type="text"
@@ -649,20 +638,30 @@
             placeholder="https://example.com/*"
           />
         </div>
-        <div class="field">
-          <label for="modalSiteListSelect">Target List</label>
-          <select id="modalSiteListSelect" class="input">
-            <option value="allowlist">Whitelist</option>
-            <option value="blocklist">Blocklist</option>
-          </select>
+        <div class="form-grid two-col">
+          <div class="field">
+            <label for="modalSiteListSelect">Target List</label>
+            <select id="modalSiteListSelect" class="input">
+              <option value="allowlist">Whitelist</option>
+              <option value="blocklist">Blocklist</option>
+            </select>
+          </div>
+          <div id="modalHomeRuleWrap" class="field">
+            <label for="modalHomeRuleSelect">Home Tab Option</label>
+            <select id="modalHomeRuleSelect" class="input">
+              <option value="include">Include home tab (Entire site)</option>
+              <option value="exclude">Exclude home tab (Playback &amp; subpages only)</option>
+            </select>
+          </div>
         </div>
-        <div id="modalHomeRuleWrap" class="field">
-          <label for="modalHomeRuleSelect">Home Tab Option</label>
-          <select id="modalHomeRuleSelect" class="input">
-            <option value="include">Include home tab (Entire site)</option>
-            <option value="exclude">Exclude home tab (Playback &amp; subpages only)</option>
-          </select>
+        <div class="modal-tabs-section">
+          <div class="modal-tabs-head">
+            <span class="modal-tabs-label">Choose from Open Browser Tabs</span>
+            <button id="refreshOpenTabsBtn" class="btn-secondary compact" type="button">Refresh Tabs</button>
+          </div>
+          <div id="openTabsContainer" class="open-tabs-list modal-open-tabs-list"></div>
         </div>
+        <span id="modalSiteError" class="feedback-msg" style="color: var(--danger);" hidden></span>
       </div>
       <div class="modal-actions">
         <button id="cancelAddSiteModalBtn" class="btn-secondary" type="button">Cancel</button>
