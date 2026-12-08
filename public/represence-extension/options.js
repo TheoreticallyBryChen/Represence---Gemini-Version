@@ -1692,6 +1692,149 @@ $('saveConnBtn').addEventListener('click', async () => {
 });
 
 let availableUpdateVersions = [];
+let cachedUpdateDirHandle = null;
+let cachedUpdateDirPerm = 'unknown';
+
+const EXT_FS_DB = 'represence-ext-fs';
+const EXT_FS_STORE = 'handles';
+const EXT_FS_KEY = 'local-extension-folder';
+
+function openExtFsDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(EXT_FS_DB, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(EXT_FS_STORE)) {
+        req.result.createObjectStore(EXT_FS_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function readSavedExtensionFolderHandle() {
+  try {
+    const db = await openExtFsDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(EXT_FS_STORE, 'readonly');
+      const req = tx.objectStore(EXT_FS_STORE).get(EXT_FS_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function saveExtensionFolderHandle(handle) {
+  const db = await openExtFsDb();
+  return await new Promise((resolve, reject) => {
+    const tx = db.transaction(EXT_FS_STORE, 'readwrite');
+    tx.objectStore(EXT_FS_STORE).put(handle, EXT_FS_KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function verifyAndSaveExtensionFolder(handle) {
+  try {
+    await handle.getFileHandle('manifest.json');
+  } catch {
+    throw new Error('Selected folder does not contain manifest.json. Choose the extracted represence-extension folder.');
+  }
+  await saveExtensionFolderHandle(handle);
+  cachedUpdateDirHandle = handle;
+  cachedUpdateDirPerm =
+    typeof handle.queryPermission === 'function'
+      ? await handle.queryPermission({ mode: 'readwrite' })
+      : 'granted';
+  updateFolderSyncUI();
+  return handle;
+}
+
+function updateFolderSyncUI() {
+  const desc = $('updateFolderDesc');
+  const btn = $('linkUpdateFolderBtn');
+  if (!desc || !btn) return;
+
+  if (typeof window.showDirectoryPicker !== 'function') {
+    desc.textContent = 'Automatic folder syncing requires Chrome or Edge on desktop.';
+    btn.hidden = true;
+    return;
+  }
+
+  btn.hidden = false;
+  if (cachedUpdateDirHandle) {
+    if (cachedUpdateDirPerm === 'granted') {
+      desc.textContent = `Linked to "${cachedUpdateDirHandle.name}" — silent in-place updates active.`;
+    } else {
+      desc.textContent = `Linked to "${cachedUpdateDirHandle.name}" — click Update & Reload to approve folder access.`;
+    }
+    btn.textContent = 'Change Folder';
+  } else {
+    desc.textContent = 'Not linked — select your unpacked represence-extension folder once for automatic updates.';
+    btn.textContent = 'Link Extension Folder';
+  }
+}
+
+async function refreshUpdateFolderState() {
+  const handle = await readSavedExtensionFolderHandle();
+  cachedUpdateDirHandle = handle;
+  if (handle && typeof handle.queryPermission === 'function') {
+    try {
+      cachedUpdateDirPerm = await handle.queryPermission({ mode: 'readwrite' });
+    } catch {
+      cachedUpdateDirPerm = 'prompt';
+    }
+  } else {
+    cachedUpdateDirPerm = handle ? 'granted' : 'unknown';
+  }
+  updateFolderSyncUI();
+}
+
+async function writeBundleToDirectoryHandle(dirHandle, files) {
+  let count = 0;
+  for (const file of files) {
+    if (!file?.path || !file?.base64 || typeof file.path !== 'string') continue;
+    const parts = file.path.split('/').filter(Boolean);
+    if (parts.length === 0 || parts.some((p) => p === '.' || p === '..' || p.includes('\0'))) {
+      continue;
+    }
+    const bin = atob(String(file.base64).replace(/\s+/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+    let dir = dirHandle;
+    for (let i = 0; i < parts.length - 1; i++) {
+      dir = await dir.getDirectoryHandle(parts[i], { create: true });
+    }
+    const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+    const writable = await fh.createWritable();
+    await writable.write(bytes);
+    await writable.close();
+    count += 1;
+  }
+  return count;
+}
+
+$('linkUpdateFolderBtn')?.addEventListener('click', async () => {
+  if (typeof window.showDirectoryPicker !== 'function') {
+    setUpdateStatus('Automatic folder updates require Chrome or Edge on desktop.', true);
+    return;
+  }
+  try {
+    // Must execute synchronously inside click before any await
+    const handle = await window.showDirectoryPicker({
+      id: 'represence-ext-dir',
+      mode: 'readwrite',
+    });
+    await verifyAndSaveExtensionFolder(handle);
+    setUpdateStatus(`Linked "${handle.name}" — ready for automatic in-place updates.`);
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return;
+    setUpdateStatus(err instanceof Error ? err.message : 'Could not link folder.', true);
+  }
+});
 
 function formatVersionOptionLabel(v) {
   const tags = [];
@@ -1770,14 +1913,70 @@ $('checkUpdatesBtn').addEventListener('click', runUpdateCheck);
 
 async function performSettingsUpdateAndReload() {
   const btn = $('syncGithubUpdateBtn');
-  if (btn) btn.disabled = true;
-  setUpdateStatus('Checking for updates...');
-
   const selectedVersion = $('updateVersionSelect')?.value || '';
   const selectedEntry = availableUpdateVersions.find((v) => v.version === selectedVersion);
   const currentVersion = chrome.runtime.getManifest().version;
 
+  // Acquire or re-authorize the unpacked folder handle synchronously inside the click gesture
+  let activeHandle = cachedUpdateDirHandle;
+  let activePerm = cachedUpdateDirPerm;
+
+  if (!activeHandle && typeof window.showDirectoryPicker === 'function') {
+    try {
+      const picked = await window.showDirectoryPicker({
+        id: 'represence-ext-dir',
+        mode: 'readwrite',
+      });
+      activeHandle = await verifyAndSaveExtensionFolder(picked);
+      activePerm = cachedUpdateDirPerm;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setUpdateStatus('Folder selection canceled. Link your unpacked folder once to update without manual downloads.');
+        return;
+      }
+      setUpdateStatus(err instanceof Error ? err.message : 'Could not access selected folder.', true);
+      return;
+    }
+  } else if (activeHandle && activePerm !== 'granted' && typeof activeHandle.requestPermission === 'function') {
+    try {
+      activePerm = await activeHandle.requestPermission({ mode: 'readwrite' });
+      cachedUpdateDirPerm = activePerm;
+      updateFolderSyncUI();
+    } catch {
+      activePerm = 'denied';
+    }
+  }
+
+  if (btn) btn.disabled = true;
+
   try {
+    if (activeHandle && activePerm === 'granted') {
+      const targetVer = selectedEntry?.version || selectedVersion;
+      const targetRef = selectedEntry?.ref || '';
+      setUpdateStatus(`Downloading v${targetVer || 'latest'} files...`);
+      const bundle = await chrome.runtime.sendMessage({
+        type: 'FETCH_UPDATE_FILES',
+        targetVersion: targetVer,
+        targetRef,
+      });
+
+      if (bundle?.ok && Array.isArray(bundle.files) && bundle.files.length > 0) {
+        setUpdateStatus(`Installing v${bundle.version || targetVer} in-place...`);
+        await writeBundleToDirectoryHandle(activeHandle, bundle.files);
+        setUpdateStatus(`Updated to v${bundle.version || targetVer} — reloading...`);
+        setTimeout(() => {
+          chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
+        }, 250);
+        return;
+      }
+
+      if (bundle?.error) {
+        setUpdateStatus(bundle.error, true);
+        return;
+      }
+    }
+
+    setUpdateStatus('Checking for updates...');
     const res = await chrome.runtime.sendMessage({
       type: 'TRY_SILENT_UPDATE',
       targetVersion: selectedEntry?.version || selectedVersion,
@@ -1800,12 +1999,17 @@ async function performSettingsUpdateAndReload() {
     const openUrl = res?.releaseUrl || selectedEntry?.releaseUrl;
     if (openUrl) {
       const displayVer = res?.version || selectedVersion || currentVersion;
-      setUpdateStatus(`Opening v${displayVer} release package...`);
+      const isZip = /\.zip($|\?)/i.test(openUrl);
+      setUpdateStatus(
+        isZip
+          ? `Downloading v${displayVer} .zip — extract over your extension folder and click Reload Extension.`
+          : `Opening v${displayVer} release page...`
+      );
       await chrome.tabs.create({ url: openUrl, active: true });
       return;
     }
 
-    setUpdateStatus(res?.error || 'Could not check for updates.', true);
+    setUpdateStatus(res?.error || 'Could not update extension.', true);
   } catch (err) {
     setUpdateStatus(err instanceof Error ? err.message : 'Update failed.', true);
   } finally {
@@ -1847,7 +2051,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     $('headerConnectBtn').textContent = msg.status.state === 'connected' ? 'Disconnect' : 'Connect';
     $('stepConnText').textContent =
       msg.status?.state === 'connected'
-        ? `3. Connected${msg.status?.user?.username ? ` as @${msg.status.user.username}` : ''}`
+        ? `3. Connected${statusUserHandle(msg.status)}`
         : `3. ${msg.status?.message || 'Disconnected'}`;
     if (msg.status?.state === 'connected' && msg.status?.user) {
       $('connAutoLinkBtn').textContent = `Linked as @${msg.status.user.username} (Re-sync)`;
@@ -1857,6 +2061,10 @@ chrome.runtime.onMessage.addListener((msg) => {
     renderDiscordPreview();
   }
 });
+
+function statusUserHandle(st) {
+  return st?.user?.username ? ` as @${st.user.username}` : '';
+}
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || savingLocalPatch) return;
@@ -1895,6 +2103,7 @@ if (initialTab && ['studio', 'scraper', 'connection'].includes(initialTab)) {
 }
 
 refreshOpenTabs().catch(() => {});
+refreshUpdateFolderState().catch(() => {});
 
 loadState().then(() => {
   if (initialParams.get('update') === '1') {

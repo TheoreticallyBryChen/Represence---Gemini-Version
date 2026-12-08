@@ -696,11 +696,21 @@ els.updateNowBtn?.addEventListener('click', async () => {
       }, 1500);
       return;
     }
+    if (res?.reason === 'no_handle' || res?.reason === 'needs_permission') {
+      chrome.tabs.create({
+        url: chrome.runtime.getURL('options.html?tab=connection&update=1'),
+        active: true,
+      });
+      return;
+    }
     const openUrl = res?.releaseUrl || selectedEntry?.releaseUrl;
     if (openUrl) {
       const displayVer = res?.version || selectedVersion || currentVersion;
+      const isZip = /\.zip($|\?)/i.test(openUrl);
       if (els.updateBannerText) {
-        els.updateBannerText.textContent = `Opening v${displayVer} release...`;
+        els.updateBannerText.textContent = isZip
+          ? `Downloading v${displayVer} .zip...`
+          : `Opening v${displayVer} release...`;
       }
       await chrome.tabs.create({ url: openUrl, active: true });
       return;

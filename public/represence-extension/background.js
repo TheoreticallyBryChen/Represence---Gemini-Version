@@ -2184,7 +2184,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'FETCH_UPDATE_FILES': {
-        const res = await fetchGitHubUpdateBundle(message.targetRef || GITHUB_BRANCH);
+        const cleanVer =
+          typeof message.targetVersion === 'string'
+            ? message.targetVersion.replace(/^v/i, '').trim()
+            : '';
+        const desiredRef =
+          typeof message.targetRef === 'string' && message.targetRef
+            ? message.targetRef
+            : cleanVer
+            ? `v${cleanVer}`
+            : GITHUB_BRANCH;
+        const res = await fetchGitHubUpdateBundle(desiredRef, cleanVer);
         sendResponse(res);
         break;
       }
@@ -2716,6 +2726,33 @@ async function checkGitHubForUpdate() {
   }
 }
 
+function pickReleaseDownloadUrl(rel) {
+  const assets = Array.isArray(rel?.assets) ? rel.assets : [];
+  const isHttps = (url) => typeof url === 'string' && /^https:\/\//i.test(url);
+  const unpackedZip = assets.find(
+    (a) =>
+      typeof a?.name === 'string' &&
+      /^represence-extension.*\.zip$/i.test(a.name) &&
+      isHttps(a.browser_download_url)
+  );
+  if (unpackedZip) return unpackedZip.browser_download_url;
+
+  const fallbackZip = assets.find(
+    (a) =>
+      typeof a?.name === 'string' &&
+      a.name.toLowerCase().endsWith('.zip') &&
+      !a.name.toLowerCase().includes('-cws-') &&
+      isHttps(a.browser_download_url)
+  );
+  if (fallbackZip) return fallbackZip.browser_download_url;
+
+  if (isHttps(rel?.html_url)) return rel.html_url;
+  if (rel?.tag_name) {
+    return `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${encodeURIComponent(rel.tag_name)}`;
+  }
+  return `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+}
+
 async function fetchAvailableVersions() {
   const currentVersion = chrome.runtime.getManifest().version;
   const ghHeaders = {
@@ -2740,25 +2777,12 @@ async function fetchAvailableVersions() {
       if (!rel || rel.draft || !rel.tag_name) continue;
       const version = String(rel.tag_name).replace(/^v/i, '').trim();
       if (!version) continue;
-      const assets = Array.isArray(rel.assets) ? rel.assets : [];
-      const crxAsset = assets.find(
-        (a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.crx')
-      );
-      const crxUrl =
-        crxAsset?.browser_download_url && /^https:\/\//i.test(crxAsset.browser_download_url)
-          ? crxAsset.browser_download_url
-          : '';
-      const releaseUrl =
-        crxUrl ||
-        (typeof rel.html_url === 'string' && /^https:\/\//i.test(rel.html_url)
-          ? rel.html_url
-          : `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/${encodeURIComponent(rel.tag_name)}`);
+      const releaseUrl = pickReleaseDownloadUrl(rel);
 
       if (!byVersion.has(version)) {
         byVersion.set(version, {
           version,
           ref: rel.tag_name,
-          crxUrl,
           releaseUrl,
           publishedAt: rel.published_at || '',
           prerelease: Boolean(rel.prerelease),
@@ -2773,7 +2797,6 @@ async function fetchAvailableVersions() {
       byVersion.set(branchVer, {
         version: branchVer,
         ref: GITHUB_BRANCH,
-        crxUrl: '',
         releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`,
         publishedAt: '',
         prerelease: false,
@@ -2785,7 +2808,6 @@ async function fetchAvailableVersions() {
     byVersion.set(currentVersion, {
       version: currentVersion,
       ref: GITHUB_BRANCH,
-      crxUrl: '',
       releaseUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`,
       publishedAt: '',
       prerelease: false,
@@ -2947,16 +2969,22 @@ async function tryNativeChromeUpdate() {
   });
 }
 
-async function fetchLatestCrxReleaseUrl(version) {
+async function fetchReleasePackageUrl(version, tagRef = '') {
   const fallbackUrl = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
   const ghHeaders = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
   };
   const candidates = [];
-  if (version) {
+  const normalizedTag =
+    tagRef && tagRef !== GITHUB_BRANCH
+      ? tagRef
+      : version
+      ? `v${String(version).replace(/^v/i, '')}`
+      : '';
+  if (normalizedTag) {
     candidates.push(
-      `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tags/v${encodeURIComponent(version)}`
+      `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tags/${encodeURIComponent(normalizedTag)}`
     );
   }
   candidates.push(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`);
@@ -2966,15 +2994,8 @@ async function fetchLatestCrxReleaseUrl(version) {
       const res = await fetch(url, { headers: ghHeaders, cache: 'no-store' });
       if (!res.ok) continue;
       const release = await res.json();
-      const assets = Array.isArray(release?.assets) ? release.assets : [];
-      const crxAsset = assets.find(
-        (a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.crx')
-      );
-      if (crxAsset?.browser_download_url && /^https:\/\//i.test(crxAsset.browser_download_url)) {
-        return crxAsset.browser_download_url;
-      }
-      if (typeof release?.html_url === 'string' && /^https:\/\//i.test(release.html_url)) {
-        return release.html_url;
+      if (release) {
+        return pickReleaseDownloadUrl(release);
       }
     } catch {
       // Try next release endpoint
@@ -3053,7 +3074,7 @@ async function attemptSilentAutoUpdate({
       }
     }
 
-    const releaseUrl = await fetchLatestCrxReleaseUrl(resolvedVersion);
+    const releaseUrl = await fetchReleasePackageUrl(resolvedVersion, desiredRef);
     return {
       ok: false,
       updated: false,
@@ -3065,8 +3086,8 @@ async function attemptSilentAutoUpdate({
     };
   }
 
-  // Even if tag tree bundle couldn't download, resolve release package URL for selected version
-  const releaseUrl = await fetchLatestCrxReleaseUrl(resolvedVersion);
+  // Even if tag tree bundle couldn't download, resolve release .zip package URL for selected version
+  const releaseUrl = await fetchReleasePackageUrl(resolvedVersion, desiredRef);
   return {
     ok: false,
     updated: false,

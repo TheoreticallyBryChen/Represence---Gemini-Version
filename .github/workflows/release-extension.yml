@@ -17,14 +17,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '24'
+          package-manager-cache: false
 
       - name: Auto-bump extension version on tag collision
         id: meta
@@ -68,27 +69,22 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Package .crx and .zip extension releases
-        env:
-          CRX_PRIVATE_KEY: ${{ secrets.CRX_PRIVATE_KEY }}
+      - name: Package .zip extension releases
         run: |
           mkdir -p dist
-          if [ -n "$CRX_PRIVATE_KEY" ]; then
-            printf '%s\n' "$CRX_PRIVATE_KEY" > /tmp/represence-key.pem
-          fi
-          npx --yes crx3 public/represence-extension \
-            --crxPath "dist/represence-v${{ steps.meta.outputs.version }}.crx" \
-            --keyPath /tmp/represence-key.pem
           (cd public && zip -r "../dist/represence-extension-v${{ steps.meta.outputs.version }}.zip" represence-extension)
           (cd public/represence-extension && zip -r "../../dist/represence-cws-v${{ steps.meta.outputs.version }}.zip" . -x "README.md" "icons/generate-icons.html")
 
       - name: Create or update GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Represence ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
+          body: |
+            ### Manual Install / Update in Chrome
+            1. Download **`represence-extension-v${{ steps.meta.outputs.version }}.zip`** below and extract it (Chrome blocks drag-and-drop `.crx` installs outside the Chrome Web Store with `CRX_REQUIRED_PROOF_MISSING`).
+            2. Open `chrome://extensions`, enable **Developer mode**, and select **Load unpacked** on the extracted `represence-extension` folder (or overwrite your existing folder and click **Reload**).
           files: |
-            dist/represence-v${{ steps.meta.outputs.version }}.crx
             dist/represence-extension-v${{ steps.meta.outputs.version }}.zip
             dist/represence-cws-v${{ steps.meta.outputs.version }}.zip

@@ -529,9 +529,17 @@
               <div class="block-head">
                 <div>
                   <h2>Updates &amp; Maintenance</h2>
-                  <p>Check for new releases, choose a target version, and reload the extension while keeping your saved preferences.</p>
+                  <p>Link your unpacked extension folder once for automatic in-place updates (no signing or manual downloads required), jump to any version, or reload the extension.</p>
                 </div>
                 <span id="extVersionBadge" class="domain-badge idle mono">v1.0.9</span>
+              </div>
+
+              <div class="folder-sync-row" style="margin-top: 14px;">
+                <div class="folder-sync-meta">
+                  <div class="toggle-title">Automatic Update Folder</div>
+                  <div id="updateFolderDesc" class="toggle-desc">Checking linked extension folder...</div>
+                </div>
+                <button id="linkUpdateFolderBtn" class="btn-secondary compact" type="button">Link Extension Folder</button>
               </div>
 
               <div class="field" style="margin-top: 14px;">
