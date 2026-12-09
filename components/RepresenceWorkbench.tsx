@@ -41,6 +41,7 @@ interface PresetItem {
     details: string;
     detailsUrl?: string;
     state: string;
+    stateUrl?: string;
     largeImageUrl: string;
     largeImageText: string;
     largeImageLinkUrl?: string;
@@ -906,6 +907,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [customDetails, setCustomDetails] = useState('Re:ZERO -Starting Life in Another World-');
   const [customDetailsUrl, setCustomDetailsUrl] = useState('');
   const [customState, setCustomState] = useState('Episode 15 - The Outside of Madness');
+  const [customStateUrl, setCustomStateUrl] = useState('');
   const [largeImageUrl, setLargeImageUrl] = useState('');
   const [largeImageText, setLargeImageText] = useState('Re:ZERO');
   const [largeImageLinkUrl, setLargeImageLinkUrl] = useState('');
@@ -1099,8 +1101,21 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     [isAnimeMedia, aniListQueryKey, anilistMeta]
   );
 
+  const simulatedTabLogoUrl = useMemo(() => {
+    try {
+      const trimmed = mediaPageUrl.trim();
+      if (!/^https?:\/\//i.test(trimmed)) return '';
+      const u = new URL(trimmed);
+      return `${u.origin}/favicon.ico`;
+    } catch {
+      return '';
+    }
+  }, [mediaPageUrl]);
+
   const effectiveAutoCover =
-    mediaCoverUrl.trim() || (autoFetchCover ? activeAniListMeta?.coverUrl || '' : '');
+    mediaCoverUrl.trim() ||
+    (autoFetchCover ? activeAniListMeta?.coverUrl || '' : '') ||
+    simulatedTabLogoUrl;
 
   const resolvedAutoDetails = useMemo(() => {
     if (autoFetchTitle && activeAniListMeta) {
@@ -1160,9 +1175,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           state: detectedSiteName
             ? `Looking for something to ${browseVerbText} on ${detectedSiteName}`
             : `Looking for something to ${browseVerbText}`,
-          largeImageUrl: '',
+          largeImageUrl: mediaCoverUrl.trim() || simulatedTabLogoUrl,
           largeImageText: resolvedHeaderName,
-          largeImageLinkUrl: '',
+          largeImageLinkUrl: linkCoverImage ? safeMediaPageUrl : '',
           smallImageUrl: '',
           smallImageText: '',
           timestampMode: 'none',
@@ -1241,6 +1256,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       details: customDetails,
       detailsUrl: customDetailsUrl,
       state: customState,
+      stateUrl: customStateUrl,
       largeImageUrl,
       largeImageText,
       largeImageLinkUrl,
@@ -1274,6 +1290,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     mediaTitle,
     resolvedAutoDetails,
     effectiveAutoCover,
+    mediaCoverUrl,
+    simulatedTabLogoUrl,
     currentTime,
     duration,
     showProgressBar,
@@ -1291,6 +1309,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     customDetails,
     customDetailsUrl,
     customState,
+    customStateUrl,
     largeImageUrl,
     largeImageText,
     largeImageLinkUrl,
@@ -1325,6 +1344,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       previewData.detailsUrl && /^https?:\/\//i.test(previewData.detailsUrl.trim())
         ? previewData.detailsUrl.trim()
         : '';
+    const safeStateUrl =
+      previewData.stateUrl && /^https?:\/\//i.test(previewData.stateUrl.trim())
+        ? previewData.stateUrl.trim()
+        : '';
     const safeLargeLinkUrl =
       previewData.largeImageLinkUrl && /^https?:\/\//i.test(previewData.largeImageLinkUrl.trim())
         ? previewData.largeImageLinkUrl.trim()
@@ -1338,26 +1361,19 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     const wireActivityName = resolveWorkbenchWireActivityName({
       customName: previewData.activityName,
       fallbackSite: mode === 'auto' ? detectedSiteName : '',
-      fallbackTitle: previewData.details,
+      fallbackTitle: mode === 'auto' ? previewData.details : '',
       defaultFallback: mode === 'auto' ? 'Browser Media' : 'Represence',
     });
-    const useDetailsAsPlayingTitle =
-      mode === 'custom' &&
-      previewData.activityType === 0 &&
-      !previewData.activityName.trim() &&
-      Boolean(previewData.details) &&
-      !safeDetailsUrl;
 
     const act: Record<string, unknown> = {
       name: wireActivityName,
       type: previewData.activityType,
       ...(previewData.activityPlatform ? { platform: previewData.activityPlatform } : {}),
       ...(effectiveAppId ? { application_id: effectiveAppId } : {}),
-      details: !useDetailsAsPlayingTitle ? previewData.details || undefined : undefined,
-      ...(previewData.details && !useDetailsAsPlayingTitle && safeDetailsUrl
-        ? { details_url: safeDetailsUrl }
-        : {}),
+      details: previewData.details || undefined,
+      ...(previewData.details && safeDetailsUrl ? { details_url: safeDetailsUrl } : {}),
       state: previewData.state || undefined,
+      ...(previewData.state && safeStateUrl ? { state_url: safeStateUrl } : {}),
     };
 
     if (previewData.activityType === 1 && previewData.streamUrl) {
@@ -1403,7 +1419,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               large_image: hasResolvedLarge
                 ? 'mp:external/resolved-proxy-hash/https/...'
                 : 'mp:external/represence-fallback-logo/https/.../icon128.png',
-              large_text: previewData.largeImageText || 'Represence',
+              ...(previewData.largeImageText.trim()
+                ? { large_text: previewData.largeImageText.trim() }
+                : {}),
               ...(safeLargeLinkUrl ? { large_url: safeLargeLinkUrl } : {}),
             }
           : {}),
@@ -1465,6 +1483,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     setCustomDetails(preset.data.details);
     setCustomDetailsUrl(preset.data.detailsUrl || '');
     setCustomState(preset.data.state);
+    setCustomStateUrl(preset.data.stateUrl || '');
     setLargeImageUrl(preset.data.largeImageUrl);
     setLargeImageText(preset.data.largeImageText);
     setLargeImageLinkUrl(preset.data.largeImageLinkUrl || '');
@@ -1493,6 +1512,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         details: customDetails,
         detailsUrl: customDetailsUrl,
         state: customState,
+        stateUrl: customStateUrl,
         largeImageUrl,
         largeImageText,
         largeImageLinkUrl,
@@ -2152,17 +2172,31 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </label>
                       </div>
 
-                      <label className="block space-y-1.5">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                          Line 2 (Episode / State)
-                        </span>
-                        <input
-                          type="text"
-                          value={customState}
-                          onChange={(e) => setCustomState(e.target.value)}
-                          className={inputClass}
-                        />
-                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <label className="block space-y-1.5">
+                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                            Line 2 (Episode / State)
+                          </span>
+                          <input
+                            type="text"
+                            value={customState}
+                            onChange={(e) => setCustomState(e.target.value)}
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className="block space-y-1.5">
+                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                            Line 2 Click URL (Optional)
+                          </span>
+                          <input
+                            type="url"
+                            value={customStateUrl}
+                            onChange={(e) => setCustomStateUrl(e.target.value)}
+                            placeholder="https://..."
+                            className={inputClass}
+                          />
+                        </label>
+                      </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
@@ -2185,6 +2219,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             type="text"
                             value={largeImageText}
                             onChange={(e) => setLargeImageText(e.target.value)}
+                            placeholder="Optional (leave blank for none)"
                             className={inputClass}
                           />
                         </label>
@@ -2350,7 +2385,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               preset.data.activityName.trim() === customName.trim() &&
                               preset.data.platform === customPlatform &&
                               preset.data.details.trim() === customDetails.trim() &&
+                              (preset.data.detailsUrl || '').trim() === customDetailsUrl.trim() &&
                               preset.data.state.trim() === customState.trim() &&
+                              (preset.data.stateUrl || '').trim() === customStateUrl.trim() &&
                               (preset.data.streamUrl || '').trim() === streamUrl.trim();
                             return (
                               <div
@@ -2737,12 +2774,38 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         <div className="min-w-0 flex-1 space-y-0.5">
                           {previewData.details && (
                             <div className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate">
-                              {previewData.details}
+                              {previewData.detailsUrl &&
+                              /^https?:\/\//i.test(previewData.detailsUrl.trim()) ? (
+                                <a
+                                  href={previewData.detailsUrl.trim()}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={previewData.detailsUrl.trim()}
+                                  className="hover:underline"
+                                >
+                                  {previewData.details}
+                                </a>
+                              ) : (
+                                previewData.details
+                              )}
                             </div>
                           )}
                           {previewData.state && (
                             <div className="text-xs text-slate-600 dark:text-zinc-400 truncate">
-                              {previewData.state}
+                              {previewData.stateUrl &&
+                              /^https?:\/\//i.test(previewData.stateUrl.trim()) ? (
+                                <a
+                                  href={previewData.stateUrl.trim()}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={previewData.stateUrl.trim()}
+                                  className="hover:underline"
+                                >
+                                  {previewData.state}
+                                </a>
+                              ) : (
+                                previewData.state
+                              )}
                             </div>
                           )}
                           {mode === 'auto' &&

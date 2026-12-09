@@ -968,6 +968,68 @@
     return '';
   }
 
+  function collectTabLogoInfo() {
+    const scored = [];
+    const seen = new Set();
+    const pushCandidate = (rawUrl, baseScore) => {
+      const resolved = resolveHttpUrl(rawUrl);
+      if (!resolved || seen.has(resolved)) return;
+      seen.add(resolved);
+      const lower = resolved.toLowerCase();
+      const isSvg = /\.svg(?:$|[?#])/i.test(lower);
+      const isIco = /\.ico(?:$|[?#])/i.test(lower);
+      let formatScore = 0;
+      if (isSvg) formatScore = -1000;
+      else if (isIco) formatScore = 100;
+      else formatScore = 1000;
+      scored.push({ url: resolved, score: baseScore + formatScore, isSvg });
+    };
+
+    const iconLinks = document.querySelectorAll(
+      'link[rel~="apple-touch-icon"], link[rel~="apple-touch-icon-precomposed"], link[rel~="icon"], link[rel="shortcut icon"], link[rel~="fluid-icon"]'
+    );
+    for (const link of iconLinks) {
+      const href = link.getAttribute('href') || '';
+      if (!href || /^data:/i.test(href)) continue;
+      const typeAttr = (link.getAttribute('type') || '').toLowerCase();
+      if (typeAttr.includes('svg')) {
+        const resolvedSvg = resolveHttpUrl(href);
+        if (resolvedSvg && !seen.has(resolvedSvg)) {
+          seen.add(resolvedSvg);
+          scored.push({ url: resolvedSvg, score: -1000, isSvg: true });
+        }
+        continue;
+      }
+      const rel = (link.getAttribute('rel') || '').toLowerCase();
+      const sizesAttr = (link.getAttribute('sizes') || '').toLowerCase();
+      let maxDim = 0;
+      for (const m of sizesAttr.matchAll(/(\d+)\s*x\s*(\d+)/g)) {
+        maxDim = Math.max(maxDim, parseInt(m[1], 10) || 0);
+      }
+      const relBonus = rel.includes('apple-touch-icon') ? 300 : 150;
+      pushCandidate(href, relBonus + Math.min(maxDim, 512));
+    }
+
+    try {
+      const defaultIco = new URL('/favicon.ico', location.origin).toString();
+      if (/^https?:\/\//i.test(defaultIco) && !seen.has(defaultIco)) {
+        seen.add(defaultIco);
+        scored.push({ url: defaultIco, score: 50, isSvg: false });
+      }
+    } catch {
+      // Ignore invalid origin
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    const rasterFirst = scored.filter((item) => !item.isSvg).map((item) => item.url);
+    const svgUrls = scored.filter((item) => item.isSvg).map((item) => item.url);
+    const allCandidates = [...rasterFirst, ...svgUrls].slice(0, 6);
+    return {
+      primary: rasterFirst[0] || svgUrls[0] || '',
+      candidates: allCandidates,
+    };
+  }
+
   function scrapeMetadata() {
     if (!isTopFrame) return {};
 
@@ -983,6 +1045,8 @@
         episode: '',
         episodeTitle: '',
         coverUrl: '',
+        tabLogoUrl: '',
+        tabLogoCandidates: [],
         siteName,
         pageUrl: location.href,
         isCatalogPage: false,
@@ -1038,11 +1102,15 @@
           adapterResult.title,
         ]);
 
+    const tabLogoInfo = collectTabLogoInfo();
+
     return {
       title: resolvedTitle,
       episode: resolvedEpisode,
       episodeTitle: resolvedEpisodeTitle,
       coverUrl: customCover || adapterResult.coverUrl || fallbackCover || '',
+      tabLogoUrl: tabLogoInfo.primary,
+      tabLogoCandidates: tabLogoInfo.candidates,
       siteName,
       pageUrl: location.href,
       isCatalogPage: Boolean(adapterResult.isCatalogPage),
@@ -1251,7 +1319,8 @@
       if (!isPlayback) {
         if (scraperConfig.showBrowsingStatus && looksLikeBrowsingPage(meta)) {
           const now = Date.now();
-          const browseKey = `browse|${meta.siteName || ''}|${location.pathname}`;
+          const browseCover = meta.tabLogoUrl || '';
+          const browseKey = `browse|${meta.siteName || ''}|${location.pathname}|${browseCover}`;
           const browseChanged = browseKey !== lastSentKey;
           if (!force && !browseChanged && now - lastReportTime < 1200) return;
           lastReportTime = now;
@@ -1260,6 +1329,7 @@
             type: 'ANIME_MEDIA_UPDATE',
             payload: {
               ...meta,
+              coverUrl: browseCover,
               mediaType,
               isBrowsing: true,
               hasVideo: false,
@@ -1287,7 +1357,7 @@
 
     if (startupUnbufferedPaused && isTopFrame) {
       // Send metadata without falsely pinning isPaused: true before playback begins
-      const prePlayKey = `pre|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${meta.coverUrl || ''}|${mediaType}`;
+      const prePlayKey = `pre|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${meta.coverUrl || ''}|${meta.tabLogoUrl || ''}|${mediaType}`;
       if (force || prePlayKey !== lastSentKey) {
         lastReportTime = Date.now();
         lastSentKey = prePlayKey;
@@ -1314,7 +1384,7 @@
     const isPaused = video ? Boolean(video.paused || video.ended) : false;
     const durationVal = video && Number.isFinite(video.duration) ? Number(video.duration) : 0;
     const stateKey = isTopFrame
-      ? `${location.href}|${mediaType}|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${meta.coverUrl || ''}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`
+      ? `${location.href}|${mediaType}|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${meta.coverUrl || ''}|${meta.tabLogoUrl || ''}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`
       : `${mediaType}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`;
     const stateChanged = stateKey !== lastSentKey;
 

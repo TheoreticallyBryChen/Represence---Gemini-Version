@@ -599,10 +599,10 @@ function renderPlatformBadge(platformKey) {
   target.hidden = false;
 }
 
-function setPopupTitle(text, linkUrl) {
-  const el = els.previewTitle;
+function setPopupLine(el, text, linkUrl) {
+  if (!el) return;
   const safeHref = isSafeHttpUrl(linkUrl) ? linkUrl.trim() : '';
-  if (safeHref) {
+  if (safeHref && text) {
     const a = document.createElement('a');
     a.className = 'preview-title-link';
     a.href = safeHref;
@@ -614,6 +614,10 @@ function setPopupTitle(text, linkUrl) {
   } else {
     el.textContent = text;
   }
+}
+
+function setPopupTitle(text, linkUrl) {
+  setPopupLine(els.previewTitle, text, linkUrl);
 }
 
 function setPopupArtLink(linkUrl, tooltip) {
@@ -725,7 +729,7 @@ function renderPreview(status, settings) {
     const line2 = (c.state || '').trim();
     setPopupTitle(line1, line1 ? c.detailsUrl : '');
     els.previewTitle.hidden = !line1;
-    els.previewDetails.textContent = line2;
+    setPopupLine(els.previewDetails, line2, line2 ? c.stateUrl : '');
     els.previewDetails.hidden = !line2;
     els.previewState.textContent = '';
     els.previewState.hidden = true;
@@ -790,9 +794,25 @@ function renderPreview(status, settings) {
     els.previewState.textContent = 'Catalog';
     els.previewState.hidden = false;
     els.previewTimer.textContent = '';
-    setPopupArtLink('', '');
-    els.previewArtImg.hidden = true;
-    els.previewArtFallback.hidden = false;
+    setPopupArtLink(
+      linkCoverSetting && safeActiveMediaUrl ? safeActiveMediaUrl : '',
+      linkCoverSetting && safeActiveMediaUrl ? media.siteName || safeActiveMediaUrl : ''
+    );
+    const browseArtUrl = isSafeHttpUrl(
+      media.coverUrl || media.tabLogoUrl || media.tabFaviconUrl
+    )
+      ? (media.coverUrl || media.tabLogoUrl || media.tabFaviconUrl).trim()
+      : '';
+    if (browseArtUrl && browseArtUrl !== lastFailedPopupArtSrc) {
+      if (els.previewArtImg.getAttribute('src') !== browseArtUrl) {
+        els.previewArtImg.src = browseArtUrl;
+      }
+      els.previewArtImg.hidden = false;
+      els.previewArtFallback.hidden = true;
+    } else {
+      els.previewArtImg.hidden = true;
+      els.previewArtFallback.hidden = false;
+    }
     els.previewProgressWrap.hidden = true;
     setButtons(
       settings.applicationId && showWatchBtnSetting && safeActiveMediaUrl
@@ -857,7 +877,11 @@ function renderPreview(status, settings) {
   els.previewState.textContent = media.isPaused ? 'Paused' : 'Playing';
   els.previewState.hidden = false;
 
-  const autoCoverUrl = isSafeHttpUrl(media.coverUrl) ? media.coverUrl.trim() : '';
+  const autoCoverUrl = isSafeHttpUrl(
+    media.coverUrl || media.tabLogoUrl || media.tabFaviconUrl
+  )
+    ? (media.coverUrl || media.tabLogoUrl || media.tabFaviconUrl).trim()
+    : '';
   if (autoCoverUrl && autoCoverUrl !== lastFailedPopupArtSrc) {
     if (els.previewArtImg.getAttribute('src') !== autoCoverUrl) {
       els.previewArtImg.src = autoCoverUrl;
@@ -908,6 +932,7 @@ const EMPTY_CUSTOM_PRESENCE = {
   details: '',
   detailsUrl: '',
   state: '',
+  stateUrl: '',
   largeImageUrl: '',
   largeImageText: '',
   largeImageLinkUrl: '',
@@ -932,6 +957,7 @@ function normalizePopupPresetData(data) {
     details: String(raw.details || '').trim(),
     detailsUrl: String(raw.detailsUrl || '').trim(),
     state: String(raw.state || '').trim(),
+    stateUrl: String(raw.stateUrl || '').trim(),
     largeImageUrl: String(raw.largeImageUrl || '').trim(),
     largeImageText: String(raw.largeImageText || '').trim(),
     largeImageLinkUrl: String(raw.largeImageLinkUrl || '').trim(),
@@ -958,6 +984,7 @@ function doesPopupPresetMatchCustom(presetData, activeCustom) {
     a.details === b.details &&
     a.detailsUrl === b.detailsUrl &&
     a.state === b.state &&
+    a.stateUrl === b.stateUrl &&
     a.largeImageUrl === b.largeImageUrl &&
     a.smallImageUrl === b.smallImageUrl &&
     a.timestampMode === b.timestampMode &&

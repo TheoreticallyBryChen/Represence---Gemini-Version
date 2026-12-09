@@ -96,8 +96,9 @@ const DEFAULT_CUSTOM_PRESENCE = {
   details: 'Watching Media in Browser',
   detailsUrl: '',
   state: 'Episode 1',
+  stateUrl: '',
   largeImageUrl: '',
-  largeImageText: 'Represence',
+  largeImageText: '',
   largeImageLinkUrl: '',
   smallImageUrl: '',
   smallImageText: '',
@@ -1129,7 +1130,12 @@ async function isExternalAssetLoadableByDiscord(mpAsset) {
       });
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       res.body?.cancel().catch(() => {});
-      if (res.ok && /^image\/(?:jpeg|jpg|png|webp|gif|bmp)\b/i.test(contentType)) {
+      if (
+        res.ok &&
+        /^image\/(?:jpeg|jpg|png|webp|gif|bmp|x-icon|vnd\.microsoft\.icon|ico)\b/i.test(
+          contentType
+        )
+      ) {
         verifiedExternalAssetPaths.add(mpAsset);
         return true;
       }
@@ -1367,6 +1373,68 @@ async function resolveExternalAssetFast(rawUrl, appId, token, budgetMs = 450, on
     });
   }
   return undefined;
+}
+
+function isDiscordCompatibleImageUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  if (/\.svg(?:$|[?#])/i.test(trimmed)) return false;
+  return true;
+}
+
+function buildMergedTabLogoCandidates(rawCandidates = [], tabFaviconUrl = '', pageUrl = '') {
+  const seen = new Set();
+  const raster = [];
+  const icos = [];
+  const svgs = [];
+  const add = (raw) => {
+    const safe = sanitizePublicUrl(raw);
+    if (!safe || seen.has(safe)) return;
+    seen.add(safe);
+    const lower = safe.toLowerCase();
+    if (/\.svg(?:$|[?#])/i.test(lower)) {
+      svgs.push(safe);
+    } else if (/\.ico(?:$|[?#])/i.test(lower)) {
+      icos.push(safe);
+    } else {
+      raster.push(safe);
+    }
+  };
+
+  for (const cand of Array.isArray(rawCandidates) ? rawCandidates : []) {
+    add(cand);
+  }
+  add(tabFaviconUrl);
+  try {
+    if (pageUrl && /^https?:\/\//i.test(pageUrl)) {
+      add(new URL('/favicon.ico', pageUrl).toString());
+    }
+  } catch {
+    // Ignore invalid pageUrl
+  }
+
+  return [...raster, ...icos, ...svgs].slice(0, 6);
+}
+
+async function resolveFirstTabLogoAssetFast(
+  candidates,
+  appId,
+  token,
+  budgetMs = 450,
+  onLateResolve = null
+) {
+  if (!appId || !Array.isArray(candidates) || candidates.length === 0) return null;
+  const eligible = candidates.filter((u) => isDiscordCompatibleImageUrl(u)).slice(0, 3);
+  if (eligible.length === 0) return null;
+  const results = await Promise.all(
+    eligible.map((url) =>
+      resolveExternalAssetFast(url, appId, token, budgetMs, onLateResolve).then((mp) =>
+        mp ? { mpAsset: mp, sourceUrl: url } : null
+      )
+    )
+  );
+  return results.find(Boolean) || null;
 }
 
 function isLowQualityOrGenericCover(url) {
@@ -2433,21 +2501,43 @@ async function buildAutoPresenceActivity(settings) {
 
     if (userAppId) {
       browseActivity.application_id = userAppId;
-      const browseFallbackLogo = await resolveExternalAssetFast(
-        REPRESENCE_FALLBACK_LOGO_URL,
+      const onBrowseLogoLate = () => {
+        if (activeTrackedTabId === trackedTabSnapshot) {
+          schedulePresenceSync(true);
+        }
+      };
+      const browseLogoCandidates = buildMergedTabLogoCandidates(
+        [media.coverUrl, media.tabLogoUrl, ...(media.tabLogoCandidates || [])],
+        media.tabFaviconUrl,
+        media.pageUrl
+      );
+      const resolvedTabBrowse = await resolveFirstTabLogoAssetFast(
+        browseLogoCandidates,
         userAppId,
         token,
-        350,
-        () => {
-          if (activeTrackedTabId === trackedTabSnapshot) {
-            schedulePresenceSync(true);
-          }
-        }
+        450,
+        onBrowseLogoLate
       );
-      if (browseFallbackLogo) {
+      let browseLogoAsset = resolvedTabBrowse?.mpAsset;
+      if (resolvedTabBrowse?.sourceUrl && resolvedTabBrowse.sourceUrl !== media.coverUrl) {
+        media.coverUrl = resolvedTabBrowse.sourceUrl;
+        tabMediaMap.set(activeTrackedTabId, media);
+        setStatus({ activeMedia: media });
+      }
+      if (!browseLogoAsset) {
+        browseLogoAsset = await resolveExternalAssetFast(
+          REPRESENCE_FALLBACK_LOGO_URL,
+          userAppId,
+          token,
+          300,
+          onBrowseLogoLate
+        );
+      }
+      if (browseLogoAsset) {
         browseActivity.assets = {
-          large_image: browseFallbackLogo,
+          large_image: browseLogoAsset,
           large_text: truncateText(wireActivityName || 'Represence', 128),
+          ...(linkCover && activeMediaUrl ? { large_url: activeMediaUrl } : {}),
         };
       }
       if (activeMediaUrl && settings.showWatchButton !== false) {
@@ -2595,6 +2685,30 @@ async function buildAutoPresenceActivity(settings) {
     }
   }
 
+  if (!resolvedLarge && userAppId) {
+    const tabLogoCandidates = buildMergedTabLogoCandidates(
+      [media.tabLogoUrl, ...(media.tabLogoCandidates || [])],
+      media.tabFaviconUrl,
+      media.pageUrl
+    );
+    const resolvedTabLogo = await resolveFirstTabLogoAssetFast(
+      tabLogoCandidates,
+      userAppId,
+      token,
+      450,
+      onCoverResolvedLate
+    );
+    if (resolvedTabLogo?.mpAsset) {
+      resolvedLarge = resolvedTabLogo.mpAsset;
+      if (!coverUrl && resolvedTabLogo.sourceUrl) {
+        coverUrl = resolvedTabLogo.sourceUrl;
+        media.coverUrl = resolvedTabLogo.sourceUrl;
+        tabMediaMap.set(activeTrackedTabId, media);
+        setStatus({ activeMedia: media });
+      }
+    }
+  }
+
   if (userAppId && !resolvedLarge) {
     resolvedLarge = await resolveExternalAssetFast(REPRESENCE_FALLBACK_LOGO_URL, userAppId, token, 300);
   }
@@ -2636,13 +2750,14 @@ async function buildCustomActivity(settings) {
 
   const platform =
     custom.platform && ALLOWED_PLATFORMS.has(custom.platform) ? custom.platform : '';
-  const hasExplicitName = Boolean(custom.name && custom.name.trim());
   const detailsText = custom.details?.trim() ? truncateText(custom.details, 128) : '';
   const safeDetailsUrl = sanitizePublicUrl(custom.detailsUrl);
+  const stateText = custom.state?.trim() ? truncateText(custom.state, 128) : '';
+  const safeStateUrl = sanitizePublicUrl(custom.stateUrl);
   const wireName = resolveWireActivityName({
     customName: custom.name,
     fallbackSite: '',
-    fallbackTitle: detailsText,
+    fallbackTitle: '',
     defaultFallback: 'Represence',
   });
 
@@ -2662,15 +2777,17 @@ async function buildCustomActivity(settings) {
     }
   }
 
-  const useDetailsAsPlayingTitle = type === 0 && !hasExplicitName && Boolean(detailsText) && !safeDetailsUrl;
-  if (detailsText && !useDetailsAsPlayingTitle) {
+  if (detailsText) {
     activity.details = detailsText;
     if (safeDetailsUrl) {
       activity.details_url = safeDetailsUrl;
     }
   }
-  if (custom.state?.trim()) {
-    activity.state = truncateText(custom.state, 128);
+  if (stateText) {
+    activity.state = stateText;
+    if (safeStateUrl) {
+      activity.state_url = safeStateUrl;
+    }
   }
 
   if (custom.timestampMode === 'elapsed') {
@@ -2705,7 +2822,9 @@ async function buildCustomActivity(settings) {
     const safeLargeLinkUrl = sanitizePublicUrl(custom.largeImageLinkUrl);
     if (resolvedLarge) {
       assets.large_image = resolvedLarge;
-      assets.large_text = truncateText(custom.largeImageText?.trim() || 'Represence', 128);
+      if (custom.largeImageText?.trim()) {
+        assets.large_text = truncateText(custom.largeImageText, 128);
+      }
       if (safeLargeLinkUrl) {
         assets.large_url = safeLargeLinkUrl;
       }
@@ -3160,6 +3279,33 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     return;
   }
 
+  if (changeInfo.favIconUrl && tabMediaMap.has(tabId)) {
+    const existing = tabMediaMap.get(tabId);
+    const safeFav = sanitizePublicUrl(changeInfo.favIconUrl);
+    if (existing && safeFav && existing.tabFaviconUrl !== safeFav) {
+      const nextCandidates = buildMergedTabLogoCandidates(
+        existing.tabLogoCandidates || [],
+        safeFav,
+        existing.pageUrl
+      );
+      const nextPrimaryLogo = nextCandidates[0] || safeFav;
+      const updated = {
+        ...existing,
+        tabFaviconUrl: safeFav,
+        tabLogoCandidates: nextCandidates,
+        tabLogoUrl: nextPrimaryLogo,
+        ...((existing.isBrowsing && !existing.hasVideo) || !existing.coverUrl
+          ? { coverUrl: nextPrimaryLogo }
+          : {}),
+      };
+      tabMediaMap.set(tabId, updated);
+      if (activeTrackedTabId === tabId) {
+        setStatus({ activeMedia: updated });
+        schedulePresenceSync(true);
+      }
+    }
+  }
+
   if (changeInfo.status === 'complete' && tab?.url && /^https?:\/\//i.test(tab.url)) {
     scanTabMedia(tabId, tab.url);
   }
@@ -3309,6 +3455,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         isTopFrame && incoming.episode !== undefined
           ? incoming.episode
           : (sameLogicalUrl ? existing.episode : '') || incoming.episode || '';
+      const incomingTabFavicon = sanitizePublicUrl(sender?.tab?.favIconUrl || '');
+      const tabFaviconUrl = incomingTabFavicon || (sameLogicalUrl ? existing.tabFaviconUrl || '' : '');
+      const rawTabCandidates = [
+        incoming.tabLogoUrl,
+        ...(Array.isArray(incoming.tabLogoCandidates) ? incoming.tabLogoCandidates : []),
+        ...(sameLogicalUrl && Array.isArray(existing.tabLogoCandidates) ? existing.tabLogoCandidates : []),
+      ];
+      const tabLogoCandidates = buildMergedTabLogoCandidates(rawTabCandidates, tabFaviconUrl, pageUrl);
+      const tabLogoUrl = tabLogoCandidates[0] || tabFaviconUrl || '';
       const nextCoverUrl =
         isTopFrame && incoming.coverUrl !== undefined
           ? incoming.coverUrl
@@ -3324,6 +3479,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         rawEpisodeTitle: rawEpTitleInput,
         episodeTitle: rawEpTitleInput,
         coverUrl: nextCoverUrl,
+        tabFaviconUrl,
+        tabLogoUrl,
+        tabLogoCandidates,
         mediaType:
           isTopFrame && incoming.mediaType
             ? incoming.mediaType
@@ -3347,6 +3505,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           merged.currentTime = 0;
           merged.duration = 0;
           merged.videoFrameId = null;
+          merged.coverUrl = merged.tabLogoUrl || merged.coverUrl || '';
         }
       }
 
@@ -3431,6 +3590,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             existing.episode !== merged.episode ||
             existing.episodeTitle !== merged.episodeTitle ||
             existing.coverUrl !== merged.coverUrl ||
+            existing.tabLogoUrl !== merged.tabLogoUrl ||
+            existing.tabFaviconUrl !== merged.tabFaviconUrl ||
             (!existing.duration && merged.duration > 0) ||
             Boolean(incoming.seeked);
           schedulePresenceSync(stateChanged);

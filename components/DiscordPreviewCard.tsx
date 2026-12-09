@@ -16,6 +16,7 @@ export interface PresencePreviewData {
   details: string;
   detailsUrl?: string;
   state: string;
+  stateUrl?: string;
   largeImageUrl: string;
   largeImageText: string;
   largeImageLinkUrl?: string;
@@ -83,6 +84,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
   const safeLargeUrl = isSafeHttpUrl(data.largeImageUrl) ? data.largeImageUrl.trim() : '';
   const safeSmallUrl = isSafeHttpUrl(data.smallImageUrl) ? data.smallImageUrl.trim() : '';
   const safeDetailsLink = data.detailsUrl && isSafeHttpUrl(data.detailsUrl) ? data.detailsUrl.trim() : '';
+  const safeStateLink = data.stateUrl && isSafeHttpUrl(data.stateUrl) ? data.stateUrl.trim() : '';
   const safeLargeLink =
     data.largeImageLinkUrl && isSafeHttpUrl(data.largeImageLinkUrl)
       ? data.largeImageLinkUrl.trim()
@@ -224,8 +226,8 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
                   safeLargeUrl && !largeErr ? (
                     <img
                       src={safeLargeUrl}
-                      alt={data.largeImageText || data.activityName}
-                      title={data.largeImageText || undefined}
+                      alt={data.largeImageText.trim() || data.activityName || 'Artwork'}
+                      title={data.largeImageText.trim() || undefined}
                       referrerPolicy="no-referrer"
                       onError={() => setFailedLargeUrl(safeLargeUrl)}
                       className="w-full h-full object-cover rounded-lg"
@@ -256,7 +258,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
                     href={safeLargeLink}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={data.largeImageText || safeLargeLink}
+                    title={data.largeImageText.trim() || safeLargeLink}
                     className="w-full h-full rounded-lg flex items-center justify-center hover:opacity-90 transition-opacity"
                   >
                     {artContent}
@@ -308,7 +310,21 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
                 );
               })()}
               {data.state && (
-                <div className="text-[12.5px] text-[#DBDEE1] truncate">{data.state}</div>
+                <div className="text-[12.5px] text-[#DBDEE1] truncate">
+                  {safeStateLink ? (
+                    <a
+                      href={safeStateLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={safeStateLink}
+                      className="hover:underline text-[#DBDEE1]"
+                    >
+                      {data.state}
+                    </a>
+                  ) : (
+                    data.state
+                  )}
+                </div>
               )}
               {(isPausedHideMode || (allowTimestamps && !showProgress && data.timestampMode !== 'none')) && (
                 <div className="text-[12px] font-medium tabular-nums pt-0.5" style={{ color: '#23A55A' }}>

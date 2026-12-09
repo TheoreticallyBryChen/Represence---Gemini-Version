@@ -748,6 +748,7 @@ const EMPTY_CUSTOM_PRESENCE = {
   details: '',
   detailsUrl: '',
   state: '',
+  stateUrl: '',
   largeImageUrl: '',
   largeImageText: '',
   largeImageLinkUrl: '',
@@ -772,6 +773,7 @@ function normalizeCustomPresetData(data) {
     details: String(raw.details || '').trim(),
     detailsUrl: String(raw.detailsUrl || '').trim(),
     state: String(raw.state || '').trim(),
+    stateUrl: String(raw.stateUrl || '').trim(),
     largeImageUrl: String(raw.largeImageUrl || '').trim(),
     largeImageText: String(raw.largeImageText || '').trim(),
     largeImageLinkUrl: String(raw.largeImageLinkUrl || '').trim(),
@@ -798,6 +800,7 @@ function doesPresetMatchCustom(presetData, activeCustom) {
     a.details === b.details &&
     a.detailsUrl === b.detailsUrl &&
     a.state === b.state &&
+    a.stateUrl === b.stateUrl &&
     a.largeImageUrl === b.largeImageUrl &&
     a.smallImageUrl === b.smallImageUrl &&
     a.timestampMode === b.timestampMode &&
@@ -833,6 +836,7 @@ function getStudioCustomDraft() {
     details: $('customDetails').value.trim(),
     detailsUrl: $('customDetailsUrl').value.trim(),
     state: $('customState').value.trim(),
+    stateUrl: $('customStateUrl') ? $('customStateUrl').value.trim() : '',
     largeImageUrl: $('customLargeImg').value.trim(),
     largeImageText: $('customLargeText').value.trim(),
     largeImageLinkUrl: $('customLargeLinkUrl').value.trim(),
@@ -848,10 +852,11 @@ function getStudioCustomDraft() {
   };
 }
 
-function setTitlePreview(text, linkUrl) {
-  const el = $('dcTitle');
+function setLineLinkPreview(elId, text, linkUrl) {
+  const el = $(elId);
+  if (!el) return;
   const safeHref = isSafeHttpUrl(linkUrl) ? linkUrl.trim() : '';
-  if (safeHref) {
+  if (safeHref && text) {
     const a = document.createElement('a');
     a.className = 'dc-title-link';
     a.href = safeHref;
@@ -863,6 +868,10 @@ function setTitlePreview(text, linkUrl) {
   } else {
     el.textContent = text;
   }
+}
+
+function setTitlePreview(text, linkUrl) {
+  setLineLinkPreview('dcTitle', text, linkUrl);
 }
 
 function setLargeImageLink(linkUrl, tooltip) {
@@ -939,7 +948,7 @@ function renderDiscordPreview() {
 
     setTitlePreview(draft.details || '', draft.detailsUrl);
     $('dcTitle').hidden = !draft.details;
-    $('dcDetails').textContent = draft.state || '';
+    setLineLinkPreview('dcDetails', draft.state || '', draft.stateUrl);
     $('dcDetails').hidden = !draft.state;
     $('dcState').textContent = '';
     $('dcState').hidden = true;
@@ -950,10 +959,15 @@ function renderDiscordPreview() {
       if ($('dcLargeImg').getAttribute('src') !== customLargeUrl) {
         $('dcLargeImg').src = customLargeUrl;
       }
-      $('dcLargeImg').title = draft.largeImageText || '';
+      if (draft.largeImageText) {
+        $('dcLargeImg').title = draft.largeImageText;
+      } else {
+        $('dcLargeImg').removeAttribute('title');
+      }
       $('dcLargeImg').hidden = false;
       $('dcLargeFallback').hidden = true;
     } else {
+      $('dcLargeImg').removeAttribute('title');
       $('dcLargeImg').hidden = true;
       $('dcLargeFallback').hidden = false;
     }
@@ -1032,9 +1046,31 @@ function renderDiscordPreview() {
     $('dcDetails').hidden = false;
     $('dcState').textContent = '';
     $('dcState').hidden = true;
-    setLargeImageLink('', '');
-    $('dcLargeImg').hidden = true;
-    $('dcLargeFallback').hidden = false;
+    setLargeImageLink(
+      linkCoverSetting && safeActiveMediaUrl ? safeActiveMediaUrl : '',
+      linkCoverSetting && safeActiveMediaUrl ? detectedSite || safeActiveMediaUrl : ''
+    );
+    const browseCoverUrl = isSafeHttpUrl(
+      media.coverUrl || media.tabLogoUrl || media.tabFaviconUrl
+    )
+      ? (media.coverUrl || media.tabLogoUrl || media.tabFaviconUrl).trim()
+      : '';
+    if (browseCoverUrl && browseCoverUrl !== lastFailedLargeImgSrc) {
+      if ($('dcLargeImg').getAttribute('src') !== browseCoverUrl) {
+        $('dcLargeImg').src = browseCoverUrl;
+      }
+      if (detectedSite || media.title) {
+        $('dcLargeImg').title = detectedSite || media.title;
+      } else {
+        $('dcLargeImg').removeAttribute('title');
+      }
+      $('dcLargeImg').hidden = false;
+      $('dcLargeFallback').hidden = true;
+    } else {
+      $('dcLargeImg').removeAttribute('title');
+      $('dcLargeImg').hidden = true;
+      $('dcLargeFallback').hidden = false;
+    }
     $('dcSmallImg').hidden = true;
     $('dcProgressWrap').hidden = true;
     $('dcTimer').hidden = true;
@@ -1086,7 +1122,11 @@ function renderDiscordPreview() {
     $('dcState').textContent = '';
     $('dcState').hidden = true;
 
-    const mediaCoverUrl = isSafeHttpUrl(media.coverUrl) ? media.coverUrl.trim() : '';
+    const mediaCoverUrl = isSafeHttpUrl(
+      media.coverUrl || media.tabLogoUrl || media.tabFaviconUrl
+    )
+      ? (media.coverUrl || media.tabLogoUrl || media.tabFaviconUrl).trim()
+      : '';
     if (mediaCoverUrl && mediaCoverUrl !== lastFailedLargeImgSrc) {
       if ($('dcLargeImg').getAttribute('src') !== mediaCoverUrl) {
         $('dcLargeImg').src = mediaCoverUrl;
@@ -1838,6 +1878,9 @@ function populateForms(status, settings) {
   $('customDetails').value = c.details || '';
   $('customDetailsUrl').value = c.detailsUrl || '';
   $('customState').value = c.state || '';
+  if ($('customStateUrl')) {
+    $('customStateUrl').value = c.stateUrl || '';
+  }
   $('customLargeImg').value = c.largeImageUrl || '';
   $('customLargeText').value = c.largeImageText || '';
   $('customLargeLinkUrl').value = c.largeImageLinkUrl || '';
@@ -2213,6 +2256,7 @@ $('customTimestampMode').addEventListener('change', (e) => {
   'customDetails',
   'customDetailsUrl',
   'customState',
+  'customStateUrl',
   'customLargeImg',
   'customLargeText',
   'customLargeLinkUrl',
@@ -2223,7 +2267,7 @@ $('customTimestampMode').addEventListener('change', (e) => {
   'customBtn2Label',
   'customBtn2Url',
 ].forEach((id) => {
-  $(id).addEventListener('input', renderDiscordPreview);
+  $(id)?.addEventListener('input', renderDiscordPreview);
 });
 
 $('resetTimerBtn').addEventListener('click', async () => {
@@ -3274,6 +3318,7 @@ function sanitizeImportedCustomPresence(raw) {
     details: sanitizeImportedString(raw.details, 128),
     detailsUrl: sanitizeImportedHttpUrl(raw.detailsUrl),
     state: sanitizeImportedString(raw.state, 128),
+    stateUrl: sanitizeImportedHttpUrl(raw.stateUrl),
     largeImageUrl: sanitizeImportedHttpUrl(raw.largeImageUrl),
     largeImageText: sanitizeImportedString(raw.largeImageText, 128),
     largeImageLinkUrl: sanitizeImportedHttpUrl(raw.largeImageLinkUrl),
