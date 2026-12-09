@@ -60,11 +60,13 @@
       name: 'Reanime',
       match: (host) => /reanime/i.test(host),
       scrape: () => {
-        const title =
+        const rawTitle =
           getText('.anime-title') ||
           getText('.show-title') ||
           getText('h1.title') ||
-          getText('h1');
+          getText('h1') ||
+          document.title;
+        const title = cleanDocumentTitle(rawTitle, 'Reanime');
         const epNode =
           document.querySelector('.episode-item.active') ||
           document.querySelector('.ep-item.active') ||
@@ -76,7 +78,8 @@
           extractEpisodeNumber(epNode?.textContent || getText('.ep-number')) ||
           extractEpisodeNumber(location.pathname + ' ' + location.search) ||
           extractEpisodeNumber(document.title);
-        const episodeTitle = getText('.episode-title') || getText('.ep-name') || '';
+        const rawEpTitle = getText('.episode-title') || getText('.ep-name') || '';
+        const episodeTitle = cleanEpisodeTitle(rawEpTitle, episode, [title, rawTitle]);
         const cover =
           getAttr('.anime-poster img', 'src') ||
           getAttr('img.poster', 'src') ||
@@ -88,12 +91,13 @@
       name: 'HiAnime / AniWatch / Kaido',
       match: (host) => /(hianime|aniwatch|zoro|kaido)/i.test(host),
       scrape: () => {
-        const title =
+        const rawTitle =
           getText('.anisc-detail .film-name a') ||
           getText('.film-infor-top .film-name') ||
           getText('.film-name.dynamic-name') ||
           getText('h2.film-name') ||
-          cleanDocumentTitle(document.title);
+          document.title;
+        const title = cleanDocumentTitle(rawTitle, 'HiAnime');
         const activeEp =
           document.querySelector('.ss-list .ep-item.active') ||
           document.querySelector('.episodes-ul .ep-item.active') ||
@@ -103,10 +107,11 @@
           extractEpisodeNumber(activeEp?.textContent || '') ||
           extractEpisodeNumber(getText('.watching-title')) ||
           extractEpisodeNumber(document.title);
-        const episodeTitle =
+        const rawEpTitle =
           activeEp?.querySelector('.ep-name')?.textContent?.trim() ||
           activeEp?.getAttribute('title') ||
           '';
+        const episodeTitle = cleanEpisodeTitle(rawEpTitle, episode, [title, rawTitle]);
         const cover =
           getAttr('.anisc-poster img', 'src') ||
           getAttr('.film-poster-img', 'src') ||
@@ -155,12 +160,13 @@
       name: 'AnimeKai / Miruro',
       match: (host) => /(animekai|anikai|miruro)/i.test(host),
       scrape: () => {
-        const title =
+        const rawTitle =
           getText('.anime-title') ||
           getText('h1.title') ||
           getText('.detail-info h1') ||
           getText('h1') ||
-          cleanDocumentTitle(document.title);
+          document.title;
+        const title = cleanDocumentTitle(rawTitle, 'AnimeKai');
         const activeEp =
           document.querySelector('.eplist a.active') ||
           document.querySelector('[data-episode].active') ||
@@ -171,7 +177,7 @@
           extractEpisodeNumber(activeEp?.textContent || '') ||
           extractEpisodeNumber(location.pathname + ' ' + location.search) ||
           extractEpisodeNumber(document.title);
-        const episodeTitle = getText('.episode-name') || '';
+        const episodeTitle = cleanEpisodeTitle(getText('.episode-name') || '', episode, [title, rawTitle]);
         const cover =
           getAttr('.poster img', 'src') ||
           getAttr('.anime-poster img', 'src') ||
@@ -183,12 +189,14 @@
       name: '9anime / Aniwave / Gogoanime',
       match: (host) => /(9anime|aniwave|gogoanime|anitaku)/i.test(host),
       scrape: () => {
-        const title =
+        const title = cleanDocumentTitle(
           getText('.theatre-info h1 a') ||
-          getText('.anime_info_body_bg h1') ||
-          getText('h1.title') ||
-          getText('h1') ||
-          cleanDocumentTitle(document.title);
+            getText('.anime_info_body_bg h1') ||
+            getText('h1.title') ||
+            getText('h1') ||
+            document.title,
+          '9anime'
+        );
         const activeEp =
           document.querySelector('#episodes .active') ||
           document.querySelector('.ep-range a.active') ||
@@ -209,11 +217,12 @@
       name: 'AnimePahe / KickAssAnime / AllAnime',
       match: (host) => /(animepahe|kickassanime|kaa\.|allanime|yugenanime|aniworld|anix)/i.test(host),
       scrape: () => {
-        const title =
+        const title = cleanDocumentTitle(
           getText('.theatre-info h1 a') ||
-          getText('.anime-info h1') ||
-          getText('h1') ||
-          cleanDocumentTitle(document.title);
+            getText('.anime-info h1') ||
+            getText('h1') ||
+            document.title
+        );
         const episode =
           extractEpisodeNumber(getText('#episodeMenu') || getText('.episode-active')) ||
           extractEpisodeNumber(location.pathname + ' ' + location.search) ||
@@ -347,7 +356,7 @@
     if (!raw || typeof raw !== 'string') return '';
     let cleaned = raw
       .replace(/^\s*\(\d+\+?\)\s*/g, '')
-      .replace(/^\s*Watch\s+/i, '')
+      .replace(/^\s*Watch\s+(?:Online\s+)?/i, '')
       .replace(/\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube|AllAnime).*$/i, '')
       .replace(/\s*(?:Episode|Ep\.?)\s*\d+.*$/i, '')
       .replace(/\s+online\s+free.*$/i, '')
@@ -362,6 +371,97 @@
       .replace(/\s*[-–|•]\s*Watch\s+(?:Free|Online).*$/i, '')
       .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  function normalizeComparableTitle(val) {
+    return String(val || '')
+      .toLowerCase()
+      .replace(/^\s*watch\s+/i, '')
+      .replace(/[\s\-–—:|·•'"`~!@#$%^&*()_+=\[\]{};,.<>?/\\]+/g, ' ')
+      .trim();
+  }
+
+  function cleanEpisodeTitle(rawEpTitle, episodeNum = '', candidateSeriesTitles = []) {
+    if (!rawEpTitle || typeof rawEpTitle !== 'string') return '';
+    let cleaned = rawEpTitle.replace(/\s+/g, ' ').trim();
+    if (!cleaned) return '';
+
+    const epStr = String(episodeNum || '').trim();
+    const escapedEp = epStr ? epStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+
+    if (escapedEp) {
+      cleaned = cleaned
+        .replace(new RegExp(`^(?:S\\d+\\s*[-–:.]?\\s*)?(?:Episode|Ep\\.?|E)\\s*0*${escapedEp}(?:\\s*[-–|:·—]+\\s*|\\s+|$)`, 'i'), '')
+        .replace(new RegExp(`(?:\\s*[-–|:·—]+\\s*|\\s+)(?:S\\d+\\s*[-–:.]?\\s*)?(?:Episode|Ep\\.?|E)\\s*0*${escapedEp}\\s*$`, 'i'), '')
+        .trim();
+      if (new RegExp(`^0*${escapedEp}$`, 'i').test(cleaned)) {
+        return '';
+      }
+    }
+
+    if (/^(?:Episode|Ep\.?)\s*\d+\s*$/i.test(cleaned)) {
+      return '';
+    }
+
+    cleaned = cleaned.replace(/^[-–|:·—\s]+|[-–|:·—\s]+$/g, '').trim();
+    if (!cleaned) return '';
+
+    const seriesNorms = [];
+    for (const rawCandidate of candidateSeriesTitles || []) {
+      const norm = normalizeComparableTitle(rawCandidate);
+      if (!norm) continue;
+      seriesNorms.push(norm);
+      const colonIdx = String(rawCandidate).indexOf(':');
+      if (colonIdx > 4) {
+        const subNorm = normalizeComparableTitle(String(rawCandidate).slice(0, colonIdx));
+        if (subNorm) seriesNorms.push(subNorm);
+      }
+    }
+
+    const epNorm = normalizeComparableTitle(cleaned);
+    if (!epNorm) return '';
+
+    const epWords = epNorm.split(/\s+/).filter(Boolean);
+
+    for (const sNorm of seriesNorms) {
+      if (epNorm === sNorm) return '';
+      if (epNorm.length >= 10 && sNorm.startsWith(epNorm)) return '';
+      if (sNorm.length >= 10 && epNorm.startsWith(sNorm)) {
+        const remainder = epNorm.slice(sNorm.length).trim();
+        if (!remainder) return '';
+      }
+      if (epWords.length >= 4) {
+        const sWordSet = new Set(sNorm.split(/\s+/).filter((w) => w.length >= 2));
+        const sigEpWords = epWords.filter((w) => w.length >= 2);
+        if (sigEpWords.length >= 3) {
+          const matches = sigEpWords.filter((w) => sWordSet.has(w)).length;
+          if (matches / sigEpWords.length >= 0.7) {
+            return '';
+          }
+        }
+      }
+    }
+
+    // Strip leading "<series title> - " if episodeTitle includes both series and actual episode name
+    for (const rawCandidate of candidateSeriesTitles || []) {
+      const cand = cleanDocumentTitle(String(rawCandidate || ''));
+      const candidatesToStrip = [cand];
+      const colonIdx = cand.search(/\s*(?:\.:|:|\s[-–|]\s)/);
+      if (colonIdx >= 8) {
+        candidatesToStrip.push(cand.slice(0, colonIdx).trim());
+      }
+      for (const prefixCand of candidatesToStrip) {
+        if (prefixCand.length < 4) continue;
+        const esc = prefixCand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const strippedPrefix = cleaned.replace(new RegExp(`^${esc}\\s*[-–|:·—]+\\s*`, 'i'), '').trim();
+        if (strippedPrefix !== cleaned) {
+          cleaned = strippedPrefix;
+          break;
+        }
+      }
+    }
+
+    return cleaned;
   }
 
   function matchesDomainPattern(rawUrlOrHost, rawPattern) {
@@ -722,7 +822,10 @@
     const fallbackEpisodeTitle = jsonLd.episodeTitle || mediaSessionInfo.subtitle || '';
     const fallbackCover = findBestFallbackCover(jsonLd, mediaSessionInfo);
 
-    const customTitle = typeof custom?.title === 'string' && custom.title ? getText(custom.title) : '';
+    const customTitle =
+      typeof custom?.title === 'string' && custom.title
+        ? cleanDocumentTitle(getText(custom.title), siteName)
+        : '';
     const customEpisodeRaw = typeof custom?.episode === 'string' && custom.episode ? getText(custom.episode) : '';
     const customEpisode = customEpisodeRaw ? extractEpisodeNumber(customEpisodeRaw) || customEpisodeRaw : '';
     const customEpisodeTitle = typeof custom?.episodeTitle === 'string' && custom.episodeTitle ? getText(custom.episodeTitle) : '';
@@ -731,10 +834,19 @@
         ? getAttr(custom.cover, 'src') || getAttr(custom.cover, 'href')
         : '';
 
+    const resolvedTitle = cleanDocumentTitle(customTitle || adapterResult.title || fallbackTitle || '', siteName);
+    const resolvedEpisode = customEpisode || adapterResult.episode || fallbackEpisode || '';
+    const rawResolvedEpisodeTitle = customEpisodeTitle || adapterResult.episodeTitle || fallbackEpisodeTitle || '';
+    const resolvedEpisodeTitle = cleanEpisodeTitle(
+      rawResolvedEpisodeTitle,
+      resolvedEpisode,
+      [resolvedTitle, rawFallbackTitle, adapterResult.title]
+    );
+
     return {
-      title: customTitle || adapterResult.title || fallbackTitle || '',
-      episode: customEpisode || adapterResult.episode || fallbackEpisode || '',
-      episodeTitle: customEpisodeTitle || adapterResult.episodeTitle || fallbackEpisodeTitle || '',
+      title: resolvedTitle,
+      episode: resolvedEpisode,
+      episodeTitle: resolvedEpisodeTitle,
       coverUrl: customCover || adapterResult.coverUrl || fallbackCover || '',
       siteName,
       pageUrl: location.href,

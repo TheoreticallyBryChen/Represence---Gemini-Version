@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Represence</title>
-  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg" />
+  <link id="appFavicon" rel="icon" type="image/svg+xml" href="icons/favicon.svg" />
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
@@ -142,7 +142,26 @@
                 </div>
               </div>
 
+              <div class="field" style="margin-top: 14px;">
+                <label for="studioAniListLang">AniList Title Language (Anime)</label>
+                <select id="studioAniListLang" class="input">
+                  <option value="romaji">Romaji</option>
+                  <option value="english">English</option>
+                  <option value="native">Native (Japanese)</option>
+                </select>
+                <p class="toggle-desc" style="margin-top: 4px;">Automatically switches to an available language if your preferred title is missing.</p>
+              </div>
+
               <div class="toggles-stack" style="margin-top: 18px;">
+                <label class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Auto-fetch AniList title</div>
+                    <div class="toggle-desc">Normalize anime titles using AniList in your preferred language.</div>
+                  </div>
+                  <input id="studioAutoFetchTitle" type="checkbox" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
                 <label class="toggle-row">
                   <div>
                     <div class="toggle-title">Auto-fetch cover artwork</div>
@@ -483,7 +502,7 @@
                 <div class="field">
                   <label for="connAppId">Discord Application ID (Optional)</label>
                   <input id="connAppId" type="text" class="input mono" placeholder="Discord App ID (for cover art & buttons)" />
-                  <p class="toggle-desc" style="margin-top: 4px;">Required by Discord to render external cover artwork and clickable action buttons.</p>
+                  <p class="toggle-desc" style="margin-top: 4px;">Required by Discord to render external cover artwork (or fallback Represence logo) and clickable action buttons.</p>
                 </div>
                 <div class="field">
                   <label for="connThemeSelect">Appearance Theme</label>
@@ -495,13 +514,34 @@
                 </div>
               </div>
 
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="connPausedTsMode">When Video Is Paused</label>
+                  <select id="connPausedTsMode" class="input">
+                    <option value="hide">Hide timestamps completely</option>
+                    <option value="line2">Show timestamp on Line 2</option>
+                    <option value="discord">Show Discord timestamp</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="connAniListLang">AniList Title Language (Anime)</label>
+                  <select id="connAniListLang" class="input">
+                    <option value="romaji">Romaji</option>
+                    <option value="english">English</option>
+                    <option value="native">Native (Japanese)</option>
+                  </select>
+                </div>
+              </div>
+
               <div class="field" style="margin-top: 14px;">
-                <label for="connPausedTsMode">When Video Is Paused</label>
-                <select id="connPausedTsMode" class="input">
-                  <option value="hide">Hide timestamps completely</option>
-                  <option value="line2">Show timestamp on Line 2</option>
-                  <option value="discord">Show Discord timestamp</option>
+                <label for="connIconThemeSelect">Extension Icon Color (Toolbar &amp; Active Tab)</label>
+                <select id="connIconThemeSelect" class="input">
+                  <option value="auto">Auto-contrast (Adapts to Light / Dark &amp; Custom Chrome Colors)</option>
+                  <option value="dark">Dark Logo + Light Halo (Best for White / Light Chrome)</option>
+                  <option value="light">Light Logo + Dark Halo (Best for Dark / Colored Chrome)</option>
+                  <option value="badge">High-Contrast Badge (Solid Tile for Any Wallpaper)</option>
                 </select>
+                <p class="toggle-desc" style="margin-top: 4px;">Automatically adapts for visibility across Light, Dark, and custom Chrome toolbar/tab themes.</p>
               </div>
 
               <div class="toggles-stack" style="margin-top: 18px;">
@@ -520,6 +560,15 @@
                     <div id="connAutoConnectDesc" class="toggle-desc">Automatically connect when Chrome launches unless manually disconnected.</div>
                   </div>
                   <input id="connAutoConnect" type="checkbox" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
+
+                <label class="toggle-row">
+                  <div>
+                    <div class="toggle-title">Auto-fetch AniList title</div>
+                    <div class="toggle-desc">Normalize anime titles using AniList in your preferred language (auto-switches if unavailable).</div>
+                  </div>
+                  <input id="connAutoFetchTitle" type="checkbox" class="switch-input" />
                   <span class="switch-track"></span>
                 </label>
 

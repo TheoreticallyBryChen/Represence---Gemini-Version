@@ -8,20 +8,22 @@ function notifyBackground(payload) {
     });
 }
 
+function getChromePrefersDark() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);
+}
+
 const chromeThemeMq =
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-color-scheme: dark)')
     : null;
 
-function getChromePrefersDark() {
-  return Boolean(chromeThemeMq?.matches);
-}
-
 function reportChromeTheme() {
-  if (!chromeThemeMq) return;
   notifyBackground({
     type: 'CHROME_THEME_CHANGED',
-    isDark: Boolean(chromeThemeMq.matches),
+    isDark: getChromePrefersDark(),
   });
 }
 

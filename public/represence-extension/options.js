@@ -50,23 +50,298 @@ function getCurrentScraper() {
 
 const $ = (id) => document.getElementById(id);
 
+const FAVORITE_LOGO_PATH =
+  'M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z';
+const ALLOWED_ICON_THEMES_CLIENT = new Set(['auto', 'dark', 'light', 'badge']);
+let lastFaviconSignature = '';
+
+function getFreshChromePrefersDark() {
+  return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
+}
+
+function syncActiveTabFavicon(iconThemeOverride = null) {
+  try {
+    const iconTheme = ALLOWED_ICON_THEMES_CLIENT.has(iconThemeOverride)
+      ? iconThemeOverride
+      : ALLOWED_ICON_THEMES_CLIENT.has(state.settings?.iconTheme)
+      ? state.settings.iconTheme
+      : 'auto';
+    const isDark = getFreshChromePrefersDark();
+    const sig = `${iconTheme}:${isDark}`;
+    if (lastFaviconSignature === sig) return;
+
+    const canvas = document.createElement('canvas');
+    const size = 32;
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || typeof Path2D !== 'function') return;
+
+    const path = new Path2D(FAVORITE_LOGO_PATH);
+    ctx.clearRect(0, 0, size, size);
+
+    if (iconTheme === 'badge') {
+      const r = 7;
+      ctx.beginPath();
+      ctx.roundRect(1, 1, size - 2, size - 2, r);
+      ctx.fillStyle = isDark ? '#F4F4F5' : '#18181B';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = isDark ? 'rgba(9, 9, 11, 0.42)' : 'rgba(255, 255, 255, 0.35)';
+      ctx.stroke();
+
+      const pad = size * 0.19;
+      const drawScale = (size - pad * 2) / 308;
+      ctx.save();
+      ctx.translate((size - 267 * drawScale) / 2, (size - 308 * drawScale) / 2);
+      ctx.scale(drawScale, drawScale);
+      ctx.fillStyle = isDark ? '#09090B' : '#FFFFFF';
+      ctx.fill(path);
+      ctx.restore();
+    } else {
+      const useLightLogo = iconTheme === 'light' || (iconTheme === 'auto' && isDark);
+      const pad = size * 0.08;
+      const drawScale = (size - pad * 2) / 308;
+      ctx.save();
+      ctx.translate((size - 267 * drawScale) / 2, (size - 308 * drawScale) / 2);
+      ctx.scale(drawScale, drawScale);
+      ctx.lineWidth = 18;
+      ctx.lineJoin = 'miter';
+      ctx.strokeStyle = useLightLogo ? 'rgba(9, 9, 11, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+      ctx.stroke(path);
+
+      const grad = ctx.createLinearGradient(-20.5282, 133.839, 267.472, 133.839);
+      grad.addColorStop(0, useLightLogo ? '#FFFFFF' : '#27272A');
+      grad.addColorStop(1, useLightLogo ? '#E4E4E7' : '#000000');
+      ctx.fillStyle = grad;
+      ctx.fill(path);
+      ctx.restore();
+    }
+
+    const dataUrl = canvas.toDataURL('image/png');
+    let link = document.getElementById('appFavicon') || document.querySelector('link[rel*="icon"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'appFavicon';
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.type = 'image/png';
+    link.href = dataUrl;
+    lastFaviconSignature = sig;
+  } catch {
+    // Fallback to static favicon.svg
+  }
+}
+
 const chromeThemeMedia = window.matchMedia('(prefers-color-scheme: dark)');
 function reportChromeThemeToBackground() {
+  const isDark = getFreshChromePrefersDark();
+  syncActiveTabFavicon();
   try {
     chrome.runtime
-      .sendMessage({ type: 'CHROME_THEME_CHANGED', isDark: chromeThemeMedia.matches })
+      .sendMessage({ type: 'CHROME_THEME_CHANGED', isDark })
       .catch(() => {});
   } catch {
     // Ignore transient wakeup errors
   }
 }
 chromeThemeMedia.addEventListener('change', reportChromeThemeToBackground);
+window.addEventListener('focus', reportChromeThemeToBackground);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) reportChromeThemeToBackground();
+});
 reportChromeThemeToBackground();
 
 function isSafeHttpUrl(url) {
   if (!url || typeof url !== 'string') return false;
   return /^https?:\/\//i.test(url.trim());
 }
+
+const ALLOWED_ANILIST_TITLE_LANGS = new Set(['romaji', 'english', 'native']);
+
+function cleanSeriesTitleClient(rawTitle, siteName = '') {
+  if (!rawTitle || typeof rawTitle !== 'string') return '';
+  let cleaned = rawTitle
+    .replace(/^\s*\(\d+\+?\)\s*/g, '')
+    .replace(/^\s*Watch\s+(?:Online\s+)?/i, '')
+    .replace(
+      /\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube|AllAnime).*$/i,
+      ''
+    )
+    .replace(/\s*(?:Episode|Ep\.?)\s*\d+.*$/i, '')
+    .replace(/\s+online\s+free.*$/i, '')
+    .replace(/\s+English\s+(?:Sub|Dub).*$/i, '');
+
+  if (siteName && siteName.length >= 2) {
+    const escapedSite = siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    cleaned = cleaned.replace(
+      new RegExp(`\\s*[-–|•:]\\s*${escapedSite}(?:\\s*[-–|•:].*)?$`, 'i'),
+      ''
+    );
+  }
+
+  return cleaned
+    .replace(/\s*[-–|•]\s*Watch\s+(?:Free|Online).*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeComparableTitleClient(val) {
+  return String(val || '')
+    .toLowerCase()
+    .replace(/^\s*watch\s+/i, '')
+    .replace(/[\s\-–—:|·•'"`~!@#$%^&*()_+=\[\]{};,.<>?/\\]+/g, ' ')
+    .trim();
+}
+
+function cleanEpisodeTitleClient(rawEpTitle, episodeNum = '', candidateSeriesTitles = []) {
+  if (!rawEpTitle || typeof rawEpTitle !== 'string') return '';
+  let cleaned = rawEpTitle.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+
+  const epStr = String(episodeNum || '').trim();
+  const escapedEp = epStr ? epStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+  if (escapedEp) {
+    cleaned = cleaned
+      .replace(
+        new RegExp(
+          `^(?:S\\d+\\s*[-–:.]?\\s*)?(?:Episode|Ep\\.?|E)\\s*0*${escapedEp}(?:\\s*[-–|:·—]+\\s*|\\s+|$)`,
+          'i'
+        ),
+        ''
+      )
+      .replace(
+        new RegExp(
+          `(?:\\s*[-–|:·—]+\\s*|\\s+)(?:S\\d+\\s*[-–:.]?\\s*)?(?:Episode|Ep\\.?|E)\\s*0*${escapedEp}\\s*$`,
+          'i'
+        ),
+        ''
+      )
+      .trim();
+    if (new RegExp(`^0*${escapedEp}$`, 'i').test(cleaned)) return '';
+  }
+  if (/^(?:Episode|Ep\.?)\s*\d+\s*$/i.test(cleaned)) return '';
+
+  cleaned = cleaned.replace(/^[-–|:·—\s]+|[-–|:·—\s]+$/g, '').trim();
+  if (!cleaned) return '';
+
+  const seriesNorms = [];
+  for (const rawCandidate of candidateSeriesTitles || []) {
+    const strCand = String(rawCandidate || '').trim();
+    if (!strCand) continue;
+    const norm = normalizeComparableTitleClient(strCand);
+    if (!norm) continue;
+    seriesNorms.push(norm);
+    const colonIdx = strCand.search(/\s*(?:\.:|:|\s[-–|]\s)/);
+    if (colonIdx > 4) {
+      const subNorm = normalizeComparableTitleClient(strCand.slice(0, colonIdx));
+      if (subNorm) seriesNorms.push(subNorm);
+    }
+  }
+
+  const epNorm = normalizeComparableTitleClient(cleaned);
+  if (!epNorm) return '';
+  const epWords = epNorm.split(/\s+/).filter(Boolean);
+
+  for (const sNorm of seriesNorms) {
+    if (epNorm === sNorm) return '';
+    if (epNorm.length >= 10 && sNorm.startsWith(epNorm)) return '';
+    if (sNorm.length >= 10 && epNorm.startsWith(sNorm) && !epNorm.slice(sNorm.length).trim()) {
+      return '';
+    }
+    if (epWords.length >= 4) {
+      const sWordSet = new Set(sNorm.split(/\s+/).filter((w) => w.length >= 2));
+      const sigEpWords = epWords.filter((w) => w.length >= 2);
+      if (sigEpWords.length >= 3) {
+        const matches = sigEpWords.filter((w) => sWordSet.has(w)).length;
+        if (matches / sigEpWords.length >= 0.7) return '';
+      }
+    }
+  }
+
+  for (const rawCandidate of candidateSeriesTitles || []) {
+    const cand = cleanSeriesTitleClient(String(rawCandidate || ''));
+    const candidatesToStrip = [cand];
+    const colonIdx = cand.search(/\s*(?:\.:|:|\s[-–|]\s)/);
+    if (colonIdx >= 8) candidatesToStrip.push(cand.slice(0, colonIdx).trim());
+    for (const prefixCand of candidatesToStrip) {
+      if (prefixCand.length < 4) continue;
+      const esc = prefixCand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const stripped = cleaned.replace(new RegExp(`^${esc}\\s*[-–|:·—]+\\s*`, 'i'), '').trim();
+      if (stripped !== cleaned) {
+        cleaned = stripped;
+        break;
+      }
+    }
+  }
+
+  return cleaned;
+}
+
+function pickAniListTitleClient(titles, preferredLang = 'romaji', fallbackTitle = '') {
+  const cleanFallback = cleanSeriesTitleClient(fallbackTitle || '');
+  if (!titles || typeof titles !== 'object') return cleanFallback;
+  const romaji = typeof titles.romaji === 'string' ? titles.romaji.trim() : '';
+  const english = typeof titles.english === 'string' ? titles.english.trim() : '';
+  const nativeTitle = typeof titles.native === 'string' ? titles.native.trim() : '';
+  const lang = ALLOWED_ANILIST_TITLE_LANGS.has(preferredLang) ? preferredLang : 'romaji';
+  if (lang === 'native') return nativeTitle || romaji || english || cleanFallback;
+  if (lang === 'english') return english || romaji || nativeTitle || cleanFallback;
+  return romaji || english || nativeTitle || cleanFallback;
+}
+
+function resolveDisplayMediaClient(media, settings) {
+  if (!media) return null;
+  const cleanedRaw = cleanSeriesTitleClient(media.rawTitle || media.title || '', media.siteName || '');
+  const lang = ALLOWED_ANILIST_TITLE_LANGS.has($('studioAniListLang')?.value)
+    ? $('studioAniListLang').value
+    : ALLOWED_ANILIST_TITLE_LANGS.has(settings?.anilistTitleLanguage)
+    ? settings.anilistTitleLanguage
+    : 'romaji';
+  const allowAutoTitle = $('studioAutoFetchTitle')
+    ? $('studioAutoFetchTitle').checked
+    : settings?.autoFetchTitle !== false;
+  const displayTitle =
+    allowAutoTitle && media.anilistTitles
+      ? pickAniListTitleClient(media.anilistTitles, lang, cleanedRaw) || cleanedRaw
+      : cleanedRaw;
+  const candidateSeries = [
+    media.rawTitle,
+    cleanedRaw,
+    displayTitle,
+    media.anilistTitles?.romaji,
+    media.anilistTitles?.english,
+    media.anilistTitles?.native,
+    ...(Array.isArray(media.anilistSynonyms) ? media.anilistSynonyms : []),
+  ].filter(Boolean);
+  const rawEp = media.rawEpisodeTitle !== undefined ? media.rawEpisodeTitle : media.episodeTitle || '';
+  const displayEpTitle = cleanEpisodeTitleClient(rawEp, media.episode || '', candidateSeries);
+  return {
+    ...media,
+    title: displayTitle,
+    episodeTitle: displayEpTitle,
+  };
+}
+
+let lastFailedLargeImgSrc = '';
+let lastFailedSmallImgSrc = '';
+let lastFailedAvatarSrc = '';
+
+$('dcLargeImg')?.addEventListener('error', () => {
+  lastFailedLargeImgSrc = $('dcLargeImg')?.getAttribute('src') || '';
+  if ($('dcLargeImg')) $('dcLargeImg').hidden = true;
+  if ($('dcLargeFallback')) $('dcLargeFallback').hidden = false;
+});
+$('dcSmallImg')?.addEventListener('error', () => {
+  lastFailedSmallImgSrc = $('dcSmallImg')?.getAttribute('src') || '';
+  if ($('dcSmallImg')) $('dcSmallImg').hidden = true;
+});
+$('dcAvatarImg')?.addEventListener('error', () => {
+  lastFailedAvatarSrc = $('dcAvatarImg')?.getAttribute('src') || '';
+  if ($('dcAvatarImg')) $('dcAvatarImg').hidden = true;
+  if ($('dcAvatarFallback')) $('dcAvatarFallback').hidden = false;
+});
 
 function formatSec(sec) {
   const s = Math.max(0, Math.floor(sec || 0));
@@ -573,8 +848,11 @@ function renderDiscordPreview() {
   if (status?.user) {
     $('dcDisplayName').textContent = status.user.globalName || status.user.username;
     $('dcUsername').textContent = status.user.username;
-    if (isSafeHttpUrl(status.user.avatar)) {
-      $('dcAvatarImg').src = status.user.avatar;
+    const avatarUrl = isSafeHttpUrl(status.user.avatar) ? status.user.avatar.trim() : '';
+    if (avatarUrl && avatarUrl !== lastFailedAvatarSrc) {
+      if ($('dcAvatarImg').getAttribute('src') !== avatarUrl) {
+        $('dcAvatarImg').src = avatarUrl;
+      }
       $('dcAvatarImg').hidden = false;
       $('dcAvatarFallback').hidden = true;
     } else {
@@ -613,8 +891,11 @@ function renderDiscordPreview() {
     $('dcState').hidden = true;
 
     setLargeImageLink(draft.largeImageLinkUrl, draft.largeImageText);
-    if (isSafeHttpUrl(draft.largeImageUrl)) {
-      $('dcLargeImg').src = draft.largeImageUrl;
+    const customLargeUrl = isSafeHttpUrl(draft.largeImageUrl) ? draft.largeImageUrl.trim() : '';
+    if (customLargeUrl && customLargeUrl !== lastFailedLargeImgSrc) {
+      if ($('dcLargeImg').getAttribute('src') !== customLargeUrl) {
+        $('dcLargeImg').src = customLargeUrl;
+      }
       $('dcLargeImg').title = draft.largeImageText || '';
       $('dcLargeImg').hidden = false;
       $('dcLargeFallback').hidden = true;
@@ -623,8 +904,11 @@ function renderDiscordPreview() {
       $('dcLargeFallback').hidden = false;
     }
 
-    if (isSafeHttpUrl(draft.smallImageUrl)) {
-      $('dcSmallImg').src = draft.smallImageUrl;
+    const customSmallUrl = isSafeHttpUrl(draft.smallImageUrl) ? draft.smallImageUrl.trim() : '';
+    if (customSmallUrl && customSmallUrl !== lastFailedSmallImgSrc) {
+      if ($('dcSmallImg').getAttribute('src') !== customSmallUrl) {
+        $('dcSmallImg').src = customSmallUrl;
+      }
       $('dcSmallImg').title = draft.smallImageText || '';
       $('dcSmallImg').hidden = false;
     } else {
@@ -653,7 +937,7 @@ function renderDiscordPreview() {
 
   $('dcStatusBadge').dataset.type = 'online';
   if (bannerEl) bannerEl.classList.remove('streaming');
-  const media = status?.activeMedia;
+  const media = resolveDisplayMediaClient(status?.activeMedia, settings);
   const platformKey = $('autoActivityPlatform').value || '';
   const customHeader = platformKey ? '' : $('autoActivityName').value.trim();
   const detectedSite = (media?.siteName || '').trim();
@@ -748,8 +1032,11 @@ function renderDiscordPreview() {
     $('dcState').textContent = '';
     $('dcState').hidden = true;
 
-    if (isSafeHttpUrl(media.coverUrl)) {
-      $('dcLargeImg').src = media.coverUrl;
+    const mediaCoverUrl = isSafeHttpUrl(media.coverUrl) ? media.coverUrl.trim() : '';
+    if (mediaCoverUrl && mediaCoverUrl !== lastFailedLargeImgSrc) {
+      if ($('dcLargeImg').getAttribute('src') !== mediaCoverUrl) {
+        $('dcLargeImg').src = mediaCoverUrl;
+      }
       $('dcLargeImg').hidden = false;
       $('dcLargeFallback').hidden = true;
     } else {
@@ -817,7 +1104,7 @@ function renderDiscordPreview() {
 }
 
 function renderDetectedMediaBox(status) {
-  const media = status?.activeMedia;
+  const media = resolveDisplayMediaClient(status?.activeMedia, state.settings);
   if (media?.isBrowsing && !media?.hasVideo) {
     $('detectedTitleVal').textContent = media.siteName || 'Catalog Page';
     $('detectedEpVal').textContent = 'Browsing catalog';
@@ -1424,12 +1711,13 @@ function populateForms(status, settings) {
   applyTheme(settings.theme || 'system');
   syncLegalConsentUI(settings);
 
+  const resolvedMedia = resolveDisplayMediaClient(status?.activeMedia, settings);
   $('connStatusText').dataset.state = status?.state || 'disconnected';
-  const activeVerb = getStatusVerbLabel(settings, status?.activeMedia);
+  const activeVerb = getStatusVerbLabel(settings, resolvedMedia);
   $('connStatusText').textContent =
-    status?.state === 'connected' && status?.activeMedia?.title && settings.mode === 'auto'
-      ? `${activeVerb}: ${status.activeMedia.title}`
-      : status?.state === 'connected' && status?.activeMedia?.isBrowsing && settings.mode === 'auto'
+    status?.state === 'connected' && resolvedMedia?.title && settings.mode === 'auto'
+      ? `${activeVerb}: ${resolvedMedia.title}`
+      : status?.state === 'connected' && resolvedMedia?.isBrowsing && settings.mode === 'auto'
       ? 'Browsing catalog'
       : status?.message || 'Disconnected';
   $('headerConnectBtn').textContent = status?.state === 'connected' ? 'Disconnect' : 'Connect';
@@ -1472,6 +1760,14 @@ function populateForms(status, settings) {
       : 'auto';
   }
   $('studioPausedTsMode').value = settings.pausedTimestampMode || 'hide';
+  if ($('studioAniListLang')) {
+    $('studioAniListLang').value = ALLOWED_ANILIST_TITLE_LANGS.has(settings.anilistTitleLanguage)
+      ? settings.anilistTitleLanguage
+      : 'romaji';
+  }
+  if ($('studioAutoFetchTitle')) {
+    $('studioAutoFetchTitle').checked = settings.autoFetchTitle !== false;
+  }
   $('studioAutoFetchCover').checked = settings.autoFetchCover !== false;
   $('studioShowProgress').checked = settings.showProgressBar !== false;
   $('studioClearPause').checked = Boolean(settings.clearOnPause);
@@ -1526,10 +1822,24 @@ function populateForms(status, settings) {
   // Sync Settings controls
   $('connAppId').value = settings.applicationId || '';
   $('connThemeSelect').value = settings.theme || 'system';
+  if ($('connIconThemeSelect')) {
+    $('connIconThemeSelect').value = ALLOWED_ICON_THEMES_CLIENT.has(settings.iconTheme)
+      ? settings.iconTheme
+      : 'auto';
+  }
+  syncActiveTabFavicon(settings.iconTheme || 'auto');
   $('connPausedTsMode').value = settings.pausedTimestampMode || 'hide';
+  if ($('connAniListLang')) {
+    $('connAniListLang').value = ALLOWED_ANILIST_TITLE_LANGS.has(settings.anilistTitleLanguage)
+      ? settings.anilistTitleLanguage
+      : 'romaji';
+  }
   $('extVersionBadge').textContent = `v${chrome.runtime.getManifest().version}`;
   $('connEnabled').checked = settings.enabled !== false;
   $('connAutoConnect').checked = settings.autoConnect !== false;
+  if ($('connAutoFetchTitle')) {
+    $('connAutoFetchTitle').checked = settings.autoFetchTitle !== false;
+  }
   $('connAutoFetchCover').checked = settings.autoFetchCover !== false;
   $('connShowProgress').checked = settings.showProgressBar !== false;
   $('connClearPause').checked = Boolean(settings.clearOnPause);
@@ -1766,6 +2076,8 @@ $('saveAutoSettingsBtn').addEventListener('click', async () => {
     autoActivityPlatform: autoPlatform,
     autoActivityType: $('autoActivityType')?.value || 'auto',
     pausedTimestampMode: $('studioPausedTsMode').value || 'hide',
+    anilistTitleLanguage: $('studioAniListLang')?.value || 'romaji',
+    autoFetchTitle: $('studioAutoFetchTitle') ? $('studioAutoFetchTitle').checked : true,
     autoFetchCover: $('studioAutoFetchCover').checked,
     showProgressBar: $('studioShowProgress').checked,
     clearOnPause: $('studioClearPause').checked,
@@ -1789,6 +2101,22 @@ $('autoActivityType')?.addEventListener('change', (e) => {
 });
 $('studioPausedTsMode').addEventListener('change', (e) => {
   saveSettingsPatch({ pausedTimestampMode: e.target.value || 'hide' });
+});
+$('studioAniListLang')?.addEventListener('change', (e) => {
+  const nextLang = ALLOWED_ANILIST_TITLE_LANGS.has(e.target.value) ? e.target.value : 'romaji';
+  if ($('connAniListLang')) {
+    $('connAniListLang').value = nextLang;
+    syncCustomSelect($('connAniListLang'));
+  }
+  renderDiscordPreview();
+  saveSettingsPatch({ anilistTitleLanguage: nextLang });
+});
+$('studioAutoFetchTitle')?.addEventListener('change', (e) => {
+  if ($('connAutoFetchTitle')) {
+    $('connAutoFetchTitle').checked = e.target.checked;
+  }
+  renderDiscordPreview();
+  saveSettingsPatch({ autoFetchTitle: e.target.checked });
 });
 $('studioAutoFetchCover').addEventListener('change', (e) => {
   saveSettingsPatch({ autoFetchCover: e.target.checked });
@@ -2040,11 +2368,27 @@ function setUpdateStatus(msg, isError = false) {
 $('connPausedTsMode').addEventListener('change', (e) => {
   saveSettingsPatch({ pausedTimestampMode: e.target.value || 'hide' });
 });
+$('connAniListLang')?.addEventListener('change', (e) => {
+  const nextLang = ALLOWED_ANILIST_TITLE_LANGS.has(e.target.value) ? e.target.value : 'romaji';
+  if ($('studioAniListLang')) {
+    $('studioAniListLang').value = nextLang;
+    syncCustomSelect($('studioAniListLang'));
+  }
+  renderDiscordPreview();
+  saveSettingsPatch({ anilistTitleLanguage: nextLang });
+});
 $('connEnabled').addEventListener('change', (e) => {
   saveSettingsPatch({ enabled: e.target.checked });
 });
 $('connAutoConnect').addEventListener('change', (e) => {
   saveSettingsPatch({ autoConnect: e.target.checked });
+});
+$('connAutoFetchTitle')?.addEventListener('change', (e) => {
+  if ($('studioAutoFetchTitle')) {
+    $('studioAutoFetchTitle').checked = e.target.checked;
+  }
+  renderDiscordPreview();
+  saveSettingsPatch({ autoFetchTitle: e.target.checked });
 });
 $('connAutoFetchCover').addEventListener('change', (e) => {
   saveSettingsPatch({ autoFetchCover: e.target.checked });
@@ -2085,18 +2429,31 @@ $('connWatchLinkUrl').addEventListener('change', (e) => {
   saveSettingsPatch({ watchLinkUrl: e.target.value.trim() });
 });
 
+$('connIconThemeSelect')?.addEventListener('change', (e) => {
+  const next = ALLOWED_ICON_THEMES_CLIENT.has(e.target.value) ? e.target.value : 'auto';
+  syncActiveTabFavicon(next);
+  saveSettingsPatch({ iconTheme: next });
+});
+
 $('saveConnBtn').addEventListener('click', async () => {
   const newToken = $('connToken').value.trim();
   $('connToken').value = '';
   if (newToken) {
     await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token: newToken });
   }
+  const iconThemeVal = ALLOWED_ICON_THEMES_CLIENT.has($('connIconThemeSelect')?.value)
+    ? $('connIconThemeSelect').value
+    : 'auto';
+  syncActiveTabFavicon(iconThemeVal);
   await saveSettingsPatch({
     applicationId: $('connAppId').value.trim(),
     theme: $('connThemeSelect').value || 'system',
+    iconTheme: iconThemeVal,
     pausedTimestampMode: $('connPausedTsMode').value || 'hide',
+    anilistTitleLanguage: $('connAniListLang')?.value || 'romaji',
     enabled: $('connEnabled').checked,
     autoConnect: $('connAutoConnect').checked,
+    autoFetchTitle: $('connAutoFetchTitle') ? $('connAutoFetchTitle').checked : true,
     autoFetchCover: $('connAutoFetchCover').checked,
     showProgressBar: $('connShowProgress').checked,
     clearOnPause: $('connClearPause').checked,
@@ -2545,8 +2902,11 @@ const EXPORTABLE_SETTINGS_KEYS = [
   'clearOnPause',
   'pausedTimestampMode',
   'autoFetchCover',
+  'autoFetchTitle',
+  'anilistTitleLanguage',
   'showBrowsingStatus',
   'theme',
+  'iconTheme',
   'mode',
   'autoActivityName',
   'autoActivityPlatform',
@@ -2795,6 +3155,7 @@ $('importSettingsFile')?.addEventListener('change', async (e) => {
       'showProgressBar',
       'clearOnPause',
       'autoFetchCover',
+      'autoFetchTitle',
       'showBrowsingStatus',
       'watchLinkEnabled',
       'showWatchButton',
@@ -2811,10 +3172,14 @@ $('importSettingsFile')?.addEventListener('change', async (e) => {
         patch[key] = sanitizeImportedAppId(val);
       } else if (key === 'theme') {
         if (['system', 'light', 'dark'].includes(val)) patch[key] = val;
+      } else if (key === 'iconTheme') {
+        if (['auto', 'dark', 'light', 'badge'].includes(val)) patch[key] = val;
       } else if (key === 'mode') {
         if (['auto', 'custom'].includes(val)) patch[key] = val;
       } else if (key === 'pausedTimestampMode') {
         if (['hide', 'line2', 'discord'].includes(val)) patch[key] = val;
+      } else if (key === 'anilistTitleLanguage') {
+        if (['romaji', 'english', 'native'].includes(val)) patch[key] = val;
       } else if (key === 'autoActivityType') {
         if (['auto', 'watching', 'listening'].includes(val)) patch[key] = val;
       } else if (key === 'autoActivityPlatform') {
@@ -2857,12 +3222,13 @@ $('importSettingsFile')?.addEventListener('change', async (e) => {
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'STATUS_BROADCAST') {
     state.status = msg.status;
+    const resolvedMedia = resolveDisplayMediaClient(msg.status?.activeMedia, state.settings);
     $('connStatusText').dataset.state = msg.status.state || 'disconnected';
-    const activeVerb = getStatusVerbLabel(state.settings, msg.status?.activeMedia);
+    const activeVerb = getStatusVerbLabel(state.settings, resolvedMedia);
     $('connStatusText').textContent =
-      msg.status?.state === 'connected' && msg.status?.activeMedia?.title && state.settings?.mode === 'auto'
-        ? `${activeVerb}: ${msg.status.activeMedia.title}`
-        : msg.status?.state === 'connected' && msg.status?.activeMedia?.isBrowsing && state.settings?.mode === 'auto'
+      msg.status?.state === 'connected' && resolvedMedia?.title && state.settings?.mode === 'auto'
+        ? `${activeVerb}: ${resolvedMedia.title}`
+        : msg.status?.state === 'connected' && resolvedMedia?.isBrowsing && state.settings?.mode === 'auto'
         ? 'Browsing catalog'
         : msg.status.message || 'Disconnected';
     $('headerConnectBtn').textContent = msg.status.state === 'connected' ? 'Disconnect' : 'Connect';
@@ -2973,8 +3339,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     'clearOnPause',
     'pausedTimestampMode',
     'autoFetchCover',
+    'autoFetchTitle',
+    'anilistTitleLanguage',
     'showBrowsingStatus',
     'theme',
+    'iconTheme',
     'mode',
     'autoActivityName',
     'autoActivityPlatform',

@@ -738,6 +738,31 @@ a.preview-btn-item:hover {
   text-decoration: underline;
 }
 
+.link-btn.update-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(79, 70, 229, 0.12);
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link-btn.update-ready::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.link-btn.update-ready:hover {
+  background: rgba(79, 70, 229, 0.2);
+  text-decoration: none;
+}
+
 .toggles-list {
   border-top: 1px solid var(--border);
   padding-top: 10px;

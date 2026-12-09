@@ -8,6 +8,8 @@ const KEEPALIVE_ALARM = 'represence-gateway-keepalive';
 const AUTO_LINK_ALARM = 'represence-autolink-poll';
 const UPDATE_CHECK_ALARM = 'represence-auto-update';
 const DEFAULT_APP_ID = '';
+const REPRESENCE_FALLBACK_LOGO_URL =
+  'https://raw.githubusercontent.com/TheoreticallyBryChen/Represence---Gemini-Version/main/public/represence-extension/icons/icon128.png';
 const GITHUB_OWNER = 'TheoreticallyBryChen';
 const GITHUB_REPO = 'Represence---Gemini-Version';
 const GITHUB_BRANCH = 'main';
@@ -21,7 +23,9 @@ const LEGACY_KEYSTORE_KEY_ID = 'master-aes-gcm-key';
 const ALLOWED_PLATFORMS = new Set(['', 'ps5', 'ps4', 'xbox']);
 const ALLOWED_AUTO_ACTIVITY_TYPES = new Set(['auto', 'watching', 'listening']);
 const ALLOWED_PAUSED_TS_MODES = new Set(['hide', 'line2', 'discord']);
+const ALLOWED_ANILIST_TITLE_LANGS = new Set(['romaji', 'english', 'native']);
 const ALLOWED_THEMES = new Set(['system', 'light', 'dark']);
+const ALLOWED_ICON_THEMES = new Set(['auto', 'dark', 'light', 'badge']);
 const LEGAL_CONSENT_VERSION = '2026-12-09';
 const PLATFORM_WIRE_NAMES = {
   ps5: 'PlayStation 5',
@@ -32,7 +36,9 @@ const PLATFORM_WIRE_NAMES = {
 const ACTION_LOGO_PATH =
   'M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z';
 
-let lastAppliedActionTheme = null;
+let lastAppliedActionIconKey = '';
+let cachedActionIconImageData = null;
+let lastOffscreenThemePollAt = 0;
 
 const DEFAULT_READABLE_BLOCKLIST = [
   'chrome://extensions*',
@@ -119,8 +125,11 @@ const DEFAULT_SETTINGS = {
   clearOnPause: false,
   pausedTimestampMode: 'hide', // 'hide' | 'line2' | 'discord'
   autoFetchCover: true,
+  autoFetchTitle: true,
+  anilistTitleLanguage: 'romaji', // 'romaji' | 'english' | 'native'
   showBrowsingStatus: false,
   theme: 'system', // 'system' | 'light' | 'dark'
+  iconTheme: 'auto', // 'auto' | 'dark' | 'light' | 'badge'
   mode: 'auto', // 'auto' | 'custom'
   autoActivityType: 'auto', // 'auto' | 'watching' | 'listening'
   autoActivityName: '',
@@ -220,6 +229,8 @@ let intentionalDisconnect = false;
 let receivedHello = false;
 let sentIdentify = false;
 
+let availableUpdateVersion = '';
+
 let gatewayStatus = {
   state: 'disconnected', // 'disconnected' | 'connecting' | 'connected' | 'error'
   message: 'Disconnected',
@@ -227,6 +238,8 @@ let gatewayStatus = {
   lastHeartbeatAt: null,
   lastPresenceSummary: null,
   activeMedia: null,
+  updateAvailable: false,
+  latestVersion: '',
 };
 
 // Per-tab merged media state
@@ -237,6 +250,7 @@ let presenceThrottleTimer = null;
 
 const memoryAssetCache = new Map();
 const memoryCoverCache = new Map();
+const memoryAniListMetaCache = new Map();
 
 // ---------------------------------------------------------------------------
 // AES-GCM Encrypted Token Storage (Web Crypto + IndexedDB Non-Extractable Key)
@@ -645,8 +659,12 @@ async function getSettings() {
   const pausedTimestampMode = ALLOWED_PAUSED_TS_MODES.has(stored.pausedTimestampMode)
     ? stored.pausedTimestampMode
     : 'hide';
+  const anilistTitleLanguage = ALLOWED_ANILIST_TITLE_LANGS.has(stored.anilistTitleLanguage)
+    ? stored.anilistTitleLanguage
+    : 'romaji';
 
   const theme = ALLOWED_THEMES.has(stored.theme) ? stored.theme : 'system';
+  const iconTheme = ALLOWED_ICON_THEMES.has(stored.iconTheme) ? stored.iconTheme : 'auto';
   const autoActivityType = ALLOWED_AUTO_ACTIVITY_TYPES.has(stored.autoActivityType)
     ? stored.autoActivityType
     : 'auto';
@@ -687,7 +705,11 @@ async function getSettings() {
     autoActivityName: resolvedAutoActivityName,
     autoActivityPlatform,
     pausedTimestampMode,
+    autoFetchCover: stored.autoFetchCover !== false,
+    autoFetchTitle: stored.autoFetchTitle !== false,
+    anilistTitleLanguage,
     theme,
+    iconTheme,
     manuallyDisconnected: Boolean(stored.manuallyDisconnected),
     applicationId: migratedAppId,
     watchLinkEnabled: stored.watchLinkEnabled !== false,
@@ -755,70 +777,207 @@ function broadcastStatus() {
     .catch(() => {});
 }
 
-function updateActionBadge(state) {
+function setAvailableUpdateState(latestVersion) {
+  const currentVersion = chrome.runtime.getManifest().version;
+  const cleanLatest = typeof latestVersion === 'string' ? latestVersion.replace(/^v/i, '').trim() : '';
+  const hasUpdate = Boolean(cleanLatest && isNewerVersion(cleanLatest, currentVersion));
+  const nextAvailable = hasUpdate ? cleanLatest : '';
+  const changed = availableUpdateVersion !== nextAvailable;
+
+  availableUpdateVersion = nextAvailable;
+  gatewayStatus = {
+    ...gatewayStatus,
+    updateAvailable: hasUpdate,
+    latestVersion: nextAvailable || currentVersion,
+  };
+
+  chrome.storage.local
+    .set({
+      availableUpdateVersion: nextAvailable,
+      lastUpdateCheckAt: Date.now(),
+    })
+    .catch(() => {});
+
+  updateActionBadge(gatewayStatus.state);
+  if (changed) {
+    broadcastStatus();
+  }
+}
+
+function updateActionBadge(state = gatewayStatus.state) {
   try {
     if (!chrome.action) return;
+    const currentVersion = chrome.runtime.getManifest().version;
+    const hasUpdate = Boolean(
+      availableUpdateVersion && isNewerVersion(availableUpdateVersion, currentVersion)
+    );
+    if (!hasUpdate && availableUpdateVersion) {
+      availableUpdateVersion = '';
+      chrome.storage.local.set({ availableUpdateVersion: '' }).catch(() => {});
+    }
+
+    if (chrome.action.setBadgeTextColor) {
+      chrome.action.setBadgeTextColor({ color: '#FFFFFF' }).catch(() => {});
+    }
+
+    if (state === 'error') {
+      chrome.action.setBadgeText({ text: 'ERR' });
+      chrome.action.setBadgeBackgroundColor({ color: '#DC2626' });
+      chrome.action.setTitle?.({
+        title: hasUpdate
+          ? `Represence — Connection Error (Update v${availableUpdateVersion} available)`
+          : 'Represence — Connection Error',
+      });
+      return;
+    }
+
+    if (hasUpdate) {
+      chrome.action.setBadgeText({ text: 'UPD' });
+      chrome.action.setBadgeBackgroundColor({ color: '#4F46E5' });
+      const statusSuffix =
+        state === 'connected'
+          ? 'Connected'
+          : state === 'connecting'
+          ? 'Connecting'
+          : 'Click to update';
+      chrome.action.setTitle?.({
+        title: `Represence — Update v${availableUpdateVersion} available (${statusSuffix})`,
+      });
+      return;
+    }
+
     if (state === 'connected') {
       chrome.action.setBadgeText({ text: 'ON' });
       chrome.action.setBadgeBackgroundColor({ color: '#16A34A' });
+      chrome.action.setTitle?.({ title: 'Represence — Connected' });
     } else if (state === 'connecting') {
       chrome.action.setBadgeText({ text: '...' });
       chrome.action.setBadgeBackgroundColor({ color: '#D97706' });
-    } else if (state === 'error') {
-      chrome.action.setBadgeText({ text: 'ERR' });
-      chrome.action.setBadgeBackgroundColor({ color: '#DC2626' });
+      chrome.action.setTitle?.({ title: 'Represence — Connecting...' });
     } else {
       chrome.action.setBadgeText({ text: '' });
+      chrome.action.setTitle?.({ title: 'Represence' });
     }
   } catch {
     // Ignore badge errors
   }
 }
 
-function buildActionIconImageData(isDark) {
+function buildActionIconImageData(isDark, iconTheme = 'auto') {
   if (typeof OffscreenCanvas !== 'function' || typeof Path2D !== 'function') {
     return null;
   }
+  const mode = ALLOWED_ICON_THEMES.has(iconTheme) ? iconTheme : 'auto';
+  const useLightLogo = mode === 'light' || (mode === 'auto' && Boolean(isDark));
+  const useBadge = mode === 'badge';
   const path = new Path2D(ACTION_LOGO_PATH);
   const sizes = [16, 32, 48];
   const imageData = {};
+
   for (const size of sizes) {
     const canvas = new OffscreenCanvas(size, size);
     const ctx = canvas.getContext('2d');
     if (!ctx) continue;
     ctx.clearRect(0, 0, size, size);
-    const pad = size * 0.06;
-    const drawScale = (size - pad * 2) / 308;
-    const offsetX = (size - 267 * drawScale) / 2;
-    const offsetY = (size - 308 * drawScale) / 2;
-    ctx.save();
-    ctx.translate(offsetX, offsetY);
-    ctx.scale(drawScale, drawScale);
-    const grad = ctx.createLinearGradient(-20.5282, 133.839, 267.472, 133.839);
-    if (isDark) {
-      grad.addColorStop(0, '#F4F4F5');
-      grad.addColorStop(1, '#D4D4D8');
+
+    if (useBadge) {
+      const r = Math.max(3, Math.round(size * 0.22));
+      const inset = 0.5;
+      const w = size - inset * 2;
+      const badgeFill = isDark ? '#F4F4F5' : '#18181B';
+      const badgeBorder = isDark ? 'rgba(9, 9, 11, 0.42)' : 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.roundRect(inset, inset, w, w, r);
+      ctx.fillStyle = badgeFill;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, size * 0.05);
+      ctx.strokeStyle = badgeBorder;
+      ctx.stroke();
+
+      const pad = size * 0.19;
+      const drawScale = (size - pad * 2) / 308;
+      const offsetX = (size - 267 * drawScale) / 2;
+      const offsetY = (size - 308 * drawScale) / 2;
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+      ctx.scale(drawScale, drawScale);
+      ctx.fillStyle = isDark ? '#09090B' : '#FFFFFF';
+      ctx.fill(path);
+      ctx.restore();
     } else {
-      grad.addColorStop(0, '#2A2A2A');
-      grad.addColorStop(1, '#000000');
+      const pad = size * 0.08;
+      const drawScale = (size - pad * 2) / 308;
+      const offsetX = (size - 267 * drawScale) / 2;
+      const offsetY = (size - 308 * drawScale) / 2;
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+      ctx.scale(drawScale, drawScale);
+
+      // Subtle contrasting outer halo ensures the mark stays readable across custom Chrome toolbar colors
+      ctx.lineWidth = size <= 16 ? 22 : 16;
+      ctx.lineJoin = 'miter';
+      ctx.strokeStyle = useLightLogo ? 'rgba(9, 9, 11, 0.88)' : 'rgba(255, 255, 255, 0.94)';
+      ctx.stroke(path);
+
+      const grad = ctx.createLinearGradient(-20.5282, 133.839, 267.472, 133.839);
+      if (useLightLogo) {
+        grad.addColorStop(0, '#FFFFFF');
+        grad.addColorStop(1, '#E4E4E7');
+      } else {
+        grad.addColorStop(0, '#27272A');
+        grad.addColorStop(1, '#000000');
+      }
+      ctx.fillStyle = grad;
+      ctx.fill(path);
+      ctx.restore();
     }
-    ctx.fillStyle = grad;
-    ctx.fill(path);
-    ctx.restore();
+
     imageData[size] = ctx.getImageData(0, 0, size, size);
   }
   return Object.keys(imageData).length > 0 ? imageData : null;
 }
 
-async function applyActionIconForTheme(isDark) {
+async function applyActionIconToOpenTabs(imageData, specificTabId = null) {
+  if (!chrome.action?.setIcon || !imageData) return;
+  if (typeof specificTabId === 'number') {
+    chrome.action.setIcon({ imageData, tabId: specificTabId }).catch(() => {});
+    return;
+  }
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (typeof tab?.id === 'number') {
+        chrome.action.setIcon({ imageData, tabId: tab.id }).catch(() => {});
+      }
+    }
+  } catch {
+    // Ignore tab icon enumeration errors
+  }
+}
+
+async function applyActionIconForTheme(isDark, iconThemeOverride = null, { force = false } = {}) {
   const dark = Boolean(isDark);
-  if (lastAppliedActionTheme === dark) return;
+  let resolvedIconTheme = ALLOWED_ICON_THEMES.has(iconThemeOverride) ? iconThemeOverride : '';
+  if (!resolvedIconTheme) {
+    try {
+      const stored = await chrome.storage.local.get(['iconTheme']);
+      resolvedIconTheme = ALLOWED_ICON_THEMES.has(stored.iconTheme) ? stored.iconTheme : 'auto';
+    } catch {
+      resolvedIconTheme = 'auto';
+    }
+  }
+  const key = `${resolvedIconTheme}:${dark}`;
+  if (!force && lastAppliedActionIconKey === key && cachedActionIconImageData) {
+    return;
+  }
   try {
     if (!chrome.action?.setIcon) return;
-    const imageData = buildActionIconImageData(dark);
+    const imageData = buildActionIconImageData(dark, resolvedIconTheme);
     if (!imageData) return;
+    cachedActionIconImageData = imageData;
+    lastAppliedActionIconKey = key;
     await chrome.action.setIcon({ imageData });
-    lastAppliedActionTheme = dark;
+    await applyActionIconToOpenTabs(imageData);
     chrome.storage.local.set({ chromePrefersDark: dark }).catch(() => {});
   } catch {
     // Ignore icon rendering failures
@@ -827,17 +986,70 @@ async function applyActionIconForTheme(isDark) {
 
 async function initActionIconFromStorage() {
   try {
-    const { chromePrefersDark } = await chrome.storage.local.get(['chromePrefersDark']);
-    if (typeof chromePrefersDark === 'boolean') {
-      await applyActionIconForTheme(chromePrefersDark);
+    const {
+      chromePrefersDark,
+      iconTheme,
+      availableUpdateVersion: storedUpdateVer,
+    } = await chrome.storage.local.get([
+      'chromePrefersDark',
+      'iconTheme',
+      'availableUpdateVersion',
+    ]);
+    const currentVersion = chrome.runtime.getManifest().version;
+    const cleanStored =
+      typeof storedUpdateVer === 'string' ? storedUpdateVer.replace(/^v/i, '').trim() : '';
+    if (cleanStored && isNewerVersion(cleanStored, currentVersion)) {
+      availableUpdateVersion = cleanStored;
+      gatewayStatus = {
+        ...gatewayStatus,
+        updateAvailable: true,
+        latestVersion: cleanStored,
+      };
+    } else {
+      availableUpdateVersion = '';
+      if (cleanStored) {
+        chrome.storage.local.set({ availableUpdateVersion: '' }).catch(() => {});
+      }
+    }
+    updateActionBadge(gatewayStatus.state);
+
+    const resolvedTheme = ALLOWED_ICON_THEMES.has(iconTheme) ? iconTheme : 'auto';
+    if (typeof chromePrefersDark === 'boolean' || resolvedTheme !== 'auto') {
+      await applyActionIconForTheme(Boolean(chromePrefersDark), resolvedTheme);
     }
   } catch {
     // Ignore
   }
 }
 
-async function ensureThemeSyncFromOffscreen() {
+async function maybeCheckForUpdateNotification({ force = false } = {}) {
   try {
+    const existingAlarm = await chrome.alarms.get(UPDATE_CHECK_ALARM).catch(() => null);
+    if (!existingAlarm) {
+      chrome.alarms.create(UPDATE_CHECK_ALARM, { periodInMinutes: 60 });
+    }
+    const { lastUpdateCheckAt } = await chrome.storage.local.get(['lastUpdateCheckAt']);
+    const elapsed = Date.now() - Number(lastUpdateCheckAt || 0);
+    if (!force && elapsed < 60 * 60 * 1000) {
+      return;
+    }
+    await checkGitHubForUpdate();
+  } catch {
+    // Ignore
+  }
+}
+
+async function ensureThemeSyncFromOffscreen({ forcePoll = false } = {}) {
+  try {
+    const now = Date.now();
+    const offscreenAlive = await hasOffscreenContext();
+    if (!offscreenAlive && !forcePoll) {
+      return;
+    }
+    if (!offscreenAlive && now - lastOffscreenThemePollAt < 4000) {
+      return;
+    }
+    lastOffscreenThemePollAt = now;
     const res = await sendToOffscreen({ type: 'OFFSCREEN_GET_THEME' }, 2);
     if (typeof res?.isDark === 'boolean') {
       await applyActionIconForTheme(res.isDark);
@@ -848,6 +1060,8 @@ async function ensureThemeSyncFromOffscreen() {
 }
 
 initActionIconFromStorage().catch(() => {});
+ensureThemeSyncFromOffscreen({ forcePoll: true }).catch(() => {});
+maybeCheckForUpdateNotification().catch(() => {});
 
 function setStatus(patch) {
   gatewayStatus = { ...gatewayStatus, ...patch };
@@ -897,6 +1111,47 @@ function sanitizePublicUrl(rawUrl) {
   }
 }
 
+const verifiedExternalAssetPaths = new Set();
+
+async function isExternalAssetLoadableByDiscord(mpAsset) {
+  if (!mpAsset || typeof mpAsset !== 'string' || !mpAsset.startsWith('mp:external/')) {
+    return true;
+  }
+  if (verifiedExternalAssetPaths.has(mpAsset)) {
+    return true;
+  }
+  const proxyUrl = `https://media.discordapp.net/${mpAsset.slice(3)}`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3500);
+  try {
+    let res = await fetch(proxyUrl, {
+      method: 'HEAD',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (res.status === 405 || res.status === 501) {
+      res = await fetch(proxyUrl, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+    }
+    if (!res.ok) {
+      return false;
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType && !contentType.startsWith('image/')) {
+      return false;
+    }
+    verifiedExternalAssetPaths.add(mpAsset);
+    return true;
+  } catch {
+    return true;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function resolveExternalAsset(rawUrl, appId, token) {
   if (!rawUrl || typeof rawUrl !== 'string') return undefined;
   const trimmed = rawUrl.trim();
@@ -911,14 +1166,23 @@ async function resolveExternalAsset(rawUrl, appId, token) {
 
   const cacheKey = `${appId}:${trimmed}`;
   if (memoryAssetCache.has(cacheKey)) {
-    return memoryAssetCache.get(cacheKey);
+    const cachedMp = memoryAssetCache.get(cacheKey);
+    if (trimmed === REPRESENCE_FALLBACK_LOGO_URL || (await isExternalAssetLoadableByDiscord(cachedMp))) {
+      return cachedMp;
+    }
+    memoryAssetCache.delete(cacheKey);
   }
 
   try {
     const { assetCache = {} } = await chrome.storage.local.get('assetCache');
     if (assetCache[cacheKey]) {
-      memoryAssetCache.set(cacheKey, assetCache[cacheKey]);
-      return assetCache[cacheKey];
+      const storedMp = assetCache[cacheKey];
+      if (trimmed === REPRESENCE_FALLBACK_LOGO_URL || (await isExternalAssetLoadableByDiscord(storedMp))) {
+        memoryAssetCache.set(cacheKey, storedMp);
+        return storedMp;
+      }
+      delete assetCache[cacheKey];
+      await chrome.storage.local.set({ assetCache }).catch(() => {});
     }
   } catch {
     // Ignore
@@ -946,6 +1210,10 @@ async function resolveExternalAsset(rawUrl, appId, token) {
       const mpAsset = data[0].external_asset_path.startsWith('mp:')
         ? data[0].external_asset_path
         : `mp:${data[0].external_asset_path}`;
+
+      if (trimmed !== REPRESENCE_FALLBACK_LOGO_URL && !(await isExternalAssetLoadableByDiscord(mpAsset))) {
+        return undefined;
+      }
 
       memoryAssetCache.set(cacheKey, mpAsset);
       try {
@@ -979,24 +1247,225 @@ function isLowQualityOrGenericCover(url) {
   );
 }
 
-async function fetchMediaCoverFromAniList(rawTitle) {
+function cleanSeriesTitle(rawTitle, siteName = '') {
   if (!rawTitle || typeof rawTitle !== 'string') return '';
-  const cleaned = rawTitle
-    .replace(/\((?:sub|dub|uncensored)\)/gi, '')
+  let cleaned = rawTitle
+    .replace(/^\s*\(\d+\+?\)\s*/g, '')
+    .replace(/^\s*Watch\s+(?:Online\s+)?/i, '')
+    .replace(
+      /\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube|AllAnime).*$/i,
+      ''
+    )
+    .replace(/\s*(?:Episode|Ep\.?)\s*\d+.*$/i, '')
+    .replace(/\s+online\s+free.*$/i, '')
+    .replace(/\s+English\s+(?:Sub|Dub).*$/i, '');
+
+  if (siteName && siteName.length >= 2) {
+    const escapedSite = siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    cleaned = cleaned.replace(
+      new RegExp(`\\s*[-–|•:]\\s*${escapedSite}(?:\\s*[-–|•:].*)?$`, 'i'),
+      ''
+    );
+  }
+
+  return cleaned
+    .replace(/\s*[-–|•]\s*Watch\s+(?:Free|Online).*$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function normalizeComparableTitle(val) {
+  return String(val || '')
+    .toLowerCase()
+    .replace(/^\s*watch\s+/i, '')
+    .replace(/[\s\-–—:|·•'"`~!@#$%^&*()_+=\[\]{};,.<>?/\\]+/g, ' ')
+    .trim();
+}
+
+function cleanEpisodeTitle(rawEpTitle, episodeNum = '', candidateSeriesTitles = []) {
+  if (!rawEpTitle || typeof rawEpTitle !== 'string') return '';
+  let cleaned = rawEpTitle.replace(/\s+/g, ' ').trim();
   if (!cleaned) return '';
 
-  const cacheKey = cleaned.toLowerCase();
-  if (memoryCoverCache.has(cacheKey)) {
-    return memoryCoverCache.get(cacheKey) || '';
+  const epStr = String(episodeNum || '').trim();
+  const escapedEp = epStr ? epStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+
+  if (escapedEp) {
+    cleaned = cleaned
+      .replace(
+        new RegExp(
+          `^(?:S\\d+\\s*[-–:.]?\\s*)?(?:Episode|Ep\\.?|E)\\s*0*${escapedEp}(?:\\s*[-–|:·—]+\\s*|\\s+|$)`,
+          'i'
+        ),
+        ''
+      )
+      .replace(
+        new RegExp(
+          `(?:\\s*[-–|:·—]+\\s*|\\s+)(?:S\\d+\\s*[-–:.]?\\s*)?(?:Episode|Ep\\.?|E)\\s*0*${escapedEp}\\s*$`,
+          'i'
+        ),
+        ''
+      )
+      .trim();
+    if (new RegExp(`^0*${escapedEp}$`, 'i').test(cleaned)) {
+      return '';
+    }
+  }
+
+  if (/^(?:Episode|Ep\.?)\s*\d+\s*$/i.test(cleaned)) {
+    return '';
+  }
+
+  cleaned = cleaned.replace(/^[-–|:·—\s]+|[-–|:·—\s]+$/g, '').trim();
+  if (!cleaned) return '';
+
+  const seriesNorms = [];
+  for (const rawCandidate of candidateSeriesTitles || []) {
+    const strCand = String(rawCandidate || '').trim();
+    if (!strCand) continue;
+    const norm = normalizeComparableTitle(strCand);
+    if (!norm) continue;
+    seriesNorms.push(norm);
+    const colonIdx = strCand.search(/\s*(?:\.:|:|\s[-–|]\s)/);
+    if (colonIdx > 4) {
+      const subNorm = normalizeComparableTitle(strCand.slice(0, colonIdx));
+      if (subNorm) seriesNorms.push(subNorm);
+    }
+  }
+
+  const epNorm = normalizeComparableTitle(cleaned);
+  if (!epNorm) return '';
+
+  const epWords = epNorm.split(/\s+/).filter(Boolean);
+
+  for (const sNorm of seriesNorms) {
+    if (epNorm === sNorm) return '';
+    if (epNorm.length >= 10 && sNorm.startsWith(epNorm)) return '';
+    if (sNorm.length >= 10 && epNorm.startsWith(sNorm)) {
+      const remainder = epNorm.slice(sNorm.length).trim();
+      if (!remainder) return '';
+    }
+    if (epWords.length >= 4) {
+      const sWordSet = new Set(sNorm.split(/\s+/).filter((w) => w.length >= 2));
+      const sigEpWords = epWords.filter((w) => w.length >= 2);
+      if (sigEpWords.length >= 3) {
+        const matches = sigEpWords.filter((w) => sWordSet.has(w)).length;
+        if (matches / sigEpWords.length >= 0.7) {
+          return '';
+        }
+      }
+    }
+  }
+
+  for (const rawCandidate of candidateSeriesTitles || []) {
+    const cand = cleanSeriesTitle(String(rawCandidate || ''));
+    const candidatesToStrip = [cand];
+    const colonIdx = cand.search(/\s*(?:\.:|:|\s[-–|]\s)/);
+    if (colonIdx >= 8) {
+      candidatesToStrip.push(cand.slice(0, colonIdx).trim());
+    }
+    for (const prefixCand of candidatesToStrip) {
+      if (prefixCand.length < 4) continue;
+      const esc = prefixCand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const strippedPrefix = cleaned
+        .replace(new RegExp(`^${esc}\\s*[-–|:·—]+\\s*`, 'i'), '')
+        .trim();
+      if (strippedPrefix !== cleaned) {
+        cleaned = strippedPrefix;
+        break;
+      }
+    }
+  }
+
+  return cleaned;
+}
+
+function pickAniListTitle(titles, preferredLang = 'romaji', fallbackTitle = '') {
+  const cleanFallback = cleanSeriesTitle(fallbackTitle || '');
+  if (!titles || typeof titles !== 'object') {
+    return cleanFallback;
+  }
+  const romaji = typeof titles.romaji === 'string' ? titles.romaji.trim() : '';
+  const english = typeof titles.english === 'string' ? titles.english.trim() : '';
+  const nativeTitle = typeof titles.native === 'string' ? titles.native.trim() : '';
+  const lang = ALLOWED_ANILIST_TITLE_LANGS.has(preferredLang) ? preferredLang : 'romaji';
+
+  if (lang === 'native') {
+    return nativeTitle || romaji || english || cleanFallback;
+  }
+  if (lang === 'english') {
+    return english || romaji || nativeTitle || cleanFallback;
+  }
+  return romaji || english || nativeTitle || cleanFallback;
+}
+
+function buildAniListSearchCandidates(rawTitle) {
+  const base = cleanSeriesTitle(String(rawTitle || ''))
+    .replace(/\((?:sub|dub|uncensored)\)/gi, '')
+    .replace(/\.\.\.+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!base) return [];
+
+  const candidates = [base];
+  const sepIdx = base.search(/\s*(?:\.:|:|\s+[-–—]\s+)/);
+  if (sepIdx >= 4) {
+    const prefix = base.slice(0, sepIdx).replace(/[.:]+$/, '').trim();
+    if (prefix.length >= 4 && prefix.toLowerCase() !== base.toLowerCase()) {
+      candidates.push(prefix);
+    }
+  }
+  return Array.from(new Set(candidates));
+}
+
+function syncMediaPresentation(media, settings) {
+  if (!media) return media;
+  const rawTitle = cleanSeriesTitle(media.rawTitle || media.title || '', media.siteName || '');
+  const allowAutoTitle = settings?.autoFetchTitle !== false;
+  const lang = ALLOWED_ANILIST_TITLE_LANGS.has(settings?.anilistTitleLanguage)
+    ? settings.anilistTitleLanguage
+    : 'romaji';
+
+  let displayTitle = rawTitle;
+  if (allowAutoTitle && isAnimeLikelyMedia({ ...media, title: rawTitle }) && media.anilistTitles) {
+    displayTitle = pickAniListTitle(media.anilistTitles, lang, rawTitle) || rawTitle;
+  }
+
+  const candidateSeriesTitles = [
+    media.rawTitle,
+    rawTitle,
+    displayTitle,
+    media.anilistTitles?.romaji,
+    media.anilistTitles?.english,
+    media.anilistTitles?.native,
+    ...(Array.isArray(media.anilistSynonyms) ? media.anilistSynonyms : []),
+  ].filter(Boolean);
+
+  const rawEpTitle =
+    media.rawEpisodeTitle !== undefined ? media.rawEpisodeTitle : media.episodeTitle || '';
+  const displayEpTitle = cleanEpisodeTitle(rawEpTitle, media.episode || '', candidateSeriesTitles);
+
+  media.rawTitle = rawTitle;
+  media.title = displayTitle;
+  media.rawEpisodeTitle = rawEpTitle;
+  media.episodeTitle = displayEpTitle;
+  return media;
+}
+
+async function fetchMediaMetadataFromAniList(rawTitle) {
+  const candidates = buildAniListSearchCandidates(rawTitle);
+  if (candidates.length === 0) return null;
+
+  const cacheKey = candidates[0].toLowerCase();
+  if (memoryAniListMetaCache.has(cacheKey)) {
+    return memoryAniListMetaCache.get(cacheKey);
   }
 
   try {
-    const { coverCache = {} } = await chrome.storage.local.get('coverCache');
-    if (coverCache[cacheKey]) {
-      memoryCoverCache.set(cacheKey, coverCache[cacheKey]);
-      return coverCache[cacheKey];
+    const { anilistMetaCache = {} } = await chrome.storage.local.get('anilistMetaCache');
+    if (anilistMetaCache[cacheKey]) {
+      memoryAniListMetaCache.set(cacheKey, anilistMetaCache[cacheKey]);
+      return anilistMetaCache[cacheKey];
     }
   } catch {
     // Ignore
@@ -1005,6 +1474,12 @@ async function fetchMediaCoverFromAniList(rawTitle) {
   const query = `
     query ($search: String) {
       Media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
+        title {
+          romaji
+          english
+          native
+        }
+        synonyms
         coverImage {
           extraLarge
           large
@@ -1013,42 +1488,67 @@ async function fetchMediaCoverFromAniList(rawTitle) {
     }
   `;
 
-  try {
-    const res = await fetch(ANILIST_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        query,
-        variables: { search: cleaned },
-      }),
-    });
+  let allRequestsOk = true;
+  for (const searchTerm of candidates) {
+    try {
+      const res = await fetch(ANILIST_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          query,
+          variables: { search: searchTerm },
+        }),
+      });
 
-    if (!res.ok) return '';
-    const json = await res.json();
-    const cover =
-      json?.data?.Media?.coverImage?.extraLarge ||
-      json?.data?.Media?.coverImage?.large ||
-      '';
+      if (!res.ok) {
+        allRequestsOk = false;
+        continue;
+      }
+      const json = await res.json();
+      const mediaObj = json?.data?.Media;
+      if (!mediaObj) continue;
 
-    memoryCoverCache.set(cacheKey, cover || null);
-    if (cover) {
+      const meta = {
+        titles: {
+          romaji: mediaObj.title?.romaji || '',
+          english: mediaObj.title?.english || '',
+          native: mediaObj.title?.native || '',
+        },
+        synonyms: Array.isArray(mediaObj.synonyms) ? mediaObj.synonyms.slice(0, 8) : [],
+        coverUrl: mediaObj.coverImage?.extraLarge || mediaObj.coverImage?.large || '',
+      };
+
+      memoryAniListMetaCache.set(cacheKey, meta);
+      if (meta.coverUrl) {
+        memoryCoverCache.set(cacheKey, meta.coverUrl);
+      }
       try {
-        const { coverCache = {} } = await chrome.storage.local.get('coverCache');
-        const keys = Object.keys(coverCache);
-        if (keys.length > 80) delete coverCache[keys[0]];
-        coverCache[cacheKey] = cover;
-        await chrome.storage.local.set({ coverCache });
+        const { anilistMetaCache = {} } = await chrome.storage.local.get('anilistMetaCache');
+        const keys = Object.keys(anilistMetaCache);
+        if (keys.length > 80) delete anilistMetaCache[keys[0]];
+        anilistMetaCache[cacheKey] = meta;
+        await chrome.storage.local.set({ anilistMetaCache });
       } catch {
         // Ignore
       }
+      return meta;
+    } catch {
+      allRequestsOk = false;
     }
-    return cover;
-  } catch {
-    return '';
   }
+
+  if (allRequestsOk) {
+    memoryAniListMetaCache.set(cacheKey, null);
+  }
+  return null;
+}
+
+async function fetchMediaCoverFromAniList(rawTitle) {
+  const meta = await fetchMediaMetadataFromAniList(rawTitle);
+  return meta?.coverUrl || '';
 }
 
 // ---------------------------------------------------------------------------
@@ -1715,6 +2215,32 @@ async function buildAutoPresenceActivity(settings) {
     : '';
   const customHeader = (settings.autoActivityName || '').trim();
   const detectedSite = (media.siteName || inferSiteNameFromUrl(media.pageUrl) || '').trim();
+
+  // Ensure AniList metadata (title language preference & fallback cover) is fetched for anime
+  const rawQueryKey = cleanSeriesTitle(
+    media.rawTitle || media.title || '',
+    detectedSite
+  ).toLowerCase();
+  const isAnime = isAnimeLikelyMedia(media);
+  const allowAniListTitle = settings.autoFetchTitle !== false && isAnime;
+  const allowAniListCover = settings.autoFetchCover !== false && isAnime;
+
+  if (rawQueryKey && isAnime && (allowAniListTitle || allowAniListCover)) {
+    if (media.anilistFetchedFor !== rawQueryKey) {
+      const anilistMeta = await fetchMediaMetadataFromAniList(media.rawTitle || media.title);
+      media.anilistFetchedFor = rawQueryKey;
+      if (anilistMeta) {
+        media.anilistTitles = anilistMeta.titles;
+        media.anilistSynonyms = anilistMeta.synonyms;
+        media.anilistCoverUrl = anilistMeta.coverUrl || '';
+      }
+    }
+  }
+
+  syncMediaPresentation(media, settings);
+  tabMediaMap.set(activeTrackedTabId, media);
+  setStatus({ activeMedia: media });
+
   const wireActivityName = resolveWireActivityName({
     customName: customHeader,
     platform,
@@ -1760,9 +2286,20 @@ async function buildAutoPresenceActivity(settings) {
       browseActivity.platform = platform;
     }
 
-    if (userAppId && activeMediaUrl) {
+    if (userAppId) {
       browseActivity.application_id = userAppId;
-      if (settings.showWatchButton !== false) {
+      const browseFallbackLogo = await resolveExternalAsset(
+        REPRESENCE_FALLBACK_LOGO_URL,
+        userAppId,
+        token
+      );
+      if (browseFallbackLogo) {
+        browseActivity.assets = {
+          large_image: browseFallbackLogo,
+          large_text: truncateText(wireActivityName || 'Represence', 128),
+        };
+      }
+      if (activeMediaUrl && settings.showWatchButton !== false) {
         browseActivity.buttons = ['Open Page'];
         browseActivity.metadata = { button_urls: [activeMediaUrl] };
       }
@@ -1869,11 +2406,11 @@ async function buildAutoPresenceActivity(settings) {
   }
   // When pausedMode is 'line2', omit activity.timestamps completely so only Line 2 shows the paused range.
 
-  // External cover art resolution (AniList fallback restricted to anime content)
+  // External cover art resolution (AniList fallback + Represence logo fallback instead of Discord '?')
   let coverUrl = media.coverUrl || '';
-  const allowAniListFallback = settings.autoFetchCover !== false && isAnimeLikelyMedia(media);
-  if (allowAniListFallback && isLowQualityOrGenericCover(coverUrl)) {
-    const fetchedCover = await fetchMediaCoverFromAniList(media.title);
+  if (allowAniListCover && isLowQualityOrGenericCover(coverUrl)) {
+    const fetchedCover =
+      media.anilistCoverUrl || (await fetchMediaCoverFromAniList(media.rawTitle || media.title));
     if (fetchedCover) {
       coverUrl = fetchedCover;
       media.coverUrl = fetchedCover;
@@ -1885,8 +2422,9 @@ async function buildAutoPresenceActivity(settings) {
   let resolvedLarge = undefined;
   if (coverUrl && userAppId) {
     resolvedLarge = await resolveExternalAsset(coverUrl, userAppId, token);
-    if (!resolvedLarge && allowAniListFallback) {
-      const fallbackCover = await fetchMediaCoverFromAniList(media.title);
+    if (!resolvedLarge && allowAniListCover) {
+      const fallbackCover =
+        media.anilistCoverUrl || (await fetchMediaCoverFromAniList(media.rawTitle || media.title));
       if (fallbackCover && fallbackCover !== coverUrl) {
         resolvedLarge = await resolveExternalAsset(fallbackCover, userAppId, token);
         if (resolvedLarge) {
@@ -1899,6 +2437,10 @@ async function buildAutoPresenceActivity(settings) {
     }
   }
 
+  if (userAppId && !resolvedLarge) {
+    resolvedLarge = await resolveExternalAsset(REPRESENCE_FALLBACK_LOGO_URL, userAppId, token);
+  }
+
   if (userAppId) {
     activity.application_id = userAppId;
   }
@@ -1906,7 +2448,7 @@ async function buildAutoPresenceActivity(settings) {
   if (userAppId && resolvedLarge) {
     activity.assets = {
       large_image: resolvedLarge,
-      large_text: truncateText(media.title, 128),
+      large_text: truncateText(media.title || 'Represence', 128),
       ...(linkCover ? { large_url: resolvedWatchUrl } : {}),
     };
   }
@@ -1981,6 +2523,9 @@ async function buildCustomActivity(settings) {
   if (custom.largeImageUrl?.trim() && userAppId) {
     resolvedLarge = await resolveExternalAsset(custom.largeImageUrl, userAppId, token);
   }
+  if (!resolvedLarge && userAppId) {
+    resolvedLarge = await resolveExternalAsset(REPRESENCE_FALLBACK_LOGO_URL, userAppId, token);
+  }
   let resolvedSmall = undefined;
   if (custom.smallImageUrl?.trim() && userAppId) {
     resolvedSmall = await resolveExternalAsset(custom.smallImageUrl, userAppId, token);
@@ -1993,9 +2538,7 @@ async function buildCustomActivity(settings) {
     const safeLargeLinkUrl = sanitizePublicUrl(custom.largeImageLinkUrl);
     if (resolvedLarge) {
       assets.large_image = resolvedLarge;
-      if (custom.largeImageText?.trim()) {
-        assets.large_text = truncateText(custom.largeImageText, 128);
-      }
+      assets.large_text = truncateText(custom.largeImageText?.trim() || 'Represence', 128);
       if (safeLargeLinkUrl) {
         assets.large_url = safeLargeLinkUrl;
       }
@@ -2300,7 +2843,10 @@ chrome.runtime.onInstalled.addListener(async (details) => {
       connectGateway();
     }
   }
-  ensureThemeSyncFromOffscreen().catch(() => {});
+  ensureThemeSyncFromOffscreen({ forcePoll: true }).catch(() => {});
+  setTimeout(() => {
+    maybeCheckForUpdateNotification({ force: true }).catch(() => {});
+  }, 5000);
 });
 
 chrome.runtime.onStartup.addListener(async () => {
@@ -2321,7 +2867,7 @@ chrome.runtime.onStartup.addListener(async () => {
       connectGateway();
     }
   }
-  ensureThemeSyncFromOffscreen().catch(() => {});
+  ensureThemeSyncFromOffscreen({ forcePoll: true }).catch(() => {});
   setTimeout(() => {
     attemptSilentAutoUpdate().catch(() => {});
   }, 8000);
@@ -2355,8 +2901,21 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
 });
 
+if (chrome.windows?.onFocusChanged) {
+  chrome.windows.onFocusChanged.addListener((windowId) => {
+    if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+    ensureThemeSyncFromOffscreen({ forcePoll: true }).catch(() => {});
+  });
+}
+
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   try {
+    if (cachedActionIconImageData) {
+      applyActionIconToOpenTabs(cachedActionIconImageData, tabId).catch(() => {});
+    } else {
+      initActionIconFromStorage().catch(() => {});
+    }
+    ensureThemeSyncFromOffscreen({ forcePoll: true }).catch(() => {});
     const settings = await getSettings();
     if (!settings.legalConsentAccepted) return;
     const tab = await chrome.tabs.get(tabId);
@@ -2480,7 +3039,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message?.type === 'CHROME_THEME_CHANGED') {
     if (!isTrustedExtensionSender(sender)) return false;
-    applyActionIconForTheme(Boolean(message.isDark)).catch(() => {});
+    applyActionIconForTheme(Boolean(message.isDark), null, { force: true }).catch(() => {});
     sendResponse({ ok: true });
     return false;
   }
@@ -2521,26 +3080,47 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       const now = Date.now();
+      const siteName =
+        isTopFrame && incoming.siteName !== undefined
+          ? incoming.siteName
+          : existing.siteName || inferSiteNameFromUrl(pageUrl) || '';
+      const rawTitleInput =
+        isTopFrame && incoming.title ? incoming.title : existing.rawTitle || existing.title || incoming.title || '';
+      const cleanedRawTitle = cleanSeriesTitle(rawTitleInput, siteName);
+      const titleChanged =
+        Boolean(cleanedRawTitle) &&
+        Boolean(existing.rawTitle) &&
+        cleanedRawTitle.toLowerCase() !== existing.rawTitle.toLowerCase();
+      const rawEpTitleInput = isTopFrame
+        ? incoming.episodeTitle ?? existing.rawEpisodeTitle ?? existing.episodeTitle ?? ''
+        : existing.rawEpisodeTitle ?? existing.episodeTitle ?? '';
+      const nextEpisode =
+        isTopFrame && incoming.episode !== undefined
+          ? incoming.episode
+          : existing.episode || incoming.episode || '';
+
       const merged = {
         ...existing,
         pageUrl,
-        siteName:
-          isTopFrame && incoming.siteName !== undefined
-            ? incoming.siteName
-            : existing.siteName || inferSiteNameFromUrl(pageUrl) || '',
-        title: isTopFrame && incoming.title ? incoming.title : existing.title || incoming.title || '',
-        episode: isTopFrame && incoming.episode !== undefined ? incoming.episode : existing.episode || incoming.episode || '',
-        episodeTitle: isTopFrame
-          ? incoming.episodeTitle ?? existing.episodeTitle ?? ''
-          : existing.episodeTitle || '',
+        siteName,
+        rawTitle: cleanedRawTitle,
+        title: cleanedRawTitle,
+        episode: nextEpisode,
+        rawEpisodeTitle: rawEpTitleInput,
+        episodeTitle: rawEpTitleInput,
         coverUrl: isTopFrame && incoming.coverUrl ? incoming.coverUrl : existing.coverUrl || incoming.coverUrl || '',
         mediaType:
           isTopFrame && incoming.mediaType
             ? incoming.mediaType
             : existing.mediaType || incoming.mediaType || 'video',
+        anilistTitles: titleChanged ? null : existing.anilistTitles || null,
+        anilistSynonyms: titleChanged ? [] : existing.anilistSynonyms || [],
+        anilistCoverUrl: titleChanged ? '' : existing.anilistCoverUrl || '',
+        anilistFetchedFor: titleChanged ? '' : existing.anilistFetchedFor || '',
         startedAt: existing.startedAt || now,
         updatedAt: now,
       };
+      syncMediaPresentation(merged, settings);
 
       if (isTopFrame) {
         merged.isBrowsing = Boolean(incoming.isBrowsing && !incoming.hasVideo);
@@ -2787,6 +3367,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'GET_STATUS': {
+        ensureThemeSyncFromOffscreen({ forcePoll: true }).catch(() => {});
         const settings = await getSettings();
         sendResponse({
           status: gatewayStatus,
@@ -2930,6 +3511,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       case 'SETTINGS_UPDATED': {
         const settings = await getSettings();
+        const storedTheme = await chrome.storage.local.get(['chromePrefersDark']).catch(() => ({}));
+        applyActionIconForTheme(Boolean(storedTheme?.chromePrefersDark), settings.iconTheme, {
+          force: true,
+        }).catch(() => {});
+        ensureThemeSyncFromOffscreen({ forcePoll: true }).catch(() => {});
         if (!settings.legalConsentAccepted) {
           resetRuntimeMediaState();
           disconnectGateway('Accept Terms & Privacy to start', true);
@@ -2942,6 +3528,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             if (activeTrackedTabId === tabId) {
               activeTrackedTabId = null;
             }
+          } else {
+            syncMediaPresentation(media, settings);
+            tabMediaMap.set(tabId, media);
           }
         }
         const currentTracked = activeTrackedTabId !== null ? tabMediaMap.get(activeTrackedTabId) : null;
@@ -2956,6 +3545,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           setStatus({
             activeMedia: activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null,
           });
+        } else if (currentTracked) {
+          setStatus({ activeMedia: currentTracked });
         }
         if (settings.mode === 'auto') {
           await scanOpenTabs();
@@ -3075,7 +3666,7 @@ async function installTokenGrabberHooks(tabId) {
         try {
           const origFetch = window.fetch;
           if (typeof origFetch === 'function') {
-            window.fetch = function (input, init) {
+            const wrappedFetch = function (input, init) {
               try {
                 const headers = init?.headers || (input && typeof input === 'object' ? input.headers : null);
                 if (headers) {
@@ -3094,6 +3685,17 @@ async function installTokenGrabberHooks(tabId) {
               }
               return origFetch.apply(this, arguments);
             };
+
+            const desc = Object.getOwnPropertyDescriptor(window, 'fetch');
+            if (!desc || ('value' in desc && desc.writable)) {
+              window.fetch = wrappedFetch;
+            } else if (desc.configurable) {
+              Object.defineProperty(window, 'fetch', {
+                configurable: true,
+                enumerable: desc.enumerable ?? true,
+                get: () => wrappedFetch,
+              });
+            }
           }
         } catch {
           // Ignore
@@ -3413,11 +4015,13 @@ async function checkGitHubForUpdate() {
   if (versionsRes?.ok) {
     const publishedTop = versionsRes.versions.find((v) => !v.isInstalledOnly) || null;
     if (publishedTop) {
+      const updateAvailable = isNewerVersion(publishedTop.version, currentVersion);
+      setAvailableUpdateState(updateAvailable ? publishedTop.version : '');
       return {
         ok: true,
         currentVersion,
         latestVersion: publishedTop.version,
-        updateAvailable: isNewerVersion(publishedTop.version, currentVersion),
+        updateAvailable,
         prefix: GITHUB_SUBPATH,
         ref: publishedTop.ref,
         source: 'github-releases',
@@ -3438,11 +4042,13 @@ async function checkGitHubForUpdate() {
     }
 
     const latestVersion = String(hit.manifest.version || currentVersion);
+    const updateAvailable = isNewerVersion(latestVersion, currentVersion);
+    setAvailableUpdateState(updateAvailable ? latestVersion : '');
     return {
       ok: true,
       currentVersion,
       latestVersion,
-      updateAvailable: isNewerVersion(latestVersion, currentVersion),
+      updateAvailable,
       prefix: hit.prefix,
       ref: GITHUB_BRANCH,
       source: 'github',
@@ -3599,11 +4205,13 @@ async function fetchAvailableVersions() {
   }));
 
   const topVersion = topPublished?.version || currentVersion;
+  const updateAvailable = isNewerVersion(topVersion, currentVersion);
+  setAvailableUpdateState(updateAvailable ? topVersion : '');
   return {
     ok: true,
     currentVersion,
     latestVersion: topVersion,
-    updateAvailable: isNewerVersion(topVersion, currentVersion),
+    updateAvailable,
     versions,
   };
 }
@@ -3828,6 +4436,7 @@ async function attemptSilentAutoUpdate({
         files: bundle.files,
       });
       if (writeRes?.ok) {
+        setAvailableUpdateState('');
         setTimeout(() => {
           chrome.runtime.reload();
         }, 250);
@@ -3841,6 +4450,7 @@ async function attemptSilentAutoUpdate({
     if (!hasExplicitTarget || isNewerVersion(resolvedVersion, currentVersion)) {
       const nativeRes = await tryNativeChromeUpdate();
       if (nativeRes.updated) {
+        setAvailableUpdateState('');
         await prepareTokenStorageForVersion(nativeRes.version || resolvedVersion).catch(() => {});
         setTimeout(() => {
           chrome.runtime.reload();
@@ -3854,11 +4464,13 @@ async function attemptSilentAutoUpdate({
       }
     }
 
+    const hasNewer = isNewerVersion(resolvedVersion, currentVersion);
+    setAvailableUpdateState(hasNewer ? resolvedVersion : '');
     const releaseUrl = await fetchReleasePackageUrl(resolvedVersion, desiredRef);
     return {
       ok: false,
       updated: false,
-      updateAvailable: isNewerVersion(resolvedVersion, currentVersion),
+      updateAvailable: hasNewer,
       reason: failureReason,
       version: resolvedVersion,
       currentVersion,
@@ -3867,11 +4479,13 @@ async function attemptSilentAutoUpdate({
   }
 
   // Even if tag tree bundle couldn't download, resolve release .zip package URL for selected version
+  const hasNewer = isNewerVersion(resolvedVersion, currentVersion);
+  setAvailableUpdateState(hasNewer ? resolvedVersion : '');
   const releaseUrl = await fetchReleasePackageUrl(resolvedVersion, desiredRef);
   return {
     ok: false,
     updated: false,
-    updateAvailable: isNewerVersion(resolvedVersion, currentVersion),
+    updateAvailable: hasNewer,
     reason: 'needs_download',
     version: resolvedVersion,
     currentVersion,

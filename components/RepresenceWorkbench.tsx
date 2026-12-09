@@ -1,4 +1,5 @@
 'use client';
+/* eslint-disable @next/next/no-img-element */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -19,6 +20,7 @@ import {
   X,
   Compass,
   RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
 import DiscordPreviewCard, {
   type ActivityPlatform,
@@ -140,10 +142,21 @@ const INITIAL_PRESETS: PresetItem[] = [
 const DEFAULT_ALLOWLIST_DOMAINS = [
   'https://reanime.cz*',
   'https://hianime.*',
+  'https://hianimez.*',
   'https://aniwatch.*',
+  'https://zoro.*',
+  'https://kaido.*',
   'https://crunchyroll.com/*',
   'https://netflix.com/*',
+  'https://animekai.*',
+  'https://anikai.*',
+  'https://miruro.*',
+  'https://9anime.*',
+  'https://aniwave.*',
+  'https://gogoanime.*',
   'https://animepahe.*',
+  'https://kickassanime.*',
+  'https://allanime.*',
   'https://bilibili.*',
   'https://youtube.com/*',
 ];
@@ -157,7 +170,219 @@ const DEFAULT_BLOCKLIST_DOMAINS = [
 
 type PluginTab = 'studio' | 'popup' | 'sites' | 'settings';
 type ThemeSetting = 'system' | 'light' | 'dark';
+type IconThemeSetting = 'auto' | 'dark' | 'light' | 'badge';
 type AutoActivityType = 'auto' | 'watching' | 'listening';
+type AniListTitleLanguage = 'romaji' | 'english' | 'native';
+
+const WORKBENCH_PS_LOGO_PATH =
+  'M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z';
+
+const WORKBENCH_XBOX_LOGO_PATH =
+  'M4.797 15.485c1.124-2.52 3.2-5.44 4.487-6.962-1.248-1.246-2.162-1.931-2.818-2.3A7.977 7.977 0 0 0 4 12c0 1.25.286 2.432.797 3.485zm4.051-10.84C10.448 5.05 12 5.959 12 5.959v-.005s1.552-.904 3.151-1.31A7.974 7.974 0 0 0 12 4c-1.12 0-2.185.23-3.152.645zm8.686 1.578c-.655.37-1.568 1.055-2.816 2.3 1.287 1.523 3.362 4.441 4.486 6.961A7.968 7.968 0 0 0 20 12c0-2.27-.946-4.32-2.466-5.777zm.408 11.133c-1.403-2.236-4.09-4.944-5.942-6.343-1.85 1.4-4.539 4.108-5.941 6.345A7.98 7.98 0 0 0 12 20a7.98 7.98 0 0 0 5.942-2.644zM12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z';
+
+interface SiteRuleItem {
+  domain: string;
+  title: string;
+  episode: string;
+  episodeTitle: string;
+  cover: string;
+}
+
+interface AniListTitleBundle {
+  romaji: string;
+  english: string;
+  native: string;
+}
+
+const ANIME_LIKELY_WORKBENCH_HOST_REGEX =
+  /(?:reanime|hianime|aniwatch|zoro\.to|kaido\.to|crunchyroll|animekai|anikai|miruro|9anime|aniwave|gogoanime|anitaku|animepahe|kickassanime|kaa\.|allanime|yugenanime|aniworld|anix|anilist|myanimelist|kitsu\.app|kitsu\.io|anidb|livechart|hidive|wakanim|anime-planet|animetosho|nyaa)/i;
+const ANIME_STRICT_WORKBENCH_KEYWORD_REGEX =
+  /\b(?:anime|ova|ona|crunchyroll|simulcast|anilist|myanimelist|eng\s*sub|sub\s*ita|ger\s*sub)\b|\/anime\//i;
+const NON_ANIME_WORKBENCH_GENERAL_HOST_REGEX =
+  /(?:youtube\.com|youtu\.be|twitch\.tv|netflix\.com|hulu\.com|primevideo\.com|amazon\.[a-z.]+|max\.com|hbomax\.com|disneyplus\.com|peacocktv\.com|paramountplus\.com|tv\.apple\.com|plex\.tv|udemy\.com|coursera\.org|edx\.org|khanacademy\.org|ted\.com|vimeo\.com|dailymotion\.com|kick\.com|rumble\.com|odysee\.com|nebula\.tv|floatplane\.com|dropout\.tv|patreon\.com|bbc\.co\.uk|bbc\.com|itv\.com|channel4\.com|viki\.com|iq\.com|wetv\.vip|viu\.com|tiktok\.com|instagram\.com|facebook\.com|reddit\.com|twitter\.com|x\.com|spotify\.com|soundcloud\.com|music\.youtube\.com|bandcamp\.com|deezer\.com|tidal\.com|audiomack\.com|mixcloud\.com|pandora\.com|bilibili\.tv)/i;
+
+function isAnimeLikelyWorkbenchMedia(
+  mediaTitle: string,
+  episodeTitle: string,
+  pageUrl: string
+): boolean {
+  let host = '';
+  let pathname = '';
+  try {
+    if (pageUrl) {
+      const parsed = new URL(pageUrl);
+      host = parsed.hostname.toLowerCase();
+      pathname = parsed.pathname.toLowerCase();
+    }
+  } catch {
+    host = '';
+    pathname = '';
+  }
+  if (host && ANIME_LIKELY_WORKBENCH_HOST_REGEX.test(host)) {
+    return true;
+  }
+  const combined = `${mediaTitle || ''} ${episodeTitle || ''} ${pathname} ${pageUrl || ''}`;
+  if (host && NON_ANIME_WORKBENCH_GENERAL_HOST_REGEX.test(host)) {
+    return ANIME_STRICT_WORKBENCH_KEYWORD_REGEX.test(combined);
+  }
+  return ANIME_STRICT_WORKBENCH_KEYWORD_REGEX.test(combined);
+}
+
+function cleanSeriesTitleWorkbench(rawTitle: string, siteName = ''): string {
+  if (!rawTitle || typeof rawTitle !== 'string') return '';
+  let cleaned = rawTitle
+    .replace(/^\s*\(\d+\+?\)\s*/g, '')
+    .replace(/^\s*Watch\s+(?:Online\s+)?/i, '')
+    .replace(
+      /\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube|AllAnime).*$/i,
+      ''
+    )
+    .replace(/\s*(?:Episode|Ep\.?)\s*\d+.*$/i, '')
+    .replace(/\s+online\s+free.*$/i, '')
+    .replace(/\s+English\s+(?:Sub|Dub).*$/i, '');
+
+  if (siteName && siteName.length >= 2) {
+    const escapedSite = siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    cleaned = cleaned.replace(
+      new RegExp(`\\s*[-–|•:]\\s*${escapedSite}(?:\\s*[-–|•:].*)?$`, 'i'),
+      ''
+    );
+  }
+
+  return cleaned
+    .replace(/\s*[-–|•]\s*Watch\s+(?:Free|Online).*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeComparableTitleWorkbench(val: string): string {
+  return String(val || '')
+    .toLowerCase()
+    .replace(/^\s*watch\s+/i, '')
+    .replace(/[\s\-–—:|·•'"`~!@#$%^&*()_+=\[\]{};,.<>?/\\]+/g, ' ')
+    .trim();
+}
+
+function cleanEpisodeTitleWorkbench(
+  rawEpTitle: string,
+  episodeNum = '',
+  candidateSeriesTitles: Array<string | undefined> = []
+): string {
+  if (!rawEpTitle || typeof rawEpTitle !== 'string') return '';
+  let cleaned = rawEpTitle.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+
+  const epStr = String(episodeNum || '').trim();
+  const escapedEp = epStr ? epStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+  if (escapedEp) {
+    cleaned = cleaned
+      .replace(
+        new RegExp(
+          `^(?:S\\d+\\s*[-–:.]?\\s*)?(?:Episode|Ep\\.?|E)\\s*0*${escapedEp}(?:\\s*[-–|:·—]+\\s*|\\s+|$)`,
+          'i'
+        ),
+        ''
+      )
+      .replace(
+        new RegExp(
+          `(?:\\s*[-–|:·—]+\\s*|\\s+)(?:S\\d+\\s*[-–:.]?\\s*)?(?:Episode|Ep\\.?|E)\\s*0*${escapedEp}\\s*$`,
+          'i'
+        ),
+        ''
+      )
+      .trim();
+    if (new RegExp(`^0*${escapedEp}$`, 'i').test(cleaned)) return '';
+  }
+  if (/^(?:Episode|Ep\.?)\s*\d+\s*$/i.test(cleaned)) return '';
+
+  cleaned = cleaned.replace(/^[-–|:·—\s]+|[-–|:·—\s]+$/g, '').trim();
+  if (!cleaned) return '';
+
+  const seriesNorms: string[] = [];
+  for (const rawCandidate of candidateSeriesTitles) {
+    const strCand = String(rawCandidate || '').trim();
+    if (!strCand) continue;
+    const norm = normalizeComparableTitleWorkbench(strCand);
+    if (!norm) continue;
+    seriesNorms.push(norm);
+    const colonIdx = strCand.search(/\s*(?:\.:|:|\s[-–|]\s)/);
+    if (colonIdx > 4) {
+      const subNorm = normalizeComparableTitleWorkbench(strCand.slice(0, colonIdx));
+      if (subNorm) seriesNorms.push(subNorm);
+    }
+  }
+
+  const epNorm = normalizeComparableTitleWorkbench(cleaned);
+  if (!epNorm) return '';
+  const epWords = epNorm.split(/\s+/).filter(Boolean);
+
+  for (const sNorm of seriesNorms) {
+    if (epNorm === sNorm) return '';
+    if (epNorm.length >= 10 && sNorm.startsWith(epNorm)) return '';
+    if (sNorm.length >= 10 && epNorm.startsWith(sNorm) && !epNorm.slice(sNorm.length).trim()) {
+      return '';
+    }
+    if (epWords.length >= 4) {
+      const sWordSet = new Set(sNorm.split(/\s+/).filter((w) => w.length >= 2));
+      const sigEpWords = epWords.filter((w) => w.length >= 2);
+      if (sigEpWords.length >= 3) {
+        const matches = sigEpWords.filter((w) => sWordSet.has(w)).length;
+        if (matches / sigEpWords.length >= 0.7) return '';
+      }
+    }
+  }
+
+  for (const rawCandidate of candidateSeriesTitles) {
+    const cand = cleanSeriesTitleWorkbench(String(rawCandidate || ''));
+    const candidatesToStrip = [cand];
+    const colonIdx = cand.search(/\s*(?:\.:|:|\s[-–|]\s)/);
+    if (colonIdx >= 8) candidatesToStrip.push(cand.slice(0, colonIdx).trim());
+    for (const prefixCand of candidatesToStrip) {
+      if (prefixCand.length < 4) continue;
+      const esc = prefixCand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const stripped = cleaned.replace(new RegExp(`^${esc}\\s*[-–|:·—]+\\s*`, 'i'), '').trim();
+      if (stripped !== cleaned) {
+        cleaned = stripped;
+        break;
+      }
+    }
+  }
+
+  return cleaned;
+}
+
+function pickAniListTitleWorkbench(
+  titles: AniListTitleBundle | null | undefined,
+  preferredLang: AniListTitleLanguage = 'romaji',
+  fallbackTitle = ''
+): string {
+  const cleanFallback = cleanSeriesTitleWorkbench(fallbackTitle || '');
+  if (!titles) return cleanFallback;
+  const romaji = (titles.romaji || '').trim();
+  const english = (titles.english || '').trim();
+  const nativeTitle = (titles.native || '').trim();
+  if (preferredLang === 'native') return nativeTitle || romaji || english || cleanFallback;
+  if (preferredLang === 'english') return english || romaji || nativeTitle || cleanFallback;
+  return romaji || english || nativeTitle || cleanFallback;
+}
+
+function buildAniListSearchCandidatesWorkbench(rawTitle: string): string[] {
+  const base = cleanSeriesTitleWorkbench(rawTitle)
+    .replace(/\((?:sub|dub|uncensored)\)/gi, '')
+    .replace(/\.\.\.+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!base) return [];
+  const candidates = [base];
+  const sepIdx = base.search(/\s*(?:\.:|:|\s+[-–—]\s+)/);
+  if (sepIdx >= 4) {
+    const prefix = base.slice(0, sepIdx).replace(/[.:]+$/, '').trim();
+    if (prefix.length >= 4 && prefix.toLowerCase() !== base.toLowerCase()) {
+      candidates.push(prefix);
+    }
+  }
+  return Array.from(new Set(candidates));
+}
 
 const PLATFORM_WIRE_NAMES: Record<string, string> = {
   ps5: 'PlayStation 5',
@@ -616,9 +841,34 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [activeTab, setActiveTab] = useState<PluginTab>('studio');
   const [mode, setMode] = useState<'auto' | 'custom'>('auto');
 
-  // Theme state (defaults to system prefers-color-scheme)
+  // Theme & icon state (defaults to system prefers-color-scheme)
   const [theme, setTheme] = useState<ThemeSetting>('system');
+  const [iconTheme, setIconTheme] = useState<IconThemeSetting>('auto');
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
+
+  // Legal consent & update drawer preview state
+  const [legalConsentAccepted, setLegalConsentAccepted] = useState(true);
+  const [popupConsentChecked, setPopupConsentChecked] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<'tos' | 'privacy'>('tos');
+  const [legalModalCheckbox, setLegalModalCheckbox] = useState(false);
+  const [popupShowVersions, setPopupShowVersions] = useState(false);
+  const [previewUpdateBadge, setPreviewUpdateBadge] = useState(false);
+  const [popupTargetVersion, setPopupTargetVersion] = useState('1.0.1');
+  const [popupUpdateFeedback, setPopupUpdateFeedback] = useState('');
+
+  const extensionVersion = useMemo(() => {
+    try {
+      const mf = files.find((f) => f.path === 'manifest.json');
+      if (mf) {
+        const parsed = JSON.parse(mf.content);
+        if (parsed?.version) return String(parsed.version);
+      }
+    } catch {
+      // Ignore parse error
+    }
+    return '1.0.1';
+  }, [files]);
 
   // Auto Presence state
   const [mediaTitle, setMediaTitle] = useState('Re:ZERO -Starting Life in Another World-');
@@ -628,9 +878,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [autoActivityPlatform, setAutoActivityPlatform] = useState<ActivityPlatform>('');
   const [autoActivityType, setAutoActivityType] = useState<AutoActivityType>('auto');
   const [mediaCoverUrl, setMediaCoverUrl] = useState('');
-  const [autoFetchedCoverUrl, setAutoFetchedCoverUrl] = useState('');
   const [fetchingCover, setFetchingCover] = useState(false);
   const [autoFetchCover, setAutoFetchCover] = useState(true);
+  const [autoFetchTitle, setAutoFetchTitle] = useState(true);
+  const [anilistTitleLanguage, setAnilistTitleLanguage] = useState<AniListTitleLanguage>('romaji');
+  const [anilistMeta, setAnilistMeta] = useState<{
+    queryKey: string;
+    titles: AniListTitleBundle;
+    synonyms: string[];
+    coverUrl: string;
+  } | null>(null);
+  const [popupFailedArtUrl, setPopupFailedArtUrl] = useState('');
   const [mediaPageUrl, setMediaPageUrl] = useState('https://hianime.to/watch/rezero-episode-15');
   const [isPaused, setIsPaused] = useState(false);
   const [pausedElapsedSec, setPausedElapsedSec] = useState(0);
@@ -700,6 +958,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [customEpSelector, setCustomEpSelector] = useState('');
   const [customEpTitleSelector, setCustomEpTitleSelector] = useState('');
   const [customCoverSelector, setCustomCoverSelector] = useState('');
+  const [siteRules, setSiteRules] = useState<SiteRuleItem[]>([]);
+  const [ruleDomain, setRuleDomain] = useState('');
+  const [ruleTitle, setRuleTitle] = useState('');
+  const [ruleEpisode, setRuleEpisode] = useState('');
+  const [ruleEpTitle, setRuleEpTitle] = useState('');
+  const [ruleCover, setRuleCover] = useState('');
+  const [editingRuleIndex, setEditingRuleIndex] = useState<number | null>(null);
 
   // Sync theme with prefers-color-scheme and <html>.dark class
   useEffect(() => {
@@ -718,13 +983,20 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && addSiteModalOpen) {
-        setAddSiteModalOpen(false);
+      if (e.key === 'Escape') {
+        if (legalModalOpen) setLegalModalOpen(false);
+        if (addSiteModalOpen) setAddSiteModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [addSiteModalOpen]);
+  }, [addSiteModalOpen, legalModalOpen]);
+
+  const openLegalModal = (tab: 'tos' | 'privacy' = 'tos') => {
+    setLegalModalTab(tab);
+    setLegalModalCheckbox(legalConsentAccepted);
+    setLegalModalOpen(true);
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -751,32 +1023,70 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     return () => clearInterval(timer);
   }, [mode, isPaused, isBrowsingSim, duration, timestampMode, rpcEnabled, pausedTimestampMode]);
 
+  const detectedSiteName = useMemo(() => inferSiteNameFromUrl(mediaPageUrl), [mediaPageUrl]);
+  const cleanedMediaBaseTitle = useMemo(
+    () => cleanSeriesTitleWorkbench(mediaTitle, detectedSiteName),
+    [mediaTitle, detectedSiteName]
+  );
+
+  const aniListSearchCandidates = useMemo(
+    () => buildAniListSearchCandidatesWorkbench(mediaTitle),
+    [mediaTitle]
+  );
+  const aniListQueryKey = aniListSearchCandidates[0]?.toLowerCase() || '';
+  const isAnimeMedia = useMemo(
+    () => isAnimeLikelyWorkbenchMedia(mediaTitle, episodeTitle, mediaPageUrl),
+    [mediaTitle, episodeTitle, mediaPageUrl]
+  );
+
   useEffect(() => {
-    if (mode !== 'auto' || !autoFetchCover || mediaCoverUrl.trim()) {
+    const needCover = autoFetchCover && !mediaCoverUrl.trim();
+    if (mode !== 'auto' || (!autoFetchTitle && !needCover)) {
       return;
     }
-    const q = mediaTitle.trim();
-    if (!q) return;
+    if (aniListSearchCandidates.length === 0 || !isAnimeMedia) {
+      return;
+    }
 
+    const queryKey = aniListQueryKey;
     let cancelled = false;
     const timer = setTimeout(async () => {
       setFetchingCover(true);
       try {
-        const res = await fetch('https://graphql.anilist.co', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({
-            query: `query ($search: String) { Media(search: $search, type: ANIME, sort: SEARCH_MATCH) { coverImage { extraLarge large } } }`,
-            variables: { search: q },
-          }),
-        });
-        if (!res.ok) return;
-        const json = await res.json();
-        const url =
-          json?.data?.Media?.coverImage?.extraLarge ||
-          json?.data?.Media?.coverImage?.large ||
-          '';
-        if (!cancelled) setAutoFetchedCoverUrl(url);
+        const query = `query ($search: String) { Media(search: $search, type: ANIME, sort: SEARCH_MATCH) { title { romaji english native } synonyms coverImage { extraLarge large } } }`;
+        for (const searchTerm of aniListSearchCandidates) {
+          const res = await fetch('https://graphql.anilist.co', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              query,
+              variables: { search: searchTerm },
+            }),
+          });
+          if (!res.ok) continue;
+          const json = await res.json();
+          const mediaObj = json?.data?.Media;
+          if (!mediaObj) continue;
+
+          const url = mediaObj.coverImage?.extraLarge || mediaObj.coverImage?.large || '';
+          const metaPayload = {
+            queryKey,
+            titles: {
+              romaji: mediaObj.title?.romaji || '',
+              english: mediaObj.title?.english || '',
+              native: mediaObj.title?.native || '',
+            },
+            synonyms: Array.isArray(mediaObj.synonyms) ? mediaObj.synonyms.slice(0, 8) : [],
+            coverUrl: url,
+          };
+          if (!cancelled) {
+            setAnilistMeta(metaPayload);
+          }
+          return;
+        }
+        if (!cancelled) {
+          setAnilistMeta(null);
+        }
       } catch {
         // Ignore network errors
       } finally {
@@ -788,10 +1098,46 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [mediaTitle, mediaCoverUrl, autoFetchCover, mode]);
+  }, [aniListSearchCandidates, aniListQueryKey, isAnimeMedia, mediaCoverUrl, autoFetchCover, autoFetchTitle, mode]);
 
-  const effectiveAutoCover = mediaCoverUrl.trim() || (autoFetchCover ? autoFetchedCoverUrl : '');
-  const detectedSiteName = useMemo(() => inferSiteNameFromUrl(mediaPageUrl), [mediaPageUrl]);
+  const activeAniListMeta = useMemo(
+    () =>
+      isAnimeMedia && aniListQueryKey && anilistMeta && anilistMeta.queryKey === aniListQueryKey
+        ? anilistMeta
+        : null,
+    [isAnimeMedia, aniListQueryKey, anilistMeta]
+  );
+
+  const effectiveAutoCover =
+    mediaCoverUrl.trim() || (autoFetchCover ? activeAniListMeta?.coverUrl || '' : '');
+
+  const resolvedAutoDetails = useMemo(() => {
+    if (autoFetchTitle && activeAniListMeta) {
+      return (
+        pickAniListTitleWorkbench(
+          activeAniListMeta.titles,
+          anilistTitleLanguage,
+          cleanedMediaBaseTitle
+        ) ||
+        cleanedMediaBaseTitle ||
+        mediaTitle
+      );
+    }
+    return cleanedMediaBaseTitle || mediaTitle;
+  }, [activeAniListMeta, cleanedMediaBaseTitle, autoFetchTitle, anilistTitleLanguage, mediaTitle]);
+
+  const cleanedAutoEpisodeTitle = useMemo(() => {
+    const candidates = [
+      mediaTitle,
+      cleanedMediaBaseTitle,
+      resolvedAutoDetails,
+      activeAniListMeta?.titles.romaji,
+      activeAniListMeta?.titles.english,
+      activeAniListMeta?.titles.native,
+      ...(activeAniListMeta?.synonyms || []),
+    ];
+    return cleanEpisodeTitleWorkbench(episodeTitle, episodeNum, candidates);
+  }, [activeAniListMeta, cleanedMediaBaseTitle, mediaTitle, resolvedAutoDetails, episodeTitle, episodeNum]);
 
   const previewData: PresencePreviewData = useMemo(() => {
     if (mode === 'auto') {
@@ -844,7 +1190,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       }
 
       const epStr = episodeNum ? `Episode ${episodeNum}` : '';
-      const titleSuffix = epStr && episodeTitle ? ` - ${episodeTitle}` : episodeTitle;
+      const titleSuffix = epStr && cleanedAutoEpisodeTitle ? ` - ${cleanedAutoEpisodeTitle}` : cleanedAutoEpisodeTitle;
       const baseText = `${epStr}${titleSuffix}`;
       let stateText = baseText;
       if (isPaused) {
@@ -873,11 +1219,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         streamUrl: '',
         activityName: resolvedHeaderName,
         activityPlatform: autoActivityPlatform,
-        details: mediaTitle || 'Media Title',
+        details: resolvedAutoDetails || 'Media Title',
         detailsUrl: linkMediaTitle ? resolvedAutoWatchUrl : '',
         state: stateText,
         largeImageUrl: effectiveAutoCover,
-        largeImageText: mediaTitle,
+        largeImageText: resolvedAutoDetails || mediaTitle,
         largeImageLinkUrl: linkCoverImage ? resolvedAutoWatchUrl : '',
         smallImageUrl: '',
         smallImageText: '',
@@ -931,11 +1277,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     isBrowsingSim,
     showBrowsingStatus,
     episodeNum,
-    episodeTitle,
+    cleanedAutoEpisodeTitle,
     isPaused,
     pausedTimestampMode,
     pausedElapsedSec,
     mediaTitle,
+    resolvedAutoDetails,
     effectiveAutoCover,
     currentTime,
     duration,
@@ -1050,14 +1397,16 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           : { start: now - customElapsedSec * 1000 };
     }
 
-    const hasLargeAsset = Boolean(effectiveAppId && hasResolvedLarge);
+    const hasLargeAsset = Boolean(effectiveAppId);
     const hasSmallAsset = Boolean(effectiveAppId && previewData.smallImageUrl);
     if (hasLargeAsset || hasSmallAsset) {
       act.assets = {
         ...(hasLargeAsset
           ? {
-              large_image: 'mp:external/resolved-proxy-hash/https/...',
-              large_text: previewData.largeImageText || undefined,
+              large_image: hasResolvedLarge
+                ? 'mp:external/resolved-proxy-hash/https/...'
+                : 'mp:external/represence-fallback-logo/https/.../icon128.png',
+              large_text: previewData.largeImageText || 'Represence',
               ...(safeLargeLinkUrl ? { large_url: safeLargeLinkUrl } : {}),
             }
           : {}),
@@ -1341,6 +1690,26 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
       {/* Main Workspace */}
       <main className="flex-1 max-w-[1160px] w-full mx-auto px-6 py-6 space-y-5">
+        {!legalConsentAccepted && (
+          <div className="bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-900/60 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0 flex-1">
+              <div className="text-xs font-semibold text-red-700 dark:text-red-300">
+                Agreement Required Before Enabling Represence
+              </div>
+              <p className="text-[11.5px] text-slate-600 dark:text-zinc-300">
+                Review and accept the Represence Terms of Service and Privacy Policy to enable tab detection, Discord account linking, and Rich Presence updates.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openLegalModal('tos')}
+              className="px-3 py-1.5 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors whitespace-nowrap"
+            >
+              Review &amp; Accept Terms
+            </button>
+          </div>
+        )}
+
         {/* Quick Status Bar — Mode switcher visible ONLY on Studio & Settings */}
         <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-zinc-300">
@@ -1547,7 +1916,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             placeholder={
                               fetchingCover
                                 ? 'Fetching cover art...'
-                                : autoFetchedCoverUrl
+                                : activeAniListMeta?.coverUrl
                                 ? 'Auto-fetched cover art'
                                 : 'https://...'
                             }
@@ -1603,6 +1972,26 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             />
                           </div>
                         </div>
+                        <div className="space-y-1.5">
+                          <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                            AniList Title Language (Anime)
+                          </span>
+                          <CustomSelect
+                            ariaLabel="AniList Title Language"
+                            value={anilistTitleLanguage}
+                            options={[
+                              { value: 'romaji', label: 'Romaji' },
+                              { value: 'english', label: 'English' },
+                              { value: 'native', label: 'Native (Japanese)' },
+                            ]}
+                            onChange={(nextVal) =>
+                              setAnilistTitleLanguage(nextVal as AniListTitleLanguage)
+                            }
+                          />
+                          <span className="block text-[11px] text-slate-500 dark:text-zinc-400">
+                            Automatically switches to an available language if your preferred title is missing.
+                          </span>
+                        </div>
                       </div>
 
                       <div className="pt-3 border-t border-slate-200 dark:border-zinc-800 space-y-4">
@@ -1639,6 +2028,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 pt-1">
+                          <ToggleSwitch
+                            label="Auto-fetch AniList title"
+                            checked={autoFetchTitle}
+                            onChange={setAutoFetchTitle}
+                            compact
+                          />
                           <ToggleSwitch
                             label="Auto-fetch cover art"
                             checked={autoFetchCover}
@@ -2013,12 +2408,132 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.14 }}
-                  className="border border-slate-200 dark:border-zinc-800 rounded-xl p-6 bg-slate-50 dark:bg-zinc-900/50 flex justify-center"
+                  className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 bg-slate-50 dark:bg-zinc-900/50 flex flex-col items-center gap-4"
                 >
+                  {/* Preview State Controls (Consent Gate & Version Drawer) */}
+                  <div className="w-full flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-zinc-800">
+                    <div className="text-xs text-slate-600 dark:text-zinc-400">
+                      Interactive replica of <code className="font-mono text-[11px]">popup.html</code> ({extensionVersion})
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPreviewUpdateBadge((prev) => {
+                            const next = !prev;
+                            setPopupShowVersions(next);
+                            if (next) {
+                              setPopupTargetVersion('1.0.2');
+                              setPopupUpdateFeedback('Update v1.0.2 available');
+                            } else {
+                              setPopupTargetVersion(extensionVersion);
+                              setPopupUpdateFeedback('');
+                            }
+                            return next;
+                          });
+                        }}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                          previewUpdateBadge
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300'
+                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        {previewUpdateBadge ? 'Hide Update Badge' : 'Preview Update Badge'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLegalConsentAccepted((prev) => !prev);
+                          setPopupConsentChecked(false);
+                        }}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                          !legalConsentAccepted
+                            ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300'
+                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        {legalConsentAccepted ? 'Preview Consent Gate' : 'Restore Accepted State'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openLegalModal('tos')}
+                        className="px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                      >
+                        TOS &amp; Privacy
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Chrome Extension Toolbar Icon + Badge Preview */}
+                  <div className="w-full max-w-[380px] flex items-center justify-between gap-3 px-3.5 py-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-xs">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-slate-800 dark:text-zinc-200">
+                        Chrome Extension Bar
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                        {previewUpdateBadge
+                          ? 'Update v1.0.2 available — UPD notification badge active'
+                          : rpcEnabled && !manuallyDisconnected
+                          ? 'Connected — ON status badge active'
+                          : 'Disconnected — no badge'}
+                      </div>
+                    </div>
+                    <div
+                      title={
+                        previewUpdateBadge
+                          ? 'Represence — Update v1.0.2 available'
+                          : rpcEnabled && !manuallyDisconnected
+                          ? 'Represence — Connected'
+                          : 'Represence'
+                      }
+                      className={`relative w-8 h-8 rounded-lg flex items-center justify-center border shrink-0 transition-colors ${
+                        iconTheme === 'badge'
+                          ? isDark
+                            ? 'bg-zinc-100 border-zinc-200'
+                            : 'bg-zinc-900 border-zinc-900'
+                          : iconTheme === 'light'
+                          ? 'bg-zinc-900 border-zinc-700'
+                          : iconTheme === 'dark'
+                          ? 'bg-white border-slate-200'
+                          : isDark
+                          ? 'bg-zinc-900 border-zinc-700'
+                          : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <svg width="16" height="18" viewBox="0 0 267 308" fill="none" aria-hidden="true">
+                        <path
+                          d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z"
+                          fill={
+                            iconTheme === 'badge'
+                              ? isDark
+                                ? '#18181B'
+                                : '#FFFFFF'
+                              : iconTheme === 'light'
+                              ? '#F4F4F5'
+                              : iconTheme === 'dark'
+                              ? '#18181B'
+                              : isDark
+                              ? '#F4F4F5'
+                              : '#18181B'
+                          }
+                        />
+                      </svg>
+                      {(previewUpdateBadge || (rpcEnabled && !manuallyDisconnected)) && (
+                        <span
+                          className={`absolute -bottom-1 -right-1 px-1 min-w-[20px] h-[14px] rounded-[4px] text-[8.5px] font-bold leading-[14px] text-center text-white shadow-xs ${
+                            previewUpdateBadge ? 'bg-[#4F46E5]' : 'bg-[#16A34A]'
+                          }`}
+                        >
+                          {previewUpdateBadge ? 'UPD' : 'ON'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
                   {/* 380px Replica of Chrome Extension Popup */}
-                  <div className="w-[380px] bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 space-y-3.5 shadow-sm">
-                    <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-zinc-800">
-                      <svg width="20" height="23" viewBox="0 0 267 308" fill="none" aria-hidden="true">
+                  <div className="w-full max-w-[380px] bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 space-y-3.5 shadow-sm">
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-zinc-800 gap-2">
+                      <svg width="20" height="23" viewBox="0 0 267 308" fill="none" aria-hidden="true" className="shrink-0">
                         <path
                           d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z"
                           fill="url(#paint0_linear_popup_logo)"
@@ -2032,36 +2547,106 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             y2="133.839"
                             gradientUnits="userSpaceOnUse"
                           >
-                            <stop stopColor={isDark ? '#F2F3F5' : '#2A2A2A'} />
+                            <stop stopColor={isDark ? '#F4F4F5' : '#2A2A2A'} />
                             <stop offset="1" stopColor={isDark ? '#D4D4D8' : '#000000'} />
                           </linearGradient>
                         </defs>
                       </svg>
-                      <span
-                        className={`text-xs font-medium truncate max-w-[180px] ${
-                          rpcEnabled && !manuallyDisconnected
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-slate-500 dark:text-zinc-400'
-                        }`}
-                      >
-                        {rpcEnabled && !manuallyDisconnected
-                          ? mode === 'auto'
-                            ? isBrowsingSim && showBrowsingStatus
-                              ? 'Browsing catalog'
-                              : `${previewData.activityType === 2 ? 'Listening' : 'Watching'}: ${mediaTitle}`
-                            : 'Connected'
-                          : 'Disconnected'}
-                      </span>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`text-[11.5px] font-medium truncate max-w-[125px] ${
+                            !legalConsentAccepted
+                              ? 'text-slate-500 dark:text-zinc-400'
+                              : rpcEnabled && !manuallyDisconnected
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-slate-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          {!legalConsentAccepted
+                            ? 'Consent pending'
+                            : rpcEnabled && !manuallyDisconnected
+                            ? mode === 'auto'
+                              ? isBrowsingSim && showBrowsingStatus
+                                ? 'Browsing catalog'
+                                : `${previewData.activityType === 2 ? 'Listening' : 'Watching'}: ${resolvedAutoDetails || mediaTitle}`
+                              : 'Connected'
+                            : 'Disconnected'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={cycleTheme}
+                          className="h-[30px] px-2 rounded-[7px] border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 text-[11.5px] font-medium hover:bg-slate-100 dark:hover:bg-zinc-800 capitalize shrink-0"
+                        >
+                          {theme}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('settings')}
+                          className="h-[30px] px-2.5 rounded-[7px] border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 text-[12px] font-medium hover:bg-slate-50 dark:hover:bg-zinc-900 shrink-0"
+                        >
+                          Settings
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg">
+                    {!legalConsentAccepted && (
+                      <div className="p-3 rounded-[9px] border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 space-y-2">
+                        <div className="text-[12.5px] font-semibold text-red-700 dark:text-red-300">
+                          Accept Terms &amp; Privacy to Enable
+                        </div>
+                        <p className="text-[11.5px] leading-snug text-slate-600 dark:text-zinc-300">
+                          Represence runs locally with zero telemetry. Review and agree to the Terms of Service and Privacy Policy before scanning tabs or connecting Discord.
+                        </p>
+                        <label className="flex items-center gap-2 text-[11.5px] font-medium text-slate-800 dark:text-zinc-200 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={popupConsentChecked}
+                            onChange={(e) => setPopupConsentChecked(e.target.checked)}
+                            className="sr-only"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                              popupConsentChecked
+                                ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100 text-white dark:text-zinc-950'
+                                : 'bg-white dark:bg-zinc-900 border-slate-300 dark:border-zinc-700'
+                            }`}
+                          >
+                            {popupConsentChecked && <Check className="w-3 h-3 stroke-[2.5]" />}
+                          </span>
+                          <span>I agree to the Terms of Service and Privacy Policy.</span>
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openLegalModal('tos')}
+                            className="h-8 px-2.5 rounded-[7px] border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-[12px] font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                          >
+                            Read TOS &amp; Privacy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!popupConsentChecked}
+                            onClick={() => {
+                              setLegalConsentAccepted(true);
+                              setPopupConsentChecked(false);
+                            }}
+                            className="h-8 px-2.5 rounded-[7px] bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-[12px] font-medium hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-45 disabled:cursor-not-allowed"
+                          >
+                            Agree &amp; Enable
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-[9px]">
                       <button
                         type="button"
                         onClick={() => setMode('auto')}
-                        className={`py-1.5 text-xs rounded-md ${
+                        className={`py-1.5 text-[12.5px] rounded-[6px] transition-colors ${
                           mode === 'auto'
-                            ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
-                            : 'text-slate-600 dark:text-zinc-400'
+                            ? 'bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
+                            : 'text-slate-500 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                       >
                         Auto Presence
@@ -2069,30 +2654,56 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       <button
                         type="button"
                         onClick={() => setMode('custom')}
-                        className={`py-1.5 text-xs rounded-md ${
+                        className={`py-1.5 text-[12.5px] rounded-[6px] transition-colors ${
                           mode === 'custom'
-                            ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
-                            : 'text-slate-600 dark:text-zinc-400'
+                            ? 'bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
+                            : 'text-slate-500 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100'
                         }`}
                       >
                         Custom Presence
                       </button>
                     </div>
 
-                    <div className="p-3 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg space-y-1.5">
+                    <div className="p-3 bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-[10px] space-y-2.5">
                       <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
-                        <span className="font-semibold text-slate-700 dark:text-zinc-200 truncate">
-                          {(() => {
-                            const verb = previewData.isBrowsing
-                              ? 'Playing'
-                              : WORKBENCH_TYPE_VERBS[previewData.activityType] || 'Watching';
-                            return previewData.activityName
-                              ? `${verb} ${previewData.activityName}`
-                              : verb;
-                          })()}
-                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                          <span className="font-semibold text-slate-700 dark:text-zinc-200 truncate">
+                            {(() => {
+                              const verb = previewData.isBrowsing
+                                ? 'Playing'
+                                : WORKBENCH_TYPE_VERBS[previewData.activityType] || 'Watching';
+                              return previewData.activityName
+                                ? `${verb} ${previewData.activityName}`
+                                : verb;
+                            })()}
+                          </span>
+                          {previewData.activityPlatform && (
+                            <svg
+                              width="12"
+                              height="12"
+                              viewBox="0 0 24 24"
+                              fill="currentColor"
+                              aria-label={previewData.activityPlatform.toUpperCase()}
+                              className="shrink-0 text-slate-500 dark:text-zinc-400"
+                            >
+                              <path
+                                d={
+                                  previewData.activityPlatform === 'xbox'
+                                    ? WORKBENCH_XBOX_LOGO_PATH
+                                    : WORKBENCH_PS_LOGO_PATH
+                                }
+                              />
+                            </svg>
+                          )}
+                        </div>
                         <span className="font-mono tabular-nums shrink-0">
-                          {isBrowsingSim && showBrowsingStatus
+                          {mode === 'custom'
+                            ? timestampMode === 'elapsed'
+                              ? `${formatClock(customElapsedSec)} elapsed`
+                              : timestampMode === 'countdown'
+                              ? `${countdownMinutes}m left`
+                              : 'No timer'
+                            : isBrowsingSim && showBrowsingStatus
                             ? 'Browsing'
                             : isPaused
                             ? pausedTimestampMode === 'line2'
@@ -2105,46 +2716,142 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             : formatClock(previewData.elapsedSeconds)}
                         </span>
                       </div>
-                      {previewData.details && (
-                        <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
-                          {previewData.details}
+
+                      <div className="flex items-center gap-3">
+                        <div className="w-14 h-14 rounded-lg shrink-0 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 flex items-center justify-center overflow-hidden">
+                          {previewData.largeImageUrl &&
+                          /^https?:\/\//i.test(previewData.largeImageUrl.trim()) &&
+                          popupFailedArtUrl !== previewData.largeImageUrl.trim() ? (
+                            <img
+                              src={previewData.largeImageUrl.trim()}
+                              alt={previewData.largeImageText || 'Cover artwork'}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setPopupFailedArtUrl(previewData.largeImageUrl.trim())
+                              }
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <svg width="24" height="28" viewBox="0 0 267 308" fill="none" aria-hidden="true">
+                              <path
+                                d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z"
+                                fill={isDark ? '#F4F4F5' : '#18181B'}
+                              />
+                            </svg>
+                          )}
                         </div>
-                      )}
-                      {previewData.state && (
-                        <div className="text-xs text-slate-600 dark:text-zinc-400 truncate">
-                          {previewData.state}
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          {previewData.details && (
+                            <div className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                              {previewData.details}
+                            </div>
+                          )}
+                          {previewData.state && (
+                            <div className="text-xs text-slate-600 dark:text-zinc-400 truncate">
+                              {previewData.state}
+                            </div>
+                          )}
+                          {mode === 'auto' &&
+                            !previewData.isBrowsing &&
+                            previewData.showProgressBar &&
+                            previewData.durationSeconds > 0 && (
+                              <div className="pt-1">
+                                <div className="w-full h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-300"
+                                    style={{
+                                      width: `${Math.min(
+                                        100,
+                                        Math.max(
+                                          0,
+                                          (previewData.elapsedSeconds / previewData.durationSeconds) *
+                                            100
+                                        )
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+                        </div>
+                      </div>
+
+                      {(previewData.button1Label || previewData.button2Label) && (
+                        <div className="flex gap-1.5">
+                          {previewData.button1Label && (
+                            <div className="flex-1 text-center text-[11.5px] font-medium py-1.5 px-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-md text-slate-700 dark:text-zinc-300 truncate">
+                              {previewData.button1Label}
+                            </div>
+                          )}
+                          {previewData.button2Label && (
+                            <div className="flex-1 text-center text-[11.5px] font-medium py-1.5 px-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-md text-slate-700 dark:text-zinc-300 truncate">
+                              {previewData.button2Label}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
 
+                    {mode === 'custom' && (
+                      <div className="space-y-2">
+                        <div className="space-y-1">
+                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                            Quick Preset
+                          </span>
+                          <CustomSelect
+                            ariaLabel="Quick Preset"
+                            value={
+                              presets.find(
+                                (p) =>
+                                  p.data.activityName === customName &&
+                                  p.data.details === customDetails
+                              )?.id || ''
+                            }
+                            options={[
+                              { value: '', label: 'Select a saved preset...' },
+                              ...presets.map((p) => ({ value: p.id, label: p.label })),
+                            ]}
+                            onChange={(id) => {
+                              const found = presets.find((p) => p.id === id);
+                              if (found) applyPreset(found);
+                            }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('studio')}
+                          className="w-full h-[34px] text-[12.5px] font-medium bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-[7px] text-slate-900 dark:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                        >
+                          Edit Custom Presence
+                        </button>
+                      </div>
+                    )}
+
                     <div className="space-y-2">
                       <button
                         type="button"
+                        disabled={!legalConsentAccepted}
                         onClick={() => {
                           setTokenSaved(true);
                           setManuallyDisconnected(false);
                           setRpcEnabled(true);
                         }}
-                        className="w-full py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+                        className="w-full h-[34px] text-[12.5px] font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-[7px] hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
                       >
-                        {tokenSaved ? 'Discord Account Linked' : 'Link Discord Account'}
+                        {tokenSaved ? 'Re-sync Discord Account' : 'Link Discord Account'}
                       </button>
-                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
-                        <span
-                          className={`font-medium ${
-                            tokenSaved
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-slate-500 dark:text-zinc-400'
-                          }`}
-                        >
-                          {tokenSaved ? 'Token saved (encrypted)' : 'No token saved'}
+                      <div className="flex items-center justify-between text-[11.5px] text-slate-500 dark:text-zinc-400">
+                        <span className="truncate">
+                          {tokenSaved
+                            ? 'Encrypted token saved locally.'
+                            : 'Opens Discord Web to link your account securely.'}
                         </span>
                         <button
                           type="button"
                           onClick={() => setShowManualToken((s) => !s)}
                           className="font-medium text-indigo-600 dark:text-indigo-400 shrink-0 ml-2"
                         >
-                          {showManualToken ? 'Close' : 'Manual Token'}
+                          {showManualToken ? 'Hide' : 'Manual'}
                         </button>
                       </div>
 
@@ -2152,17 +2859,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         <div className="space-y-2 pt-1.5 border-t border-slate-200 dark:border-zinc-800">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                              Set Token (Write-Only)
+                              Manual Token (Write-Only)
                             </span>
-                            {tokenSaved && (
-                              <button
-                                type="button"
-                                onClick={clearSavedToken}
-                                className="text-[11px] font-medium text-red-600 dark:text-red-400 hover:underline"
-                              >
-                                Clear Token
-                              </button>
-                            )}
+                            <span
+                              className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded border ${
+                                tokenSaved
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
+                                  : 'bg-slate-50 dark:bg-zinc-900 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-zinc-800'
+                              }`}
+                            >
+                              {tokenSaved ? 'Token saved (encrypted)' : 'No token saved'}
+                            </span>
                           </div>
                           <div className="flex gap-1.5">
                             <input
@@ -2171,29 +2878,39 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               value={tokenInput}
                               onChange={(e) => setTokenInput(e.target.value)}
                               onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
+                                if (e.key === 'Enter' && legalConsentAccepted) {
                                   e.preventDefault();
                                   saveWriteOnlyToken();
                                 }
                               }}
-                              placeholder={
-                                tokenSaved ? 'Enter new token to replace' : 'Paste token manually'
-                              }
-                              className="flex-1 h-8 px-2.5 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-md"
+                              placeholder="Enter token to save"
+                              className="flex-1 h-[34px] px-2.5 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-[7px]"
                             />
                             <button
                               type="button"
+                              disabled={!legalConsentAccepted}
                               onClick={saveWriteOnlyToken}
-                              className="px-3 h-8 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-md"
+                              className="px-3 h-[34px] text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-[7px] disabled:opacity-45 disabled:cursor-not-allowed"
                             >
                               Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={clearSavedToken}
+                              className="px-2.5 h-[34px] text-xs font-medium bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 rounded-[7px]"
+                            >
+                              Clear
                             </button>
                           </div>
                         </div>
                       )}
                     </div>
 
-                    <div className="pt-2.5 border-t border-slate-200 dark:border-zinc-800 space-y-2.5">
+                    <div
+                      className={`pt-2.5 border-t border-slate-200 dark:border-zinc-800 space-y-2.5 ${
+                        !legalConsentAccepted ? 'opacity-50 pointer-events-none' : ''
+                      }`}
+                    >
                       <ToggleSwitch
                         label="Enable Rich Presence"
                         checked={rpcEnabled && !manuallyDisconnected}
@@ -2204,21 +2921,21 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         compact
                       />
                       <ToggleSwitch
-                        label="Show browsing status"
-                        checked={showBrowsingStatus}
-                        onChange={setShowBrowsingStatus}
-                        compact
-                      />
-                      <ToggleSwitch
-                        label="Show progress bar"
+                        label="Show playback progress"
                         checked={showProgressBar}
                         onChange={setShowProgressBar}
                         compact
                       />
                       <ToggleSwitch
-                        label="Hide presence when paused"
+                        label="Hide activity when paused"
                         checked={clearOnPause}
                         onChange={setClearOnPause}
+                        compact
+                      />
+                      <ToggleSwitch
+                        label="Show browsing status"
+                        checked={showBrowsingStatus}
+                        onChange={setShowBrowsingStatus}
                         compact
                       />
                     </div>
@@ -2226,11 +2943,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-zinc-800">
                       <button
                         type="button"
+                        disabled={!legalConsentAccepted}
                         onClick={() => {
                           setManuallyDisconnected(false);
                           setRpcEnabled(true);
                         }}
-                        className="py-1.5 text-xs font-medium bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-md text-slate-900 dark:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-700"
+                        className="h-[34px] text-[12.5px] font-medium bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-[7px] text-slate-900 dark:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         Connect
                       </button>
@@ -2240,11 +2958,111 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           setManuallyDisconnected(true);
                           setRpcEnabled(false);
                         }}
-                        className="py-1.5 text-xs font-medium bg-white dark:bg-zinc-950 border border-red-200 dark:border-red-900/60 rounded-md text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        className="h-[34px] text-[12.5px] font-medium bg-white dark:bg-zinc-950 border border-red-200 dark:border-red-900/60 rounded-[7px] text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
                       >
-                        Disconnect
+                        Disconnect / Clear
                       </button>
                     </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5 text-[11.5px]">
+                      <span className="font-mono text-slate-500 dark:text-zinc-400">
+                        v{extensionVersion}
+                      </span>
+                      <div className="inline-flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-medium">
+                        <a
+                          href="https://buymeacoffee.com/theoreticallybrychen"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:underline"
+                        >
+                          Support
+                        </a>
+                        <span className="text-slate-400 dark:text-zinc-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openLegalModal('tos')}
+                          className="hover:underline"
+                        >
+                          TOS &amp; Privacy
+                        </button>
+                        <span className="text-slate-400 dark:text-zinc-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setPopupShowVersions((s) => !s)}
+                          className={
+                            previewUpdateBadge
+                              ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-semibold'
+                              : 'hover:underline'
+                          }
+                        >
+                          {previewUpdateBadge && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                          )}
+                          <span>{previewUpdateBadge ? 'Update v1.0.2' : 'Versions & Updates'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {popupShowVersions && (
+                      <div className="p-2.5 bg-slate-50 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-[9px] space-y-2 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-slate-900 dark:text-zinc-100">
+                              {popupUpdateFeedback || `Extension Versions (v${extensionVersion})`}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                              Choose a version to install while keeping saved settings.
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPopupShowVersions(false)}
+                            className="text-[11.5px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+                          >
+                            Hide
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 min-w-0">
+                            <CustomSelect
+                              ariaLabel="Target version"
+                              value={popupTargetVersion}
+                              options={[
+                                ...(previewUpdateBadge
+                                  ? [{ value: '1.0.2', label: 'v1.0.2 (Latest · Update)' }]
+                                  : []),
+                                {
+                                  value: extensionVersion,
+                                  label: previewUpdateBadge
+                                    ? `v${extensionVersion} (Installed)`
+                                    : `v${extensionVersion} (Latest · Installed)`,
+                                },
+                                { value: '1.0.0', label: 'v1.0.0 (Downgrade)' },
+                              ]}
+                              onChange={setPopupTargetVersion}
+                              compact
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPopupUpdateFeedback(
+                                popupTargetVersion === extensionVersion
+                                  ? `Up to date (v${extensionVersion})`
+                                  : `Prepared v${popupTargetVersion} bundle`
+                              )
+                            }
+                            className="h-7 px-2.5 text-[11.5px] font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-[7px] hover:bg-zinc-800 dark:hover:bg-zinc-200 whitespace-nowrap shrink-0"
+                          >
+                            Update Now
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               )}
@@ -2489,6 +3307,151 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
                         />
                       </div>
+
+                      <div className="pt-3 border-t border-slate-200 dark:border-zinc-800 space-y-3">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                          Per-Site Selector Overrides
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <input
+                            type="text"
+                            value={ruleDomain}
+                            onChange={(e) => setRuleDomain(e.target.value)}
+                            placeholder="Site URL (e.g. https://example.com/*)"
+                            className="sm:col-span-2 h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            value={ruleTitle}
+                            onChange={(e) => setRuleTitle(e.target.value)}
+                            placeholder="Title selector (.media-title)"
+                            className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            value={ruleEpisode}
+                            onChange={(e) => setRuleEpisode(e.target.value)}
+                            placeholder="Episode selector (.ep-active)"
+                            className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            value={ruleEpTitle}
+                            onChange={(e) => setRuleEpTitle(e.target.value)}
+                            placeholder="Episode name selector (.ep-name)"
+                            className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            value={ruleCover}
+                            onChange={(e) => setRuleCover(e.target.value)}
+                            placeholder="Artwork selector (.poster img)"
+                            className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const domain = formatReadableSitePattern(ruleDomain);
+                              if (!domain) return;
+                              const nextRule: SiteRuleItem = {
+                                domain,
+                                title: ruleTitle.trim(),
+                                episode: ruleEpisode.trim(),
+                                episodeTitle: ruleEpTitle.trim(),
+                                cover: ruleCover.trim(),
+                              };
+                              setSiteRules((prev) =>
+                                editingRuleIndex !== null && editingRuleIndex >= 0 && editingRuleIndex < prev.length
+                                  ? prev.map((r, i) => (i === editingRuleIndex ? nextRule : r))
+                                  : [...prev, nextRule]
+                              );
+                              setEditingRuleIndex(null);
+                              setRuleDomain('');
+                              setRuleTitle('');
+                              setRuleEpisode('');
+                              setRuleEpTitle('');
+                              setRuleCover('');
+                            }}
+                            className="px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-700"
+                          >
+                            {editingRuleIndex !== null ? 'Update Site Override' : 'Add Site Override'}
+                          </button>
+                          {editingRuleIndex !== null && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingRuleIndex(null);
+                                setRuleDomain('');
+                                setRuleTitle('');
+                                setRuleEpisode('');
+                                setRuleEpTitle('');
+                                setRuleCover('');
+                              }}
+                              className="px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-zinc-300 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-800"
+                            >
+                              Cancel Edit
+                            </button>
+                          )}
+                        </div>
+                        {siteRules.length === 0 ? (
+                          <div className="text-xs text-slate-500 dark:text-zinc-400">
+                            No per-site overrides configured.
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            {siteRules.map((rule, idx) => (
+                              <div
+                                key={`${rule.domain}-${idx}`}
+                                className="flex items-center justify-between gap-3 px-3 py-2 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-xs font-mono font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                                    {rule.domain}
+                                  </div>
+                                  <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+                                    Title: {rule.title || '—'} · Ep: {rule.episode || '—'} · Ep Name: {rule.episodeTitle || '—'} · Artwork: {rule.cover || '—'}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingRuleIndex(idx);
+                                      setRuleDomain(rule.domain);
+                                      setRuleTitle(rule.title);
+                                      setRuleEpisode(rule.episode);
+                                      setRuleEpTitle(rule.episodeTitle);
+                                      setRuleCover(rule.cover);
+                                    }}
+                                    className="px-2.5 py-1 text-[11px] font-medium bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-md text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                                  >
+                                    {editingRuleIndex === idx ? 'Editing' : 'Edit'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSiteRules((prev) => prev.filter((_, i) => i !== idx));
+                                      if (editingRuleIndex === idx) {
+                                        setEditingRuleIndex(null);
+                                        setRuleDomain('');
+                                        setRuleTitle('');
+                                        setRuleEpisode('');
+                                        setRuleEpTitle('');
+                                        setRuleCover('');
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 text-[11px] font-medium bg-white dark:bg-zinc-950 border border-red-200 dark:border-red-900/60 rounded-md text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </motion.div>
@@ -2631,7 +3594,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         className="w-full h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
                       />
                       <span className="block text-[11px] text-slate-500 dark:text-zinc-400">
-                        Required by Discord to render external cover artwork and clickable Watch buttons.
+                        Required by Discord to render external cover artwork (or fallback Represence logo) and clickable Watch buttons.
                       </span>
                     </label>
 
@@ -2655,20 +3618,72 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                        AniList Title Language (Anime)
+                      </span>
+                      <CustomSelect
+                        ariaLabel="AniList Title Language"
+                        value={anilistTitleLanguage}
+                        options={[
+                          { value: 'romaji', label: 'Romaji' },
+                          { value: 'english', label: 'English' },
+                          { value: 'native', label: 'Native (Japanese)' },
+                        ]}
+                        onChange={(nextVal) =>
+                          setAnilistTitleLanguage(nextVal as AniListTitleLanguage)
+                        }
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                        Theme Appearance
+                      </span>
+                      <CustomSelect
+                        ariaLabel="Theme Appearance"
+                        value={theme}
+                        options={[
+                          { value: 'system', label: 'System Default (Follows Browser)' },
+                          { value: 'light', label: 'Light Theme' },
+                          { value: 'dark', label: 'Dark Theme' },
+                        ]}
+                        onChange={(nextVal) => setTheme(nextVal as ThemeSetting)}
+                      />
+                    </div>
+                  </div>
+
                   <div className="space-y-1.5">
                     <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                      Theme Appearance
+                      Extension Icon Color (Toolbar &amp; Active Tab)
                     </span>
                     <CustomSelect
-                      ariaLabel="Theme Appearance"
-                      value={theme}
+                      ariaLabel="Extension Icon Color"
+                      value={iconTheme}
                       options={[
-                        { value: 'system', label: 'System Default (Follows Browser)' },
-                        { value: 'light', label: 'Light Theme' },
-                        { value: 'dark', label: 'Dark Theme' },
+                        {
+                          value: 'auto',
+                          label: 'Auto-contrast (Adapts to Light / Dark & Custom Chrome Colors)',
+                        },
+                        {
+                          value: 'dark',
+                          label: 'Dark Logo + Light Halo (Best for White / Light Chrome)',
+                        },
+                        {
+                          value: 'light',
+                          label: 'Light Logo + Dark Halo (Best for Dark / Colored Chrome)',
+                        },
+                        {
+                          value: 'badge',
+                          label: 'High-Contrast Badge (Solid Tile for Any Wallpaper)',
+                        },
                       ]}
-                      onChange={(nextVal) => setTheme(nextVal as ThemeSetting)}
+                      onChange={(nextVal) => setIconTheme(nextVal as IconThemeSetting)}
                     />
+                    <span className="block text-[11px] text-slate-500 dark:text-zinc-400">
+                      Automatically adapts both the Chrome toolbar icon and active extension tab favicon for visibility across white, dark, and custom Chrome themes.
+                    </span>
                   </div>
 
                   <div className="pt-3 border-t border-slate-200 dark:border-zinc-800 space-y-3.5">
@@ -2696,6 +3711,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       description="Display a browsing activity on supported catalog and home pages."
                       checked={showBrowsingStatus}
                       onChange={setShowBrowsingStatus}
+                    />
+                    <ToggleSwitch
+                      label="Auto-fetch AniList title"
+                      description="Normalize anime titles using AniList in your preferred language (auto-switches if unavailable)."
+                      checked={autoFetchTitle}
+                      onChange={setAutoFetchTitle}
                     />
                     <ToggleSwitch
                       label="Auto-fetch cover art"
@@ -2785,6 +3806,59 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     </div>
                   </div>
 
+                  {/* Terms of Service & Privacy Policy Card */}
+                  <div className="pt-4 border-t border-slate-200 dark:border-zinc-800 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                            Terms of Service &amp; Privacy Policy
+                          </span>
+                          <span
+                            className={`text-[10.5px] font-semibold px-2 py-0.5 rounded border ${
+                              legalConsentAccepted
+                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
+                                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900'
+                            }`}
+                          >
+                            {legalConsentAccepted ? 'Consent Accepted' : 'Consent Pending'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                          Review Represence&apos;s local-first privacy guarantees, GNU AGPLv3 license, or manage consent.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openLegalModal('tos')}
+                          className="px-3 py-1.5 text-xs font-medium bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                        >
+                          Review Terms &amp; Privacy
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70 dark:border-zinc-800/70">
+                      <div className="space-y-0.5 min-w-0 flex-1">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                          Support Development
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                          Represence is free &amp; open-source (GNU AGPLv3). Support ongoing updates via Buy Me a Coffee.
+                        </p>
+                      </div>
+                      <a
+                        href="https://buymeacoffee.com/theoreticallybrychen"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 text-xs font-medium bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
+                      >
+                        Buy Me a Coffee
+                      </a>
+                    </div>
+                  </div>
+
                   {/* Gateway Op 3 Payload Inspector */}
                   <div className="pt-2 border-t border-slate-200 dark:border-zinc-800">
                     <button
@@ -2815,6 +3889,41 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           </aside>
         </div>
       </main>
+
+      <footer className="border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+        <div className="max-w-[1160px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-zinc-400">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>
+              Represence v{extensionVersion} · GNU AGPLv3 · Client-side with zero telemetry
+            </span>
+          </div>
+          <div className="flex items-center gap-4 font-medium">
+            <button
+              type="button"
+              onClick={() => openLegalModal('tos')}
+              className="hover:text-slate-900 dark:hover:text-zinc-100 underline underline-offset-4 decoration-slate-300 dark:decoration-zinc-700"
+            >
+              Terms of Service
+            </button>
+            <button
+              type="button"
+              onClick={() => openLegalModal('privacy')}
+              className="hover:text-slate-900 dark:hover:text-zinc-100 underline underline-offset-4 decoration-slate-300 dark:decoration-zinc-700"
+            >
+              Privacy Policy
+            </button>
+            <a
+              href="https://buymeacoffee.com/theoreticallybrychen"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-slate-900 dark:hover:text-zinc-100 underline underline-offset-4 decoration-slate-300 dark:decoration-zinc-700"
+            >
+              Support
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {/* Add Site Modal */}
       <AnimatePresence>
@@ -3034,6 +4143,265 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     : 'Add Site'}
                 </button>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Terms of Service & Privacy Policy Modal */}
+      <AnimatePresence>
+        {legalModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              onClick={() => setLegalModalOpen(false)}
+              className="fixed inset-0 bg-slate-900/45 dark:bg-black/70 backdrop-blur-[1px]"
+            />
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="legalModalTitle"
+              initial={{ opacity: 0, scale: 0.96, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={{ duration: 0.14 }}
+              className="relative z-10 w-full max-w-2xl max-h-[calc(100vh-2rem)] flex flex-col bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 shadow-2xl space-y-4"
+            >
+              <div className="flex items-start justify-between gap-4 shrink-0">
+                <div>
+                  <h2
+                    id="legalModalTitle"
+                    className="text-sm font-semibold text-slate-900 dark:text-zinc-100"
+                  >
+                    Represence Terms of Service &amp; Privacy Policy
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                    {legalConsentAccepted
+                      ? 'Represence runs strictly locally inside your browser under GNU AGPLv3.'
+                      : 'Please review and agree before enabling site detection or Discord Rich Presence.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLegalModalOpen(false)}
+                  aria-label="Close legal dialog"
+                  className="p-1.5 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div
+                className="inline-flex items-center gap-1 p-1 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg self-start shrink-0"
+                role="tablist"
+                aria-label="Legal Documents"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={legalModalTab === 'tos'}
+                  onClick={() => setLegalModalTab('tos')}
+                  className={`px-3 py-1.5 text-xs rounded-md transition-colors ${
+                    legalModalTab === 'tos'
+                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  Terms of Service
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={legalModalTab === 'privacy'}
+                  onClick={() => setLegalModalTab('privacy')}
+                  className={`px-3 py-1.5 text-xs rounded-md transition-colors ${
+                    legalModalTab === 'privacy'
+                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100'
+                  }`}
+                >
+                  Privacy Policy
+                </button>
+              </div>
+
+              <div className="overflow-y-auto min-h-0 flex-1 pr-1 space-y-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 rounded-lg p-4 bg-slate-50/70 dark:bg-zinc-950/60">
+                {legalModalTab === 'tos' ? (
+                  <>
+                    <div className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                      Effective Date: December 9, 2026 · License: GNU AGPLv3
+                    </div>
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
+                      1. Open-Source License &amp; No Warranty
+                    </h3>
+                    <p>
+                      Represence is free software licensed under the{' '}
+                      <strong className="text-slate-900 dark:text-zinc-100">
+                        GNU Affero General Public License, Version 3 (GNU AGPLv3)
+                      </strong>
+                      . It runs strictly client-side inside your browser with no hosted account service or SLA and is provided{' '}
+                      <strong className="text-slate-900 dark:text-zinc-100">&ldquo;AS IS&rdquo;</strong>{' '}
+                      without warranty of any kind.
+                    </p>
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
+                      2. Third-Party Services &amp; User Responsibility
+                    </h3>
+                    <ul className="list-disc pl-4 space-y-1.5">
+                      <li>
+                        <strong className="text-slate-900 dark:text-zinc-100">Discord</strong>: Linking your Discord session token or optional Discord Application ID over{' '}
+                        <code className="font-mono text-[11px]">wss://gateway.discord.gg</code> and{' '}
+                        <code className="font-mono text-[11px]">discord.com/api</code> is your choice. You are solely responsible for compliance with Discord&apos;s Terms of Service.
+                      </li>
+                      <li>
+                        <strong className="text-slate-900 dark:text-zinc-100">Websites Visited</strong>: Media detection runs locally only on tabs permitted by your Site Access Rules (Whitelist / Blocklist).
+                      </li>
+                      <li>
+                        <strong className="text-slate-900 dark:text-zinc-100">AniList &amp; GitHub APIs</strong>: Optional anime cover/title normalization queries AniList GraphQL, and version checks query public GitHub APIs.
+                      </li>
+                    </ul>
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
+                      3. Acceptable Use &amp; Contact
+                    </h3>
+                    <p>
+                      Do not use Represence for impersonation, abusive content, spam, circumventing rate limits, or distributing modified builds without GNU AGPLv3 source disclosure. Contact:{' '}
+                      <a
+                        href="mailto:contact.brcsh@gmail.com"
+                        className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+                      >
+                        contact.brcsh@gmail.com
+                      </a>
+                      .
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                      Effective Date: December 9, 2026 · Zero Telemetry
+                    </div>
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
+                      1. No Developer Servers or Telemetry
+                    </h3>
+                    <p>
+                      Represence operates{' '}
+                      <strong className="text-slate-900 dark:text-zinc-100">zero</strong>{' '}
+                      developer backends, analytics, crash reporting, or tracking. We never collect, sell, store, or receive your browsing history, Discord token, or profile.
+                    </p>
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
+                      2. Local Browser Storage &amp; AES-GCM Encryption
+                    </h3>
+                    <ul className="list-disc pl-4 space-y-1.5">
+                      <li>
+                        <strong className="text-slate-900 dark:text-zinc-100">Encrypted Discord Token</strong>: Protected locally with a{' '}
+                        <strong className="text-slate-900 dark:text-zinc-100">256-bit AES-GCM</strong>{' '}
+                        Web Crypto key stored in IndexedDB (<code className="font-mono text-[11px]">represence-keystore</code>) and encrypted ciphertext in <code className="font-mono text-[11px]">chrome.storage.local</code>. Token inputs remain write-only and are excluded from JSON exports.
+                      </li>
+                      <li>
+                        <strong className="text-slate-900 dark:text-zinc-100">Local Rules &amp; Update Folder</strong>: Preferences, custom presets, site rules, and your optional linked update directory handle stay strictly on your device.
+                      </li>
+                    </ul>
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
+                      3. Direct Connections From Your Browser
+                    </h3>
+                    <ul className="list-disc pl-4 space-y-1.5">
+                      <li>
+                        <strong className="text-slate-900 dark:text-zinc-100">Discord</strong> (<code className="font-mono text-[11px]">wss://gateway.discord.gg</code>, <code className="font-mono text-[11px]">discord.com/api/v9/*</code>): Presence payloads and optional artwork proxying (sensitive query parameters are stripped from shared Watch Together URLs).
+                      </li>
+                      <li>
+                        <strong className="text-slate-900 dark:text-zinc-100">AniList &amp; GitHub</strong> (<code className="font-mono text-[11px]">graphql.anilist.co</code>, <code className="font-mono text-[11px]">api.github.com</code>): Media title lookup for anime covers/titles and extension update bundles.
+                      </li>
+                    </ul>
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
+                      4. Contact &amp; Data Deletion
+                    </h3>
+                    <p>
+                      Clear saved tokens anytime in Settings, disable detection per site, or uninstall the extension to erase all local data. Privacy questions:{' '}
+                      <a
+                        href="mailto:contact.brcsh@gmail.com"
+                        className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
+                      >
+                        contact.brcsh@gmail.com
+                      </a>
+                      .
+                    </p>
+                  </>
+                )}
+              </div>
+
+              {!legalConsentAccepted ? (
+                <div className="space-y-3 shrink-0">
+                  <label className="flex items-center gap-2.5 text-xs font-medium text-slate-800 dark:text-zinc-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={legalModalCheckbox}
+                      onChange={(e) => setLegalModalCheckbox(e.target.checked)}
+                      className="sr-only"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                        legalModalCheckbox
+                          ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100 text-white dark:text-zinc-950'
+                          : 'bg-white dark:bg-zinc-950 border-slate-300 dark:border-zinc-700'
+                      }`}
+                    >
+                      {legalModalCheckbox && <Check className="w-3 h-3 stroke-[2.5]" />}
+                    </span>
+                    <span>
+                      I have read and agree to the Represence Terms of Service and Privacy Policy.
+                    </span>
+                  </label>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setLegalModalOpen(false)}
+                      className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-slate-100 dark:bg-zinc-800 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors"
+                    >
+                      Decline (Keep Disabled)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!legalModalCheckbox}
+                      onClick={() => {
+                        setLegalConsentAccepted(true);
+                        setPopupConsentChecked(false);
+                        setLegalModalOpen(false);
+                      }}
+                      className="px-4 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      Accept &amp; Continue
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3 shrink-0">
+                  <span className="text-xs text-slate-500 dark:text-zinc-400">
+                    Consent accepted
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLegalConsentAccepted(false);
+                        setLegalModalCheckbox(false);
+                        setPopupConsentChecked(false);
+                      }}
+                      className="px-3.5 py-2 text-xs font-medium text-red-600 dark:text-red-400 bg-white dark:bg-zinc-950 border border-red-200 dark:border-red-900/60 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                    >
+                      Revoke Consent
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLegalModalOpen(false)}
+                      className="px-4 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              )}
             </motion.div>
           </div>
         )}
