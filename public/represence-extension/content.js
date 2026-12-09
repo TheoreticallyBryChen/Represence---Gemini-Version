@@ -27,6 +27,7 @@
     'https://allanime.*',
     'https://bilibili.*',
     'https://youtube.com/*',
+    'https://music.youtube.com/*',
   ];
 
   let scraperConfig = {
@@ -49,13 +50,98 @@
   let lastUrl = location.href;
   let lastReportTime = 0;
   let mutationDebounce = null;
+  let transitionRetryTimer = null;
   let lastSentKey = '';
+  let navTransitionAt = 0;
+  let navTransitionPrevYtId = '';
+  let lastReportedYtId = '';
+  let lastReportedVideoTitle = '';
 
   // -------------------------------------------------------------------------
   // Built-in Modular Site Adapters
   // -------------------------------------------------------------------------
 
+  const CATALOG_PATH_REGEX =
+    /^\/(?:|home|browse|catalog|directory|filter|search|trending|popular|most-popular|top-airing|recently-updated|recently-added|az-list|genre(?:\/.*)?|movies|shows|tv|tv-series|ova|ona|specials|anime|explore|discover|videos(?:\/.*)?|library(?:\/.*)?|index(?:\.[a-z0-9]+)?)\/?$/i;
+
+  function extractYouTubeVideoId(rawUrl) {
+    try {
+      const u = new URL(rawUrl, location.href);
+      return (
+        u.searchParams.get('v') ||
+        (u.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/i)?.[1] || '')
+      );
+    } catch {
+      return '';
+    }
+  }
+
   const SITE_ADAPTERS = [
+    {
+      name: 'YouTube Music',
+      match: (host) => /^music\.youtube\.com$/i.test(host),
+      scrape: () => {
+        const mediaSession = getMediaSessionInfo();
+        const playerBar = document.querySelector('ytmusic-player-bar');
+        const domTitle =
+          getText('ytmusic-player-bar .title.ytmusic-player-bar') ||
+          getText('ytmusic-player-bar yt-formatted-string.title') ||
+          getText('ytmusic-player-bar .title') ||
+          '';
+        const trackTitle = domTitle || mediaSession.title || '';
+
+        let subtitle = '';
+        const bylineEl =
+          playerBar?.querySelector('.byline.ytmusic-player-bar') ||
+          playerBar?.querySelector('.byline') ||
+          playerBar?.querySelector('.subtitle');
+        if (bylineEl && typeof bylineEl.textContent === 'string') {
+          subtitle = bylineEl.textContent.replace(/\s+/g, ' ').trim();
+        }
+        if (!subtitle && mediaSession.subtitle) {
+          subtitle = mediaSession.subtitle;
+        }
+
+        const playerLink = playerBar?.querySelector('a[href*="watch?v="], a[href*="v="]');
+        const ytVideoId =
+          extractYouTubeVideoId(location.href) ||
+          (playerLink ? extractYouTubeVideoId(playerLink.getAttribute('href') || '') : '');
+
+        const playerImg =
+          getAttr('ytmusic-player-bar img.image.ytmusic-player-bar', 'src') ||
+          getAttr('ytmusic-player-bar img.image', 'src') ||
+          getAttr('ytmusic-player-bar .thumbnail-image-wrapper img', 'src');
+
+        const cover =
+          mediaSession.coverUrl ||
+          playerImg ||
+          (ytVideoId ? `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg` : '') ||
+          getCoverMeta('og:image');
+
+        const hasActivePlayerEl = Boolean(
+          document.querySelector('video, audio') ||
+            (playerBar && (domTitle || subtitle))
+        );
+
+        if (!trackTitle || !hasActivePlayerEl) {
+          return {
+            title: cleanDocumentTitle(document.title, 'YouTube Music') || 'YouTube Music',
+            episode: '',
+            episodeTitle: '',
+            coverUrl: '',
+            isCatalogPage: true,
+          };
+        }
+
+        return {
+          title: cleanDocumentTitle(trackTitle, 'YouTube Music'),
+          episode: '',
+          episodeTitle: subtitle,
+          coverUrl: cover,
+          isCatalogPage: false,
+        };
+      },
+    },
     {
       name: 'Reanime',
       match: (host) => /reanime/i.test(host),
@@ -84,7 +170,9 @@
           getAttr('.anime-poster img', 'src') ||
           getAttr('img.poster', 'src') ||
           getMeta('og:image');
-        return { title, episode, episodeTitle, coverUrl: cover };
+        const isCatalog =
+          CATALOG_PATH_REGEX.test(location.pathname) && !epNode && !episode && !hasKnownVideoEmbedIframe();
+        return { title, episode, episodeTitle, coverUrl: cover, isCatalogPage: isCatalog };
       },
     },
     {
@@ -116,13 +204,27 @@
           getAttr('.anisc-poster img', 'src') ||
           getAttr('.film-poster-img', 'src') ||
           getMeta('og:image');
-        return { title, episode, episodeTitle, coverUrl: cover };
+        const isWatchPath = /^\/watch\//i.test(location.pathname);
+        const isCatalog =
+          !isWatchPath &&
+          !activeEp &&
+          (CATALOG_PATH_REGEX.test(location.pathname) || !episode);
+        return { title, episode, episodeTitle, coverUrl: cover, isCatalogPage: isCatalog };
       },
     },
     {
       name: 'Crunchyroll',
       match: (host) => /crunchyroll\.com$/i.test(host),
       scrape: () => {
+        if (!/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?watch\//i.test(location.pathname)) {
+          return {
+            title: cleanDocumentTitle(document.title, 'Crunchyroll') || 'Crunchyroll',
+            episode: '',
+            episodeTitle: '',
+            coverUrl: '',
+            isCatalogPage: true,
+          };
+        }
         const title =
           getText('.show-title-link h4') ||
           getText('[data-t="show-title"] h4') ||
@@ -142,6 +244,15 @@
       name: 'Netflix',
       match: (host) => /netflix\.com$/i.test(host),
       scrape: () => {
+        if (!/^\/watch/i.test(location.pathname)) {
+          return {
+            title: cleanDocumentTitle(document.title, 'Netflix') || 'Netflix',
+            episode: '',
+            episodeTitle: '',
+            coverUrl: '',
+            isCatalogPage: true,
+          };
+        }
         const titleEl = document.querySelector('[data-uia="video-title"]');
         const title =
           titleEl?.querySelector('h4')?.textContent?.trim() ||
@@ -182,7 +293,9 @@
           getAttr('.poster img', 'src') ||
           getAttr('.anime-poster img', 'src') ||
           getMeta('og:image');
-        return { title, episode, episodeTitle, coverUrl: cover };
+        const isCatalog =
+          CATALOG_PATH_REGEX.test(location.pathname) && !activeEp && !episode;
+        return { title, episode, episodeTitle, coverUrl: cover, isCatalogPage: isCatalog };
       },
     },
     {
@@ -210,7 +323,9 @@
           getAttr('.anime-poster img', 'src') ||
           getAttr('.anime_info_body_bg img', 'src') ||
           getMeta('og:image');
-        return { title, episode, episodeTitle: '', coverUrl: cover };
+        const isCatalog =
+          CATALOG_PATH_REGEX.test(location.pathname) && !activeEp && !episode;
+        return { title, episode, episodeTitle: '', coverUrl: cover, isCatalogPage: isCatalog };
       },
     },
     {
@@ -231,48 +346,97 @@
           getAttr('.anime-poster img', 'src') ||
           getAttr('.poster-container img', 'src') ||
           getMeta('og:image');
-        return { title, episode, episodeTitle: '', coverUrl: cover };
+        const isCatalog = CATALOG_PATH_REGEX.test(location.pathname) && !episode;
+        return { title, episode, episodeTitle: '', coverUrl: cover, isCatalogPage: isCatalog };
       },
     },
     {
       name: 'Bilibili / YouTube',
-      match: (host) => /(bilibili\.(tv|com)|youtube\.com|youtu\.be)$/i.test(host),
+      match: (host) =>
+        !/^music\.youtube\.com$/i.test(host) &&
+        /(bilibili\.(tv|com)|youtube\.com|youtu\.be)$/i.test(host),
       scrape: () => {
         const isYouTube = /(youtube\.com|youtu\.be)$/i.test(location.hostname);
         if (isYouTube && !/^\/(watch|shorts|live|embed)/i.test(location.pathname)) {
           return {
-            title: cleanDocumentTitle(document.title) || 'YouTube',
+            title: cleanDocumentTitle(document.title, 'YouTube') || 'YouTube',
             episode: '',
             episodeTitle: '',
             coverUrl: '',
             isCatalogPage: true,
           };
         }
+
+        let ytVideoId = '';
+        if (isYouTube) {
+          ytVideoId = extractYouTubeVideoId(location.href);
+          const flexy = document.querySelector('ytd-watch-flexy');
+          const flexyVideoId = flexy?.getAttribute('video-id') || '';
+          const inRecentNav = Date.now() - navTransitionAt < 1400;
+          if (
+            ytVideoId &&
+            flexyVideoId &&
+            flexyVideoId !== ytVideoId &&
+            /^\/watch/i.test(location.pathname)
+          ) {
+            return {
+              title: '',
+              episode: '',
+              episodeTitle: '',
+              coverUrl: '',
+              isTransitionStale: true,
+            };
+          }
+          if (
+            inRecentNav &&
+            ytVideoId &&
+            navTransitionPrevYtId &&
+            ytVideoId !== navTransitionPrevYtId
+          ) {
+            const currentDomTitle =
+              getText('h1.ytd-watch-metadata yt-formatted-string') ||
+              getText('h1.ytd-watch-metadata') ||
+              '';
+            if (!currentDomTitle || currentDomTitle === lastReportedVideoTitle) {
+              return {
+                title: '',
+                episode: '',
+                episodeTitle: '',
+                coverUrl: '',
+                isTransitionStale: true,
+              };
+            }
+          }
+        }
+
         const rawTitle =
           getText('h1.ytd-watch-metadata yt-formatted-string') ||
           getText('h1.ytd-watch-metadata') ||
+          getText('ytd-reel-video-renderer[is-active] h2.title') ||
           getText('.video-info-title') ||
           getText('.mediainfo_mediaTitle__ZYI9r') ||
           getText('h1') ||
-          cleanDocumentTitle(document.title);
+          cleanDocumentTitle(document.title, isYouTube ? 'YouTube' : 'Bilibili');
         const epMatch = rawTitle.match(/^(.*?)\s*[-–|]?\s*(?:Episode|Ep\.?|E)\s*(\d+)(?:\s*[-–:]\s*(.*))?$/i);
-        const title = epMatch ? epMatch[1].trim() : cleanDocumentTitle(rawTitle);
+        const title = epMatch ? epMatch[1].trim() : cleanDocumentTitle(rawTitle, isYouTube ? 'YouTube' : 'Bilibili');
         const episode = epMatch ? epMatch[2] : extractEpisodeNumber(rawTitle);
         const channelName =
           getText('#owner ytd-channel-name yt-formatted-string a') ||
+          getText('ytd-watch-metadata ytd-channel-name yt-formatted-string a') ||
           getText('ytd-channel-name yt-formatted-string a') ||
           getText('.up-name');
         const episodeTitle = epMatch && epMatch[3] ? epMatch[3].trim() : !episode ? channelName : '';
-        let ytVideoId = '';
-        if (isYouTube) {
-          ytVideoId =
-            new URLSearchParams(location.search).get('v') ||
-            (location.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/i)?.[1] || '');
-        }
         const cover = ytVideoId
           ? `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg`
           : getCoverMeta('og:image') || getCoverMeta('twitter:image');
-        return { title, episode, episodeTitle, coverUrl: cover };
+        return {
+          title,
+          episode,
+          episodeTitle,
+          coverUrl: cover,
+          _rawDomTitle: rawTitle,
+          _ytVideoId: ytVideoId,
+        };
       },
     },
   ];
@@ -357,7 +521,7 @@
     let cleaned = raw
       .replace(/^\s*\(\d+\+?\)\s*/g, '')
       .replace(/^\s*Watch\s+(?:Online\s+)?/i, '')
-      .replace(/\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube|AllAnime).*$/i, '')
+      .replace(/\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube Music|YouTube|AllAnime).*$/i, '')
       .replace(/\s*(?:Episode|Ep\.?)\s*\d+.*$/i, '')
       .replace(/\s+online\s+free.*$/i, '')
       .replace(/\s+English\s+(?:Sub|Dub).*$/i, '');
@@ -524,7 +688,7 @@
     try {
       const u = new URL(rawUrl);
       const p = u.pathname.toLowerCase();
-      const isRootOrHome = /^\/(?:|home|index(?:\.[a-z0-9]+)?|browse)\/?$/i.test(p);
+      const isRootOrHome = /^\/(?:|home|index(?:\.[a-z0-9]+)?)\/?$/i.test(p);
       if (!isRootOrHome) return false;
       if (
         u.searchParams.has('v') ||
@@ -539,6 +703,17 @@
     } catch {
       return false;
     }
+  }
+
+  function hasActiveYouTubeMusicPlayback() {
+    if (!/^music\.youtube\.com$/i.test(location.hostname)) return false;
+    const playerTitle =
+      getText('ytmusic-player-bar .title.ytmusic-player-bar') ||
+      getText('ytmusic-player-bar yt-formatted-string.title') ||
+      getText('ytmusic-player-bar .title');
+    if (playerTitle) return true;
+    const media = document.querySelector('video, audio');
+    return Boolean(media && (!media.paused || media.currentTime > 0 || media.readyState >= 1));
   }
 
   function isDomainExplicitlyAllowlisted() {
@@ -556,7 +731,7 @@
     if (scraperConfig.filterBlocklist && blockList.some((d) => matchesDomainPattern(location.href, d))) {
       return false;
     }
-    if (isHomePageUrl(location.href)) {
+    if (isHomePageUrl(location.href) && !hasActiveYouTubeMusicPlayback()) {
       if (scraperConfig.excludeHomeTabs) {
         return false;
       }
@@ -583,6 +758,7 @@
 
   function detectSiteName(rawHost) {
     const h = String(rawHost || '').toLowerCase().replace(/^www\./, '');
+    if (h === 'music.youtube.com') return 'YouTube Music';
     if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return 'YouTube';
     if (/(^|\.)netflix\.com$/.test(h)) return 'Netflix';
     if (/(^|\.)crunchyroll\.com$/.test(h)) return 'Crunchyroll';
@@ -801,6 +977,21 @@
     const adapter = SITE_ADAPTERS.find((a) => a.match(host));
     const adapterResult = (adapter ? adapter.scrape() : {}) || {};
 
+    if (adapterResult.isTransitionStale) {
+      return {
+        title: '',
+        episode: '',
+        episodeTitle: '',
+        coverUrl: '',
+        siteName,
+        pageUrl: location.href,
+        isCatalogPage: false,
+        isTransitionStale: true,
+        hasJsonLdMedia: false,
+        hasJsonLdAudio: false,
+      };
+    }
+
     const jsonLd = extractJsonLdMedia();
     const mediaSessionInfo = getMediaSessionInfo();
     const rawFallbackTitle =
@@ -834,14 +1025,18 @@
         ? getAttr(custom.cover, 'src') || getAttr(custom.cover, 'href')
         : '';
 
-    const resolvedTitle = cleanDocumentTitle(customTitle || adapterResult.title || fallbackTitle || '', siteName);
+    const resolvedTitle = adapterResult.isCatalogPage
+      ? customTitle || adapterResult.title || siteName
+      : cleanDocumentTitle(customTitle || adapterResult.title || fallbackTitle || '', siteName);
     const resolvedEpisode = customEpisode || adapterResult.episode || fallbackEpisode || '';
     const rawResolvedEpisodeTitle = customEpisodeTitle || adapterResult.episodeTitle || fallbackEpisodeTitle || '';
-    const resolvedEpisodeTitle = cleanEpisodeTitle(
-      rawResolvedEpisodeTitle,
-      resolvedEpisode,
-      [resolvedTitle, rawFallbackTitle, adapterResult.title]
-    );
+    const resolvedEpisodeTitle = /^music\.youtube\.com$/i.test(host)
+      ? rawResolvedEpisodeTitle
+      : cleanEpisodeTitle(rawResolvedEpisodeTitle, resolvedEpisode, [
+          resolvedTitle,
+          rawFallbackTitle,
+          adapterResult.title,
+        ]);
 
     return {
       title: resolvedTitle,
@@ -851,6 +1046,9 @@
       siteName,
       pageUrl: location.href,
       isCatalogPage: Boolean(adapterResult.isCatalogPage),
+      isTransitionStale: false,
+      _rawDomTitle: adapterResult._rawDomTitle || '',
+      _ytVideoId: adapterResult._ytVideoId || '',
       hasJsonLdMedia: Boolean(jsonLd.isMediaEntity),
       hasJsonLdAudio: Boolean(jsonLd.isAudio),
     };
@@ -887,7 +1085,13 @@
           const score = (v.paused ? 0 : 1000000) + (v.duration > 30 ? 10000 : 0) + area;
           return { v, score, area };
         })
-        .filter((item) => item.area > 0 || item.v.readyState > 0 || !item.v.paused)
+        .filter(
+          (item) =>
+            item.area > 0 ||
+            item.v.readyState > 0 ||
+            !item.v.paused ||
+            Boolean(item.v.srcObject || item.v.currentSrc || item.v.src)
+        )
         .sort((a, b) => b.score - a.score);
 
       if (scored[0]?.v || videos[0]) {
@@ -897,7 +1101,11 @@
 
     const audios = Array.from(document.querySelectorAll('audio'));
     const activeAudio = audios.find(
-      (a) => !a.paused || a.currentTime > 0 || (Number.isFinite(a.duration) && a.duration > 5)
+      (a) =>
+        !a.paused ||
+        a.currentTime > 0 ||
+        a.readyState >= 1 ||
+        (Number.isFinite(a.duration) && a.duration > 5)
     );
     return activeAudio || null;
   }
@@ -918,17 +1126,40 @@
   }
 
   function looksLikePlaybackPage(meta, video) {
-    if (meta.isCatalogPage) return false;
-    if (video && (video.duration > 20 || !video.paused || video.currentTime > 0 || (video.readyState >= 2 && Boolean(video.currentSrc || video.src)))) {
+    if (meta.isTransitionStale || meta.isCatalogPage) return false;
+    const host = location.hostname.toLowerCase();
+    const isYouTubeMusic = host === 'music.youtube.com';
+    if (isYouTubeMusic && meta.title && (video || hasActiveYouTubeMusicPlayback())) {
       return true;
     }
-    const host = location.hostname.toLowerCase();
     const isKnownSite = isDomainExplicitlyAllowlisted() || SITE_ADAPTERS.some((a) => a.match(host));
     const hasEmbedIframe = hasKnownVideoEmbedIframe();
     const pathAndQuery = `${location.pathname} ${location.search}`;
     const looksLikeWatchUrl = /(?:\/watch|\/episode|\/ep[\-_]?\d+|\/v\/|\/video\/|\/player|\/stream|\?v=|\/shorts\/|\/live\/)/i.test(
       pathAndQuery
     );
+    if (video) {
+      const rect = video.tagName === 'VIDEO' ? video.getBoundingClientRect() : null;
+      const isTinyMutedPreview =
+        video.tagName === 'VIDEO' &&
+        video.muted &&
+        !looksLikeWatchUrl &&
+        rect &&
+        rect.width > 0 &&
+        rect.width < 320 &&
+        rect.height < 200 &&
+        (!Number.isFinite(video.duration) || video.duration <= 90);
+      if (
+        !isTinyMutedPreview &&
+        (video.duration > 20 ||
+          !video.paused ||
+          video.currentTime > 0 ||
+          (video.readyState >= 1 && Boolean(video.currentSrc || video.src || video.srcObject)))
+      ) {
+        return true;
+      }
+    }
+
     const ogType = getMeta('og:type').toLowerCase();
     const isMediaOg = /^(?:video|music|movie|tv_show|episode)/i.test(ogType);
 
@@ -951,6 +1182,7 @@
 
   function looksLikeBrowsingPage(meta) {
     if (!isTopFrame) return false;
+    if (meta.isTransitionStale) return false;
     if (meta.isCatalogPage) return true;
     const host = location.hostname.toLowerCase();
     if (isDomainExplicitlyAllowlisted() || SITE_ADAPTERS.some((a) => a.match(host))) {
@@ -958,12 +1190,23 @@
     }
     if (scraperConfig.detectAllSites) {
       const ogType = getMeta('og:type').toLowerCase();
-      if (/^(?:video|music|movie|tv_show)/i.test(ogType) || meta.hasJsonLdMedia) {
-        return true;
+      if (/^(?:video|music|movie|tv_show|website)/i.test(ogType) || meta.hasJsonLdMedia) {
+        if (
+          /^(?:video|music|movie|tv_show)/i.test(ogType) ||
+          meta.hasJsonLdMedia ||
+          CATALOG_PATH_REGEX.test(location.pathname) ||
+          /\/(?:browse|catalog|directory|anime|series|movies|shows|videos|music|trending|popular|explore|discover)\b/i.test(
+            location.pathname
+          )
+        ) {
+          return true;
+        }
       }
-      if (/\/(?:browse|catalog|directory|anime|series|movies|shows)\b/i.test(location.pathname)) {
-        const posterCards = document.querySelectorAll('a[href*="/watch"], a[href*="/episode"], [class*="poster"], [class*="card"] img').length;
-        return posterCards >= 4;
+      const posterCards = document.querySelectorAll(
+        'a[href*="/watch"], a[href*="/episode"], a[href*="/video"], a[href*="/anime"], [class*="poster"], [class*="card"] img, ytd-rich-item-renderer, ytd-video-renderer'
+      ).length;
+      if (posterCards >= 4) {
+        return true;
       }
     }
     return false;
@@ -984,6 +1227,15 @@
 
     const video = findPrimaryVideo();
     const meta = isTopFrame ? scrapeMetadata() : {};
+    if (meta.isTransitionStale) {
+      if (!transitionRetryTimer) {
+        transitionRetryTimer = setTimeout(() => {
+          transitionRetryTimer = null;
+          scanDom(true);
+        }, 80);
+      }
+      return;
+    }
     const mediaType = detectMediaType(video, meta);
 
     if (!isTopFrame) {
@@ -1001,7 +1253,7 @@
           const now = Date.now();
           const browseKey = `browse|${meta.siteName || ''}|${location.pathname}`;
           const browseChanged = browseKey !== lastSentKey;
-          if (!force && !browseChanged && now - lastReportTime < 1500) return;
+          if (!force && !browseChanged && now - lastReportTime < 1200) return;
           lastReportTime = now;
           lastSentKey = browseKey;
           safeSendMessage({
@@ -1035,10 +1287,14 @@
 
     if (startupUnbufferedPaused && isTopFrame) {
       // Send metadata without falsely pinning isPaused: true before playback begins
-      const prePlayKey = `pre|${meta.title || ''}|${meta.episode || ''}|${mediaType}`;
+      const prePlayKey = `pre|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${meta.coverUrl || ''}|${mediaType}`;
       if (force || prePlayKey !== lastSentKey) {
         lastReportTime = Date.now();
         lastSentKey = prePlayKey;
+        if (meta._ytVideoId) {
+          lastReportedYtId = meta._ytVideoId;
+          lastReportedVideoTitle = meta._rawDomTitle || meta.title || '';
+        }
         safeSendMessage({
           type: 'ANIME_MEDIA_UPDATE',
           payload: {
@@ -1058,15 +1314,19 @@
     const isPaused = video ? Boolean(video.paused || video.ended) : false;
     const durationVal = video && Number.isFinite(video.duration) ? Number(video.duration) : 0;
     const stateKey = isTopFrame
-      ? `${location.href}|${mediaType}|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`
+      ? `${location.href}|${mediaType}|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${meta.coverUrl || ''}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`
       : `${mediaType}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`;
     const stateChanged = stateKey !== lastSentKey;
 
     const now = Date.now();
-    if (!force && !stateChanged && now - lastReportTime < 450) return;
+    if (!force && !stateChanged && now - lastReportTime < 250) return;
 
     lastReportTime = now;
     lastSentKey = stateKey;
+    if (isTopFrame && meta._ytVideoId) {
+      lastReportedYtId = meta._ytVideoId;
+      lastReportedVideoTitle = meta._rawDomTitle || meta.title || '';
+    }
 
     safeSendMessage({
       type: 'ANIME_MEDIA_UPDATE',
@@ -1142,10 +1402,11 @@
   function scanDom(forceReport = false) {
     if (!chrome?.runtime?.id) return;
     if (isTopFrame && location.href !== lastUrl) {
+      navTransitionPrevYtId = lastReportedYtId || extractYouTubeVideoId(lastUrl);
+      navTransitionAt = Date.now();
       lastUrl = location.href;
       lastSentKey = '';
       lastReportTime = 0;
-      safeSendMessage({ type: 'ANIME_MEDIA_CLEARED' });
     }
     const video = findPrimaryVideo();
     if (video) {
@@ -1166,29 +1427,36 @@
 
   const observer = new MutationObserver(() => {
     if (mutationDebounce) clearTimeout(mutationDebounce);
-    mutationDebounce = setTimeout(() => scanDom(false), 250);
+    mutationDebounce = setTimeout(() => scanDom(false), 70);
   });
 
   if (document.body) {
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   }
+  if (document.head) {
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+  }
+
+  const scheduleSpaRescan = () => {
+    setTimeout(() => scanDom(true), 45);
+    setTimeout(() => scanDom(false), 300);
+  };
 
   const wrapHistoryMethod = (method) => {
     const original = history[method];
     history[method] = function (...args) {
       const result = original.apply(this, args);
-      setTimeout(() => {
-        scanDom(true);
-      }, 200);
+      scheduleSpaRescan();
       return result;
     };
   };
 
   wrapHistoryMethod('pushState');
   wrapHistoryMethod('replaceState');
-  window.addEventListener('popstate', () => setTimeout(() => scanDom(true), 200));
-  window.addEventListener('hashchange', () => setTimeout(() => scanDom(true), 200));
-  window.addEventListener('yt-navigate-finish', () => setTimeout(() => scanDom(true), 250));
+  window.addEventListener('popstate', scheduleSpaRescan);
+  window.addEventListener('hashchange', scheduleSpaRescan);
+  window.addEventListener('yt-navigate-finish', scheduleSpaRescan);
+  window.addEventListener('yt-page-data-updated', scheduleSpaRescan);
   window.addEventListener('beforeunload', () => {
     if (isTopFrame) {
       safeSendMessage({ type: 'ANIME_MEDIA_CLEARED' });
@@ -1197,9 +1465,17 @@
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === 'RESCAN_MEDIA') {
-      scanDom(true);
-      sendResponse({ ok: true });
-      return false;
+      lastSentKey = '';
+      lastReportTime = 0;
+      loadConfig()
+        .then(() => {
+          sendResponse({ ok: true });
+        })
+        .catch(() => {
+          scanDom(true);
+          sendResponse({ ok: true });
+        });
+      return true;
     }
     return false;
   });

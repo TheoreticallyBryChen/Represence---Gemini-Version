@@ -27,11 +27,6 @@ const ALLOWED_ANILIST_TITLE_LANGS = new Set(['romaji', 'english', 'native']);
 const ALLOWED_THEMES = new Set(['system', 'light', 'dark']);
 const ALLOWED_ICON_THEMES = new Set(['auto', 'dark', 'light', 'badge']);
 const LEGAL_CONSENT_VERSION = '2026-12-09';
-const PLATFORM_WIRE_NAMES = {
-  ps5: 'PlayStation 5',
-  ps4: 'PlayStation 4',
-  xbox: 'Xbox',
-};
 
 const ACTION_LOGO_PATH =
   'M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z';
@@ -67,6 +62,7 @@ const DEFAULT_READABLE_ALLOWLIST = [
   'https://allanime.*',
   'https://bilibili.*',
   'https://youtube.com/*',
+  'https://music.youtube.com/*',
 ];
 
 const LEGACY_TO_READABLE_MAP = {
@@ -89,6 +85,7 @@ const LEGACY_TO_READABLE_MAP = {
   'allanime.*': 'https://allanime.*',
   'bilibili.*': 'https://bilibili.*',
   'youtube.com': 'https://youtube.com/*',
+  'music.youtube.com': 'https://music.youtube.com/*',
 };
 
 const DEFAULT_CUSTOM_PRESENCE = {
@@ -149,7 +146,7 @@ const DEFAULT_SETTINGS = {
       data: {
         ...DEFAULT_CUSTOM_PRESENCE,
         type: 3,
-        name: 'Watching',
+        name: '',
         platform: '',
         details: 'Late Night Marathon',
         state: 'Chilling in browser',
@@ -247,6 +244,7 @@ const tabMediaMap = new Map();
 let activeTrackedTabId = null;
 let lastPresenceSignature = '';
 let presenceThrottleTimer = null;
+let syncGeneration = 0;
 
 const memoryAssetCache = new Map();
 const memoryCoverCache = new Map();
@@ -671,9 +669,6 @@ async function getSettings() {
   const autoActivityPlatform = ALLOWED_PLATFORMS.has(stored.autoActivityPlatform)
     ? stored.autoActivityPlatform
     : '';
-  if (autoActivityPlatform) {
-    resolvedAutoActivityName = '';
-  }
 
   const rawCustom = {
     ...DEFAULT_CUSTOM_PRESENCE,
@@ -681,9 +676,6 @@ async function getSettings() {
   };
   if (!ALLOWED_PLATFORMS.has(rawCustom.platform)) {
     rawCustom.platform = '';
-  }
-  if (rawCustom.platform) {
-    rawCustom.name = '';
   }
 
   const resolvedWatchButtonLabel =
@@ -1128,7 +1120,7 @@ async function isExternalAssetLoadableByDiscord(mpAsset) {
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7500);
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
     try {
       const res = await fetch(proxyUrl, {
         method: 'GET',
@@ -1142,13 +1134,13 @@ async function isExternalAssetLoadableByDiscord(mpAsset) {
         return true;
       }
       if (attempt === 0 && (res.status === 404 || res.status >= 500)) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
+        await new Promise((resolve) => setTimeout(resolve, 200));
         continue;
       }
       return false;
     } catch {
       if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
+        await new Promise((resolve) => setTimeout(resolve, 200));
         continue;
       }
       return false;
@@ -1332,6 +1324,51 @@ async function resolveExternalAsset(rawUrl, appId, token) {
   return undefined;
 }
 
+const pendingAssetResolutions = new Map();
+
+async function resolveExternalAssetFast(rawUrl, appId, token, budgetMs = 450, onLateResolve = null) {
+  if (!rawUrl || typeof rawUrl !== 'string') return undefined;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('mp:')) return trimmed;
+  if (!/^https?:\/\//i.test(trimmed)) return undefined;
+
+  const cacheKey = `${appId}:${trimmed}`;
+  if (memoryAssetCache.has(cacheKey)) {
+    const cachedMp = memoryAssetCache.get(cacheKey);
+    if (verifiedExternalAssetPaths.has(cachedMp)) {
+      return cachedMp;
+    }
+  }
+
+  let promise = pendingAssetResolutions.get(cacheKey);
+  if (!promise) {
+    promise = resolveExternalAsset(trimmed, appId, token).finally(() => {
+      pendingAssetResolutions.delete(cacheKey);
+    });
+    pendingAssetResolutions.set(cacheKey, promise);
+  }
+
+  const TIMED_OUT = Symbol('timeout');
+  const raceResult = await Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(TIMED_OUT), budgetMs)),
+  ]);
+
+  if (raceResult !== TIMED_OUT) {
+    return raceResult;
+  }
+
+  if (typeof onLateResolve === 'function') {
+    promise.then((resolved) => {
+      if (resolved) {
+        onLateResolve(resolved);
+      }
+    });
+  }
+  return undefined;
+}
+
 function isLowQualityOrGenericCover(url) {
   if (!url || typeof url !== 'string') return true;
   const trimmed = url.trim();
@@ -1351,7 +1388,7 @@ function cleanSeriesTitle(rawTitle, siteName = '') {
     .replace(/^\s*\(\d+\+?\)\s*/g, '')
     .replace(/^\s*Watch\s+(?:Online\s+)?/i, '')
     .replace(
-      /\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube|AllAnime).*$/i,
+      /\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube Music|YouTube|AllAnime).*$/i,
       ''
     )
     .replace(/\s*(?:Episode|Ep\.?)\s*\d+.*$/i, '')
@@ -2213,6 +2250,7 @@ function inferSiteNameFromUrl(rawUrl) {
   } catch {
     return '';
   }
+  if (h === 'music.youtube.com') return 'YouTube Music';
   if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return 'YouTube';
   if (/(^|\.)netflix\.com$/.test(h)) return 'Netflix';
   if (/(^|\.)crunchyroll\.com$/.test(h)) return 'Crunchyroll';
@@ -2242,7 +2280,7 @@ const NON_ANIME_GENERAL_HOST_REGEX =
   /(?:youtube\.com|youtu\.be|twitch\.tv|netflix\.com|hulu\.com|primevideo\.com|amazon\.[a-z.]+|max\.com|hbomax\.com|disneyplus\.com|peacocktv\.com|paramountplus\.com|tv\.apple\.com|plex\.tv|udemy\.com|coursera\.org|edx\.org|khanacademy\.org|ted\.com|vimeo\.com|dailymotion\.com|kick\.com|rumble\.com|odysee\.com|nebula\.tv|floatplane\.com|dropout\.tv|patreon\.com|bbc\.co\.uk|bbc\.com|itv\.com|channel4\.com|viki\.com|iq\.com|wetv\.vip|viu\.com|tiktok\.com|instagram\.com|facebook\.com|reddit\.com|twitter\.com|x\.com|spotify\.com|soundcloud\.com|music\.youtube\.com|bandcamp\.com|deezer\.com|tidal\.com|audiomack\.com|mixcloud\.com|pandora\.com|bilibili\.tv)/i;
 
 function isAnimeLikelyMedia(media) {
-  if (!media || media.mediaType === 'audio') return false;
+  if (!media || media.mediaType === 'audio' || (media.isBrowsing && !media.hasVideo)) return false;
   let host = '';
   let pathname = '';
   try {
@@ -2274,18 +2312,14 @@ function isAnimeLikelyMedia(media) {
 
 function resolveWireActivityName({
   customName = '',
-  platform = '',
   fallbackSite = '',
   fallbackTitle = '',
-  defaultFallback = 'Browser Media',
+  defaultFallback = 'Represence',
 } = {}) {
-  // Discord Gateway Op 3 enforces min_length: 1 on activity.name; keep UI inputs blank
-  // when unset or when platform badge is active, and resolve a safe non-empty wire name here.
-  const explicit = !platform && typeof customName === 'string' ? customName.trim() : '';
+  // Discord Gateway Op 3 enforces min_length: 1 on activity.name. Keep user's explicit
+  // activity name even when a platform badge is active; never inject platform labels into name.
+  const explicit = typeof customName === 'string' ? customName.trim() : '';
   if (explicit) return truncateText(explicit, 128);
-  if (platform && PLATFORM_WIRE_NAMES[platform]) {
-    return PLATFORM_WIRE_NAMES[platform];
-  }
   const site = typeof fallbackSite === 'string' ? fallbackSite.trim() : '';
   if (site) return truncateText(site, 128);
   const title = typeof fallbackTitle === 'string' ? fallbackTitle.trim() : '';
@@ -2351,9 +2385,10 @@ async function buildAutoPresenceActivity(settings) {
   tabMediaMap.set(activeTrackedTabId, media);
   setStatus({ activeMedia: media });
 
+  const trackedTabSnapshot = activeTrackedTabId;
+  const mediaSnapshotUrl = media.pageUrl;
   const wireActivityName = resolveWireActivityName({
     customName: customHeader,
-    platform,
     fallbackSite: detectedSite,
     fallbackTitle: media.title || '',
     defaultFallback: 'Browser Media',
@@ -2398,10 +2433,16 @@ async function buildAutoPresenceActivity(settings) {
 
     if (userAppId) {
       browseActivity.application_id = userAppId;
-      const browseFallbackLogo = await resolveExternalAsset(
+      const browseFallbackLogo = await resolveExternalAssetFast(
         REPRESENCE_FALLBACK_LOGO_URL,
         userAppId,
-        token
+        token,
+        350,
+        () => {
+          if (activeTrackedTabId === trackedTabSnapshot) {
+            schedulePresenceSync(true);
+          }
+        }
       );
       if (browseFallbackLogo) {
         browseActivity.assets = {
@@ -2529,14 +2570,21 @@ async function buildAutoPresenceActivity(settings) {
     }
   }
 
+  const onCoverResolvedLate = () => {
+    const cur = tabMediaMap.get(trackedTabSnapshot);
+    if (activeTrackedTabId === trackedTabSnapshot && cur && cur.pageUrl === mediaSnapshotUrl) {
+      schedulePresenceSync(true);
+    }
+  };
+
   let resolvedLarge = undefined;
   if (coverUrl && userAppId) {
-    resolvedLarge = await resolveExternalAsset(coverUrl, userAppId, token);
+    resolvedLarge = await resolveExternalAssetFast(coverUrl, userAppId, token, 450, onCoverResolvedLate);
     if (!resolvedLarge && allowAniListCover) {
       const fallbackCover =
         media.anilistCoverUrl || (await fetchMediaCoverFromAniList(media.rawTitle || media.title));
       if (fallbackCover && fallbackCover !== coverUrl) {
-        resolvedLarge = await resolveExternalAsset(fallbackCover, userAppId, token);
+        resolvedLarge = await resolveExternalAssetFast(fallbackCover, userAppId, token, 450, onCoverResolvedLate);
         if (resolvedLarge) {
           coverUrl = fallbackCover;
           media.coverUrl = fallbackCover;
@@ -2548,7 +2596,7 @@ async function buildAutoPresenceActivity(settings) {
   }
 
   if (userAppId && !resolvedLarge) {
-    resolvedLarge = await resolveExternalAsset(REPRESENCE_FALLBACK_LOGO_URL, userAppId, token);
+    resolvedLarge = await resolveExternalAssetFast(REPRESENCE_FALLBACK_LOGO_URL, userAppId, token, 300);
   }
 
   if (userAppId) {
@@ -2583,21 +2631,24 @@ async function buildCustomActivity(settings) {
       userAppId = provisioned.applicationId;
     }
   }
-  const type = Number(custom.type ?? 3);
+  const rawType = Number(custom.type ?? 3);
+  const type = [0, 1, 2, 3, 5].includes(rawType) ? rawType : 3;
 
   const platform =
     custom.platform && ALLOWED_PLATFORMS.has(custom.platform) ? custom.platform : '';
+  const hasExplicitName = Boolean(custom.name && custom.name.trim());
+  const detailsText = custom.details?.trim() ? truncateText(custom.details, 128) : '';
+  const safeDetailsUrl = sanitizePublicUrl(custom.detailsUrl);
   const wireName = resolveWireActivityName({
     customName: custom.name,
-    platform,
-    fallbackSite: custom.state,
-    fallbackTitle: custom.details,
-    defaultFallback: 'Custom Status',
+    fallbackSite: '',
+    fallbackTitle: detailsText,
+    defaultFallback: 'Represence',
   });
 
   const activity = {
     name: wireName,
-    type: [0, 1, 2, 3, 5].includes(type) ? type : 3,
+    type,
   };
 
   if (platform) {
@@ -2611,9 +2662,9 @@ async function buildCustomActivity(settings) {
     }
   }
 
-  if (custom.details?.trim()) {
-    activity.details = truncateText(custom.details, 128);
-    const safeDetailsUrl = sanitizePublicUrl(custom.detailsUrl);
+  const useDetailsAsPlayingTitle = type === 0 && !hasExplicitName && Boolean(detailsText) && !safeDetailsUrl;
+  if (detailsText && !useDetailsAsPlayingTitle) {
+    activity.details = detailsText;
     if (safeDetailsUrl) {
       activity.details_url = safeDetailsUrl;
     }
@@ -2691,7 +2742,9 @@ async function buildCustomActivity(settings) {
 }
 
 async function syncPresence({ force = false } = {}) {
+  const myGen = ++syncGeneration;
   const settings = await getSettings();
+  if (myGen !== syncGeneration) return;
 
   if (!settings.legalConsentAccepted || !settings.enabled || !settings.token) {
     if (wsReadyState === WebSocket.OPEN) {
@@ -2710,6 +2763,9 @@ async function syncPresence({ force = false } = {}) {
     activity = await buildCustomActivity(settings);
   } else {
     activity = await buildAutoPresenceActivity(settings);
+  }
+  if (myGen !== syncGeneration || wsReadyState !== WebSocket.OPEN) {
+    return;
   }
 
   const activities = activity ? [activity] : [];
@@ -2763,7 +2819,7 @@ function schedulePresenceSync(immediate = false) {
   presenceThrottleTimer = setTimeout(() => {
     presenceThrottleTimer = null;
     syncPresence({ force: false });
-  }, 350);
+  }, 100);
 }
 
 // ---------------------------------------------------------------------------
@@ -2845,7 +2901,7 @@ function isHomePageUrl(rawUrl) {
   try {
     const u = new URL(rawUrl);
     const p = u.pathname.toLowerCase();
-    const isRootOrHome = /^\/(?:|home|index(?:\.[a-z0-9]+)?|browse)\/?$/i.test(p);
+    const isRootOrHome = /^\/(?:|home|index(?:\.[a-z0-9]+)?)\/?$/i.test(p);
     if (!isRootOrHome) return false;
     if (
       u.searchParams.has('v') ||
@@ -2862,7 +2918,26 @@ function isHomePageUrl(rawUrl) {
   }
 }
 
-function isTabUrlAllowed(rawUrl, scraper) {
+function isSameLogicalMediaUrl(urlA, urlB) {
+  if (!urlA || !urlB) return false;
+  try {
+    const a = new URL(urlA);
+    const b = new URL(urlB);
+    if (a.origin !== b.origin) return false;
+    if (/(youtube\.com|youtu\.be)$/i.test(a.hostname)) {
+      const va = a.searchParams.get('v') || '';
+      const vb = b.searchParams.get('v') || '';
+      if (va || vb) {
+        return a.pathname === b.pathname && va === vb;
+      }
+    }
+    return a.pathname === b.pathname && a.search === b.search;
+  } catch {
+    return urlA === urlB;
+  }
+}
+
+function isTabUrlAllowed(rawUrl, scraper, media = null) {
   if (!rawUrl || typeof rawUrl !== 'string') return true;
   if (!/^https?:\/\//i.test(rawUrl)) return false;
 
@@ -2879,7 +2954,22 @@ function isTabUrlAllowed(rawUrl, scraper) {
     return false;
   }
 
-  if (isHomePageUrl(rawUrl)) {
+  let isYtmActivePlayback = false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    if (
+      host === 'music.youtube.com' &&
+      media &&
+      media.mediaType === 'audio' &&
+      (media.hasVideo || (!media.isBrowsing && media.title))
+    ) {
+      isYtmActivePlayback = true;
+    }
+  } catch {
+    isYtmActivePlayback = false;
+  }
+
+  if (isHomePageUrl(rawUrl) && !isYtmActivePlayback) {
     if (scraper?.excludeHomeTabs) {
       return false;
     }
@@ -2918,10 +3008,11 @@ async function scanOpenTabs() {
     if (active?.id) {
       await scanTabMedia(active.id, active.url);
     }
-    for (const tab of tabs) {
-      if (tab.id && tab.id !== active?.id) {
-        scanTabMedia(tab.id, tab.url);
-      }
+    const backgroundScans = tabs
+      .filter((tab) => tab.id && tab.id !== active?.id)
+      .map((tab) => scanTabMedia(tab.id, tab.url));
+    if (backgroundScans.length > 0) {
+      await Promise.allSettled(backgroundScans);
     }
   } catch {
     // Ignore
@@ -3041,7 +3132,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
       if (
         (media?.title || media?.isBrowsing) &&
         !hiddenByPause &&
-        isTabUrlAllowed(media.pageUrl || tab?.url, settings.scraper)
+        isTabUrlAllowed(media.pageUrl || tab?.url, settings.scraper, media)
       ) {
         activeTrackedTabId = tabId;
         setStatus({ activeMedia: media });
@@ -3080,7 +3171,7 @@ function selectBestFallbackTabId(settings, excludeTabId = null) {
   for (const [candidateTabId, candidateMedia] of tabMediaMap.entries()) {
     if (excludeTabId !== null && candidateTabId === excludeTabId) continue;
     if (!candidateMedia) continue;
-    if (!isTabUrlAllowed(candidateMedia.pageUrl, settings?.scraper)) continue;
+    if (!isTabUrlAllowed(candidateMedia.pageUrl, settings?.scraper, candidateMedia)) continue;
     const hasDisplayable = Boolean(
       candidateMedia.title || (candidateMedia.isBrowsing && settings?.showBrowsingStatus)
     );
@@ -3182,7 +3273,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const frameId = sender.frameId ?? 0;
       const pageUrl = isTopFrame && incoming.pageUrl ? incoming.pageUrl : existing.pageUrl || sender.tab.url || '';
 
-      if (!isTabUrlAllowed(pageUrl, settings.scraper)) {
+      if (!isTabUrlAllowed(pageUrl, settings.scraper, incoming)) {
         tabMediaMap.delete(tabId);
         if (activeTrackedTabId === tabId) {
           activeTrackedTabId = selectBestFallbackTabId(settings, tabId);
@@ -3196,27 +3287,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       const now = Date.now();
+      const sameLogicalUrl = !existing.pageUrl || isSameLogicalMediaUrl(existing.pageUrl, pageUrl);
       const siteName =
         isTopFrame && incoming.siteName !== undefined
           ? incoming.siteName
-          : existing.siteName || inferSiteNameFromUrl(pageUrl) || '';
+          : (sameLogicalUrl ? existing.siteName : '') || inferSiteNameFromUrl(pageUrl) || '';
       const rawTitleInput =
-        isTopFrame && incoming.title ? incoming.title : existing.rawTitle || existing.title || incoming.title || '';
+        isTopFrame && incoming.title !== undefined
+          ? incoming.title
+          : (sameLogicalUrl ? existing.rawTitle || existing.title : '') || incoming.title || '';
       const cleanedRawTitle = cleanSeriesTitle(rawTitleInput, siteName);
       const titleChanged =
-        Boolean(cleanedRawTitle) &&
-        Boolean(existing.rawTitle) &&
-        cleanedRawTitle.toLowerCase() !== existing.rawTitle.toLowerCase();
+        !sameLogicalUrl ||
+        (Boolean(cleanedRawTitle) &&
+          Boolean(existing.rawTitle) &&
+          cleanedRawTitle.toLowerCase() !== existing.rawTitle.toLowerCase());
       const rawEpTitleInput = isTopFrame
-        ? incoming.episodeTitle ?? existing.rawEpisodeTitle ?? existing.episodeTitle ?? ''
-        : existing.rawEpisodeTitle ?? existing.episodeTitle ?? '';
+        ? incoming.episodeTitle ?? (sameLogicalUrl ? existing.rawEpisodeTitle ?? existing.episodeTitle : '') ?? ''
+        : (sameLogicalUrl ? existing.rawEpisodeTitle ?? existing.episodeTitle : '') ?? '';
       const nextEpisode =
         isTopFrame && incoming.episode !== undefined
           ? incoming.episode
-          : existing.episode || incoming.episode || '';
+          : (sameLogicalUrl ? existing.episode : '') || incoming.episode || '';
+      const nextCoverUrl =
+        isTopFrame && incoming.coverUrl !== undefined
+          ? incoming.coverUrl
+          : (sameLogicalUrl ? existing.coverUrl : '') || incoming.coverUrl || '';
 
       const merged = {
-        ...existing,
+        ...(sameLogicalUrl ? existing : {}),
         pageUrl,
         siteName,
         rawTitle: cleanedRawTitle,
@@ -3224,16 +3323,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         episode: nextEpisode,
         rawEpisodeTitle: rawEpTitleInput,
         episodeTitle: rawEpTitleInput,
-        coverUrl: isTopFrame && incoming.coverUrl ? incoming.coverUrl : existing.coverUrl || incoming.coverUrl || '',
+        coverUrl: nextCoverUrl,
         mediaType:
           isTopFrame && incoming.mediaType
             ? incoming.mediaType
-            : existing.mediaType || incoming.mediaType || 'video',
+            : (sameLogicalUrl ? existing.mediaType : '') || incoming.mediaType || 'video',
         anilistTitles: titleChanged ? null : existing.anilistTitles || null,
         anilistSynonyms: titleChanged ? [] : existing.anilistSynonyms || [],
         anilistCoverUrl: titleChanged ? '' : existing.anilistCoverUrl || '',
         anilistFetchedFor: titleChanged ? '' : existing.anilistFetchedFor || '',
-        startedAt: existing.startedAt || now,
+        startedAt: sameLogicalUrl && existing.startedAt ? existing.startedAt : now,
         updatedAt: now,
       };
       syncMediaPresentation(merged, settings);
@@ -3252,12 +3351,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       if (incoming.hasVideo) {
-        const sameVideoFrame = existing.videoFrameId === undefined || existing.videoFrameId === null || existing.videoFrameId === frameId;
+        const sameVideoFrame =
+          !sameLogicalUrl ||
+          existing.videoFrameId === undefined ||
+          existing.videoFrameId === null ||
+          existing.videoFrameId === frameId;
         const activeVideoFrameStale = existing.videoUpdatedAt && now - existing.videoUpdatedAt > 5000;
         const incomingIsActive = !incoming.isPaused || (incoming.currentTime || 0) > 0 || (incoming.duration || 0) > 0;
 
         if (sameVideoFrame || activeVideoFrameStale || incomingIsActive) {
-          const prevPaused = Boolean(existing.isPaused);
+          const prevPaused = sameLogicalUrl ? Boolean(existing.isPaused) : false;
           const nextPaused = Boolean(incoming.isPaused);
           merged.hasVideo = true;
           merged.isBrowsing = false;
@@ -3266,11 +3369,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           merged.duration = incoming.duration ?? 0;
           merged.isPaused = nextPaused;
           merged.pausedAt = nextPaused
-            ? (!prevPaused || !existing.pausedAt ? now : existing.pausedAt)
+            ? (!prevPaused || !sameLogicalUrl || !existing.pausedAt ? now : existing.pausedAt)
             : null;
           merged.videoUpdatedAt = now;
 
           if (
+            !sameLogicalUrl ||
             !existing.hasVideo ||
             (prevPaused && !nextPaused) ||
             Boolean(incoming.seeked)
@@ -3317,6 +3421,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (hasDisplayable) {
           setStatus({ activeMedia: merged });
           const stateChanged =
+            !sameLogicalUrl ||
             existing.pageUrl !== merged.pageUrl ||
             existing.isPaused !== merged.isPaused ||
             existing.hasVideo !== merged.hasVideo ||
@@ -3324,6 +3429,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             existing.mediaType !== merged.mediaType ||
             existing.title !== merged.title ||
             existing.episode !== merged.episode ||
+            existing.episodeTitle !== merged.episodeTitle ||
+            existing.coverUrl !== merged.coverUrl ||
             (!existing.duration && merged.duration > 0) ||
             Boolean(incoming.seeked);
           schedulePresenceSync(stateChanged);
@@ -3668,7 +3775,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return;
         }
         for (const [tabId, media] of tabMediaMap.entries()) {
-          if (!isTabUrlAllowed(media.pageUrl, settings.scraper)) {
+          if (!isTabUrlAllowed(media.pageUrl, settings.scraper, media)) {
             tabMediaMap.delete(tabId);
             if (activeTrackedTabId === tabId) {
               activeTrackedTabId = null;
@@ -3677,6 +3784,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             syncMediaPresentation(media, settings);
             tabMediaMap.set(tabId, media);
           }
+        }
+        if (settings.mode === 'auto') {
+          await scanOpenTabs();
         }
         const currentTracked = activeTrackedTabId !== null ? tabMediaMap.get(activeTrackedTabId) : null;
         if (
@@ -3692,9 +3802,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           });
         } else if (currentTracked) {
           setStatus({ activeMedia: currentTracked });
-        }
-        if (settings.mode === 'auto') {
-          await scanOpenTabs();
         }
         if (!settings.enabled || !settings.token) {
           disconnectGateway(settings.enabled ? 'Token not configured' : 'Rich Presence disabled', true);

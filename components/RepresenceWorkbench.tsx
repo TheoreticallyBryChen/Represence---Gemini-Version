@@ -77,7 +77,7 @@ const INITIAL_PRESETS: PresetItem[] = [
     data: {
       activityType: 3,
       streamUrl: '',
-      activityName: 'Watching',
+      activityName: '',
       platform: '',
       details: 'Late Night Marathon',
       state: 'Browsing in browser',
@@ -159,6 +159,7 @@ const DEFAULT_ALLOWLIST_DOMAINS = [
   'https://allanime.*',
   'https://bilibili.*',
   'https://youtube.com/*',
+  'https://music.youtube.com/*',
 ];
 
 const DEFAULT_BLOCKLIST_DOMAINS = [
@@ -234,7 +235,7 @@ function cleanSeriesTitleWorkbench(rawTitle: string, siteName = ''): string {
     .replace(/^\s*\(\d+\+?\)\s*/g, '')
     .replace(/^\s*Watch\s+(?:Online\s+)?/i, '')
     .replace(
-      /\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube|AllAnime).*$/i,
+      /\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube Music|YouTube|AllAnime).*$/i,
       ''
     )
     .replace(/\s*(?:Episode|Ep\.?)\s*\d+.*$/i, '')
@@ -384,12 +385,6 @@ function buildAniListSearchCandidatesWorkbench(rawTitle: string): string[] {
   return Array.from(new Set(candidates));
 }
 
-const PLATFORM_WIRE_NAMES: Record<string, string> = {
-  ps5: 'PlayStation 5',
-  ps4: 'PlayStation 4',
-  xbox: 'Xbox',
-};
-
 const AUDIO_DEDICATED_WORKBENCH_HOST_REGEX =
   /(?:^|\.)(?:music\.youtube\.com|open\.spotify\.com|spotify\.com|soundcloud\.com|music\.apple\.com|bandcamp\.com|tidal\.com|deezer\.com|audiomack\.com|mixcloud\.com|pandora\.com|music\.amazon\.[a-z.]+|tunein\.com|iheart\.com)$/i;
 
@@ -412,22 +407,17 @@ function resolveWorkbenchAutoActivityType(
 
 function resolveWorkbenchWireActivityName({
   customName = '',
-  platform = '',
   fallbackSite = '',
   fallbackTitle = '',
-  defaultFallback = 'Browser Media',
+  defaultFallback = 'Represence',
 }: {
   customName?: string;
-  platform?: ActivityPlatform;
   fallbackSite?: string;
   fallbackTitle?: string;
   defaultFallback?: string;
 }): string {
-  const explicit = !platform ? customName.trim() : '';
+  const explicit = customName.trim();
   if (explicit) return explicit.slice(0, 128);
-  if (platform && PLATFORM_WIRE_NAMES[platform]) {
-    return PLATFORM_WIRE_NAMES[platform];
-  }
   const site = fallbackSite.trim();
   if (site) return site.slice(0, 128);
   const title = fallbackTitle.trim();
@@ -814,6 +804,7 @@ function inferSiteNameFromUrl(rawUrl: string): string {
   } catch {
     return '';
   }
+  if (h === 'music.youtube.com') return 'YouTube Music';
   if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return 'YouTube';
   if (/(^|\.)netflix\.com$/.test(h)) return 'Netflix';
   if (/(^|\.)crunchyroll\.com$/.test(h)) return 'Crunchyroll';
@@ -1141,9 +1132,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
   const previewData: PresencePreviewData = useMemo(() => {
     if (mode === 'auto') {
-      const resolvedHeaderName = autoActivityPlatform
-        ? ''
-        : autoActivityName.trim() || detectedSiteName || '';
+      const resolvedHeaderName =
+        autoActivityName.trim() || detectedSiteName || '';
       const safeCustomWatchUrl = /^https?:\/\//i.test(watchLinkUrl.trim())
         ? watchLinkUrl.trim()
         : '';
@@ -1246,7 +1236,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       mode: 'custom',
       activityType,
       streamUrl,
-      activityName: customPlatform ? '' : customName.trim(),
+      activityName: customName.trim(),
       activityPlatform: customPlatform,
       details: customDetails,
       detailsUrl: customDetailsUrl,
@@ -1347,19 +1337,26 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     const effectiveAppId = trimmedAppId;
     const wireActivityName = resolveWorkbenchWireActivityName({
       customName: previewData.activityName,
-      platform: previewData.activityPlatform,
-      fallbackSite: mode === 'auto' ? detectedSiteName : customState,
+      fallbackSite: mode === 'auto' ? detectedSiteName : '',
       fallbackTitle: previewData.details,
-      defaultFallback: mode === 'auto' ? 'Browser Media' : 'Custom Status',
+      defaultFallback: mode === 'auto' ? 'Browser Media' : 'Represence',
     });
+    const useDetailsAsPlayingTitle =
+      mode === 'custom' &&
+      previewData.activityType === 0 &&
+      !previewData.activityName.trim() &&
+      Boolean(previewData.details) &&
+      !safeDetailsUrl;
 
     const act: Record<string, unknown> = {
       name: wireActivityName,
       type: previewData.activityType,
       ...(previewData.activityPlatform ? { platform: previewData.activityPlatform } : {}),
       ...(effectiveAppId ? { application_id: effectiveAppId } : {}),
-      details: previewData.details || undefined,
-      ...(previewData.details && safeDetailsUrl ? { details_url: safeDetailsUrl } : {}),
+      details: !useDetailsAsPlayingTitle ? previewData.details || undefined : undefined,
+      ...(previewData.details && !useDetailsAsPlayingTitle && safeDetailsUrl
+        ? { details_url: safeDetailsUrl }
+        : {}),
       state: previewData.state || undefined,
     };
 
@@ -1439,7 +1436,6 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     showBrowsingStatus,
     previewData,
     detectedSiteName,
-    customState,
     appIdInput,
     pausedTimestampMode,
     pausedElapsedSec,
@@ -1463,9 +1459,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const applyPreset = (preset: PresetItem) => {
     setMode('custom');
     setActivityType(preset.data.activityType);
-    setStreamUrl(preset.data.streamUrl);
-    setCustomName(preset.data.platform ? '' : preset.data.activityName);
-    setCustomPlatform(preset.data.platform);
+    setStreamUrl(preset.data.streamUrl || '');
+    setCustomName(preset.data.activityName || '');
+    setCustomPlatform(preset.data.platform || '');
     setCustomDetails(preset.data.details);
     setCustomDetailsUrl(preset.data.detailsUrl || '');
     setCustomState(preset.data.state);
@@ -1840,15 +1836,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           </span>
                           <input
                             type="text"
-                            value={autoActivityPlatform ? '' : autoActivityName}
-                            disabled={Boolean(autoActivityPlatform)}
+                            value={autoActivityName}
                             onChange={(e) => setAutoActivityName(e.target.value)}
-                            placeholder={
-                              autoActivityPlatform
-                                ? 'Disabled when platform badge is set'
-                                : 'Auto-detect site name (or leave blank)'
-                            }
-                            className={`${inputClass} disabled:opacity-55 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-zinc-900`}
+                            placeholder="Auto-detect site name (or leave blank)"
+                            className={inputClass}
                           />
                         </label>
                         <div className="space-y-1.5">
@@ -1863,11 +1854,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               label: opt.label,
                             }))}
                             onChange={(nextVal) => {
-                              const nextPlatform = nextVal as ActivityPlatform;
-                              setAutoActivityPlatform(nextPlatform);
-                              if (nextPlatform) {
-                                setAutoActivityName('');
-                              }
+                              setAutoActivityPlatform(nextVal as ActivityPlatform);
                             }}
                           />
                         </div>
@@ -2099,15 +2086,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           </span>
                           <input
                             type="text"
-                            value={customPlatform ? '' : customName}
-                            disabled={Boolean(customPlatform)}
+                            value={customName}
                             onChange={(e) => setCustomName(e.target.value)}
-                            placeholder={
-                              customPlatform
-                                ? 'Disabled when platform badge is set'
-                                : 'Optional (leave blank for none)'
-                            }
-                            className={`${inputClass} disabled:opacity-55 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-zinc-900`}
+                            placeholder="Optional (leave blank for none)"
+                            className={inputClass}
                           />
                         </label>
 
@@ -2123,11 +2105,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               label: opt.label,
                             }))}
                             onChange={(nextVal) => {
-                              const nextPlatform = nextVal as ActivityPlatform;
-                              setCustomPlatform(nextPlatform);
-                              if (nextPlatform) {
-                                setCustomName('');
-                              }
+                              setCustomPlatform(nextVal as ActivityPlatform);
                             }}
                           />
                         </div>
@@ -2365,35 +2343,51 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                          {presets.map((preset) => (
-                            <div
-                              key={preset.id}
-                              className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => applyPreset(preset)}
-                                className="text-left min-w-0 flex-1"
+                          {presets.map((preset) => {
+                            const isActive =
+                              mode === 'custom' &&
+                              preset.data.activityType === activityType &&
+                              preset.data.activityName.trim() === customName.trim() &&
+                              preset.data.platform === customPlatform &&
+                              preset.data.details.trim() === customDetails.trim() &&
+                              preset.data.state.trim() === customState.trim() &&
+                              (preset.data.streamUrl || '').trim() === streamUrl.trim();
+                            return (
+                              <div
+                                key={preset.id}
+                                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition-colors ${
+                                  isActive
+                                    ? 'bg-white dark:bg-zinc-900 border-indigo-500 dark:border-indigo-400 ring-1 ring-indigo-500/40'
+                                    : 'bg-slate-50 dark:bg-zinc-950 border-slate-200 dark:border-zinc-800'
+                                }`}
                               >
-                                <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
-                                  {preset.label}
-                                </div>
-                                <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                                  {preset.data.activityName}
-                                </div>
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Delete ${preset.label}`}
-                                onClick={() =>
-                                  setPresets((prev) => prev.filter((p) => p.id !== preset.id))
-                                }
-                                className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
+                                <button
+                                  type="button"
+                                  onClick={() => applyPreset(preset)}
+                                  className="text-left min-w-0 flex-1"
+                                >
+                                  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                                    {preset.label}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                                    {preset.data.activityName ||
+                                      WORKBENCH_TYPE_VERBS[preset.data.activityType] ||
+                                      'Custom'}
+                                  </div>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${preset.label}`}
+                                  onClick={() =>
+                                    setPresets((prev) => prev.filter((p) => p.id !== preset.id))
+                                  }
+                                  className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
@@ -2803,8 +2797,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             value={
                               presets.find(
                                 (p) =>
-                                  p.data.activityName === customName &&
-                                  p.data.details === customDetails
+                                  p.data.activityType === activityType &&
+                                  p.data.activityName.trim() === customName.trim() &&
+                                  p.data.platform === customPlatform &&
+                                  p.data.details.trim() === customDetails.trim() &&
+                                  p.data.state.trim() === customState.trim() &&
+                                  (p.data.streamUrl || '').trim() === streamUrl.trim()
                               )?.id || ''
                             }
                             options={[

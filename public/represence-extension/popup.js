@@ -718,7 +718,7 @@ function renderPreview(status, settings) {
     const c = settings.customPresence || {};
     const verb = ACTIVITY_TYPE_VERBS[Number(c.type ?? 3)] || 'Watching';
     const customPlatform = c.platform || '';
-    const customName = customPlatform ? '' : (c.name || '').trim();
+    const customName = (c.name || '').trim();
     els.previewTypeLabel.textContent = customName ? `${verb} ${customName}` : verb;
     renderPlatformBadge(customPlatform);
     const line1 = (c.details || '').trim();
@@ -764,7 +764,7 @@ function renderPreview(status, settings) {
   // Auto Presence preview
   const media = resolveDisplayMediaClient(status?.activeMedia, settings);
   const autoPlatform = settings.autoActivityPlatform || '';
-  const headerTarget = autoPlatform ? '' : (settings.autoActivityName || media?.siteName || '').trim();
+  const headerTarget = (settings.autoActivityName || media?.siteName || '').trim();
   renderPlatformBadge(autoPlatform);
 
   const watchLinkEnabled = settings.watchLinkEnabled !== false;
@@ -900,6 +900,74 @@ function renderPreview(status, settings) {
   );
 }
 
+const EMPTY_CUSTOM_PRESENCE = {
+  type: 3,
+  streamUrl: '',
+  name: '',
+  platform: '',
+  details: '',
+  detailsUrl: '',
+  state: '',
+  largeImageUrl: '',
+  largeImageText: '',
+  largeImageLinkUrl: '',
+  smallImageUrl: '',
+  smallImageText: '',
+  timestampMode: 'elapsed',
+  countdownMinutes: 24,
+  button1Label: '',
+  button1Url: '',
+  button2Label: '',
+  button2Url: '',
+};
+
+function normalizePopupPresetData(data) {
+  const raw = data && typeof data === 'object' ? data : {};
+  return {
+    ...EMPTY_CUSTOM_PRESENCE,
+    type: Number(raw.type ?? 3),
+    streamUrl: String(raw.streamUrl || '').trim(),
+    name: String(raw.name || '').trim(),
+    platform: PLATFORM_META[raw.platform] ? raw.platform : '',
+    details: String(raw.details || '').trim(),
+    detailsUrl: String(raw.detailsUrl || '').trim(),
+    state: String(raw.state || '').trim(),
+    largeImageUrl: String(raw.largeImageUrl || '').trim(),
+    largeImageText: String(raw.largeImageText || '').trim(),
+    largeImageLinkUrl: String(raw.largeImageLinkUrl || '').trim(),
+    smallImageUrl: String(raw.smallImageUrl || '').trim(),
+    smallImageText: String(raw.smallImageText || '').trim(),
+    timestampMode: raw.timestampMode || 'elapsed',
+    countdownMinutes: Number(raw.countdownMinutes || 24),
+    button1Label: String(raw.button1Label || '').trim(),
+    button1Url: String(raw.button1Url || '').trim(),
+    button2Label: String(raw.button2Label || '').trim(),
+    button2Url: String(raw.button2Url || '').trim(),
+  };
+}
+
+function doesPopupPresetMatchCustom(presetData, activeCustom) {
+  if (!presetData || !activeCustom) return false;
+  const a = normalizePopupPresetData(presetData);
+  const b = normalizePopupPresetData(activeCustom);
+  return (
+    a.type === b.type &&
+    a.streamUrl === b.streamUrl &&
+    a.name === b.name &&
+    a.platform === b.platform &&
+    a.details === b.details &&
+    a.detailsUrl === b.detailsUrl &&
+    a.state === b.state &&
+    a.largeImageUrl === b.largeImageUrl &&
+    a.smallImageUrl === b.smallImageUrl &&
+    a.timestampMode === b.timestampMode &&
+    a.button1Label === b.button1Label &&
+    a.button1Url === b.button1Url &&
+    a.button2Label === b.button2Label &&
+    a.button2Url === b.button2Url
+  );
+}
+
 function renderPresets(presets, activeCustom) {
   els.quickPresetSelect.replaceChildren();
   const placeholder = document.createElement('option');
@@ -911,7 +979,7 @@ function renderPresets(presets, activeCustom) {
     const opt = document.createElement('option');
     opt.value = preset.id;
     opt.textContent = preset.label;
-    if (activeCustom && activeCustom.name === preset.data?.name && activeCustom.details === preset.data?.details) {
+    if (activeCustom && doesPopupPresetMatchCustom(preset.data, activeCustom)) {
       opt.selected = true;
     }
     els.quickPresetSelect.appendChild(opt);
@@ -1102,7 +1170,7 @@ els.quickPresetSelect.addEventListener('change', async (e) => {
   await updateSettings({
     mode: 'custom',
     customPresence: {
-      ...preset.data,
+      ...normalizePopupPresetData(preset.data),
       customStartTimestamp: Date.now(),
     },
   });

@@ -740,31 +740,85 @@ $('stepModeShortcut').addEventListener('click', () => switchTab('studio'));
 // Live Discord Card Preview
 // ---------------------------------------------------------------------------
 
+const EMPTY_CUSTOM_PRESENCE = {
+  type: 3,
+  streamUrl: '',
+  name: '',
+  platform: '',
+  details: '',
+  detailsUrl: '',
+  state: '',
+  largeImageUrl: '',
+  largeImageText: '',
+  largeImageLinkUrl: '',
+  smallImageUrl: '',
+  smallImageText: '',
+  timestampMode: 'elapsed',
+  countdownMinutes: 24,
+  button1Label: '',
+  button1Url: '',
+  button2Label: '',
+  button2Url: '',
+};
+
+function normalizeCustomPresetData(data) {
+  const raw = data && typeof data === 'object' ? data : {};
+  return {
+    ...EMPTY_CUSTOM_PRESENCE,
+    type: Number(raw.type ?? 3),
+    streamUrl: String(raw.streamUrl || '').trim(),
+    name: String(raw.name || '').trim(),
+    platform: PLATFORM_META[raw.platform] ? raw.platform : '',
+    details: String(raw.details || '').trim(),
+    detailsUrl: String(raw.detailsUrl || '').trim(),
+    state: String(raw.state || '').trim(),
+    largeImageUrl: String(raw.largeImageUrl || '').trim(),
+    largeImageText: String(raw.largeImageText || '').trim(),
+    largeImageLinkUrl: String(raw.largeImageLinkUrl || '').trim(),
+    smallImageUrl: String(raw.smallImageUrl || '').trim(),
+    smallImageText: String(raw.smallImageText || '').trim(),
+    timestampMode: raw.timestampMode || 'elapsed',
+    countdownMinutes: Number(raw.countdownMinutes || 24),
+    button1Label: String(raw.button1Label || '').trim(),
+    button1Url: String(raw.button1Url || '').trim(),
+    button2Label: String(raw.button2Label || '').trim(),
+    button2Url: String(raw.button2Url || '').trim(),
+  };
+}
+
+function doesPresetMatchCustom(presetData, activeCustom) {
+  if (!presetData || !activeCustom) return false;
+  const a = normalizeCustomPresetData(presetData);
+  const b = normalizeCustomPresetData(activeCustom);
+  return (
+    a.type === b.type &&
+    a.streamUrl === b.streamUrl &&
+    a.name === b.name &&
+    a.platform === b.platform &&
+    a.details === b.details &&
+    a.detailsUrl === b.detailsUrl &&
+    a.state === b.state &&
+    a.largeImageUrl === b.largeImageUrl &&
+    a.smallImageUrl === b.smallImageUrl &&
+    a.timestampMode === b.timestampMode &&
+    a.button1Label === b.button1Label &&
+    a.button1Url === b.button1Url &&
+    a.button2Label === b.button2Label &&
+    a.button2Url === b.button2Url
+  );
+}
+
 function syncPlatformActivityNameInputs() {
-  const autoPlatformEl = $('autoActivityPlatform');
   const autoNameEl = $('autoActivityName');
-  if (autoPlatformEl && autoNameEl) {
-    const hasAutoPlatform = Boolean(autoPlatformEl.value);
-    if (hasAutoPlatform && autoNameEl.value) {
-      autoNameEl.value = '';
-    }
-    autoNameEl.disabled = hasAutoPlatform;
-    autoNameEl.placeholder = hasAutoPlatform
-      ? 'Disabled when platform badge is set'
-      : 'Auto-detect site name (or leave blank)';
+  if (autoNameEl) {
+    autoNameEl.disabled = false;
+    autoNameEl.placeholder = 'Auto-detect site name (or leave blank)';
   }
 
-  const customPlatformEl = $('customActivityPlatform');
   const customNameEl = $('customName');
-  if (customPlatformEl && customNameEl) {
-    const hasCustomPlatform = Boolean(customPlatformEl.value);
-    if (hasCustomPlatform && customNameEl.value) {
-      customNameEl.value = '';
-    }
-    customNameEl.disabled = hasCustomPlatform;
-    customNameEl.placeholder = hasCustomPlatform
-      ? 'Disabled when platform badge is set'
-      : 'Optional (leave blank for none)';
+  if (customNameEl) {
+    customNameEl.disabled = false;
+    customNameEl.placeholder = 'Optional (leave blank for none)';
   }
 }
 
@@ -774,8 +828,8 @@ function getStudioCustomDraft() {
   return {
     type: Number($('studioActivityType').value),
     streamUrl: $('customStreamUrl').value.trim(),
-    name: platform ? '' : $('customName').value.trim(),
-    platform,
+    name: $('customName').value.trim(),
+    platform: PLATFORM_META[platform] ? platform : '',
     details: $('customDetails').value.trim(),
     detailsUrl: $('customDetailsUrl').value.trim(),
     state: $('customState').value.trim(),
@@ -879,7 +933,7 @@ function renderDiscordPreview() {
     const isStream = draft.type === 1;
     $('dcStatusBadge').dataset.type = isStream ? 'streaming' : 'online';
     if (bannerEl) bannerEl.classList.toggle('streaming', isStream);
-    const kickerName = draft.platform ? '' : draft.name;
+    const kickerName = draft.name;
     $('dcActivityKicker').textContent = kickerName ? `${verb} ${kickerName}` : verb;
     renderPlatformBadge(draft.platform);
 
@@ -939,9 +993,9 @@ function renderDiscordPreview() {
   if (bannerEl) bannerEl.classList.remove('streaming');
   const media = resolveDisplayMediaClient(status?.activeMedia, settings);
   const platformKey = $('autoActivityPlatform').value || '';
-  const customHeader = platformKey ? '' : $('autoActivityName').value.trim();
+  const customHeader = $('autoActivityName').value.trim();
   const detectedSite = (media?.siteName || '').trim();
-  const headerName = platformKey ? '' : customHeader || detectedSite;
+  const headerName = customHeader || detectedSite;
   renderPlatformBadge(platformKey);
 
   const watchLinkEnabled = $('connWatchLinkEnabled')
@@ -1753,7 +1807,7 @@ function populateForms(status, settings) {
     ? settings.autoActivityPlatform
     : '';
   $('autoActivityPlatform').value = autoPlatform;
-  $('autoActivityName').value = autoPlatform ? '' : settings.autoActivityName || '';
+  $('autoActivityName').value = settings.autoActivityName || '';
   if ($('autoActivityType')) {
     $('autoActivityType').value = ['auto', 'watching', 'listening'].includes(settings.autoActivityType)
       ? settings.autoActivityType
@@ -1779,7 +1833,7 @@ function populateForms(status, settings) {
   $('streamUrlField').hidden = Number(c.type ?? 3) !== 1;
   $('customActivityPlatform').value = customPlatform;
   $('customStreamUrl').value = c.streamUrl || '';
-  $('customName').value = customPlatform ? '' : c.name || '';
+  $('customName').value = c.name || '';
   syncPlatformActivityNameInputs();
   $('customDetails').value = c.details || '';
   $('customDetailsUrl').value = c.detailsUrl || '';
@@ -1798,7 +1852,7 @@ function populateForms(status, settings) {
   $('customBtn2Url').value = c.button2Url || '';
 
   renderDetectedMediaBox(status);
-  renderPresetsList(settings.presets || []);
+  renderPresetsList(settings.presets || [], c);
 
   // Sync Site Filtering
   const sc = settings.scraper || {};
@@ -1874,7 +1928,7 @@ function populateForms(status, settings) {
   renderDiscordPreview();
 }
 
-function renderPresetsList(presets) {
+function renderPresetsList(presets, activeCustom = state.settings?.customPresence) {
   const container = $('presetsList');
   container.replaceChildren();
   if (presets.length === 0) {
@@ -1886,8 +1940,9 @@ function renderPresetsList(presets) {
   }
 
   presets.forEach((preset) => {
+    const isActive = state.settings?.mode === 'custom' && doesPresetMatchCustom(preset.data, activeCustom);
     const card = document.createElement('div');
-    card.className = 'preset-card';
+    card.className = isActive ? 'preset-card active' : 'preset-card';
 
     const loadBtn = document.createElement('button');
     loadBtn.className = 'preset-load-btn';
@@ -1902,18 +1957,24 @@ function renderPresetsList(presets) {
     sub.textContent =
       preset.data?.name ||
       (preset.data?.platform ? PLATFORM_META[preset.data.platform]?.label : '') ||
+      ACTIVITY_VERBS[Number(preset.data?.type ?? 3)] ||
       'Custom';
 
     loadBtn.append(title, sub);
     loadBtn.addEventListener('click', async () => {
-      await saveSettingsPatch({
-        mode: 'custom',
-        customPresence: {
-          ...preset.data,
-          customStartTimestamp: Date.now(),
-        },
-      });
-      showFeedback('studioSaveMsg', `Loaded "${preset.label}"`);
+      loadBtn.disabled = true;
+      try {
+        await saveSettingsPatch({
+          mode: 'custom',
+          customPresence: {
+            ...normalizeCustomPresetData(preset.data),
+            customStartTimestamp: Date.now(),
+          },
+        });
+        showFeedback('studioSaveMsg', `Loaded "${preset.label}"`);
+      } finally {
+        loadBtn.disabled = false;
+      }
     });
 
     const delBtn = document.createElement('button');
@@ -2072,7 +2133,7 @@ $('scanActiveTabBtn').addEventListener('click', async () => {
 $('saveAutoSettingsBtn').addEventListener('click', async () => {
   const autoPlatform = $('autoActivityPlatform').value || '';
   await saveSettingsPatch({
-    autoActivityName: autoPlatform ? '' : $('autoActivityName').value.trim(),
+    autoActivityName: $('autoActivityName').value.trim(),
     autoActivityPlatform: autoPlatform,
     autoActivityType: $('autoActivityType')?.value || 'auto',
     pausedTimestampMode: $('studioPausedTsMode').value || 'hide',
@@ -2092,7 +2153,6 @@ $('autoActivityPlatform').addEventListener('change', (e) => {
   renderDiscordPreview();
   saveSettingsPatch({
     autoActivityPlatform: nextPlatform,
-    ...(nextPlatform ? { autoActivityName: '' } : {}),
   });
 });
 $('autoActivityType')?.addEventListener('change', (e) => {
@@ -2175,10 +2235,8 @@ $('resetTimerBtn').addEventListener('click', async () => {
 
 $('saveCustomPresenceBtn').addEventListener('click', async () => {
   const draft = getStudioCustomDraft();
-  const autoPlatform = $('autoActivityPlatform').value || '';
   await saveSettingsPatch({
     mode: 'custom',
-    autoActivityName: autoPlatform ? '' : $('autoActivityName').value.trim(),
     customPresence: draft,
   });
   showFeedback('studioSaveMsg', 'Applied to Discord');
@@ -2210,21 +2268,30 @@ document.querySelectorAll('.filter-pill').forEach((btn) => {
 });
 
 $('toggleDetectAllSitesBtn')?.addEventListener('click', async () => {
-  const current = getCurrentScraper();
-  const nextDetectAll = !isDetectAllSitesEnabled(current);
-  await saveSettingsPatch({
-    scraper: {
-      ...current,
-      detectAllSites: nextDetectAll,
-      domainMode: nextDetectAll ? 'all' : 'allowlist',
-    },
-  });
-  showFeedback(
-    'scraperSaveMsg',
-    nextDetectAll
-      ? 'Detect All Sites turned ON'
-      : 'Detect All Sites turned OFF (Whitelist only)'
-  );
+  const btn = $('toggleDetectAllSitesBtn');
+  if (btn) btn.disabled = true;
+  try {
+    if (!state.settings) {
+      await loadState();
+    }
+    const current = getCurrentScraper();
+    const nextDetectAll = !isDetectAllSitesEnabled(current);
+    await saveSettingsPatch({
+      scraper: {
+        ...current,
+        detectAllSites: nextDetectAll,
+        domainMode: nextDetectAll ? 'all' : 'allowlist',
+      },
+    });
+    showFeedback(
+      'scraperSaveMsg',
+      nextDetectAll
+        ? 'Detect All Sites turned ON'
+        : 'Detect All Sites turned OFF (Whitelist only)'
+    );
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 });
 
 $('scraperFilterBlocklist')?.addEventListener('change', async (e) => {
