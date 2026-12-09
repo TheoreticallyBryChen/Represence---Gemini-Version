@@ -15,6 +15,7 @@
     "https://*.discord.com/*",
     "https://*.discord.gg/*",
     "https://cdn.discordapp.com/*",
+    "https://media.discordapp.net/*",
     "https://graphql.anilist.co/*",
     "<all_urls>"
   ],

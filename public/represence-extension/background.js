@@ -1112,6 +1112,10 @@ function sanitizePublicUrl(rawUrl) {
 }
 
 const verifiedExternalAssetPaths = new Set();
+const ASSET_CACHE_STORAGE_KEY = 'assetCacheV2';
+
+// Evict stale v1 external asset cache entries that may contain unverified/broken mp:external paths
+chrome.storage.local.remove('assetCache').catch(() => {});
 
 async function isExternalAssetLoadableByDiscord(mpAsset) {
   if (!mpAsset || typeof mpAsset !== 'string' || !mpAsset.startsWith('mp:external/')) {
@@ -1121,35 +1125,125 @@ async function isExternalAssetLoadableByDiscord(mpAsset) {
     return true;
   }
   const proxyUrl = `https://media.discordapp.net/${mpAsset.slice(3)}`;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 3500);
-  try {
-    let res = await fetch(proxyUrl, {
-      method: 'HEAD',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-    if (res.status === 405 || res.status === 501) {
-      res = await fetch(proxyUrl, {
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 7500);
+    try {
+      const res = await fetch(proxyUrl, {
         method: 'GET',
         cache: 'no-store',
         signal: controller.signal,
       });
-    }
-    if (!res.ok) {
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      res.body?.cancel().catch(() => {});
+      if (res.ok && /^image\/(?:jpeg|jpg|png|webp|gif|bmp)\b/i.test(contentType)) {
+        verifiedExternalAssetPaths.add(mpAsset);
+        return true;
+      }
+      if (attempt === 0 && (res.status === 404 || res.status >= 500)) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        continue;
+      }
       return false;
-    }
-    const contentType = (res.headers.get('content-type') || '').toLowerCase();
-    if (contentType && !contentType.startsWith('image/')) {
+    } catch {
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        continue;
+      }
       return false;
+    } finally {
+      clearTimeout(timeoutId);
     }
-    verifiedExternalAssetPaths.add(mpAsset);
-    return true;
-  } catch {
-    return true;
-  } finally {
-    clearTimeout(timeoutId);
   }
+  return false;
+}
+
+let autoSetupAppIdPromise = null;
+let lastAutoAppIdAttemptAt = 0;
+
+async function ensurePersonalDiscordApplicationId(token, { force = false } = {}) {
+  const cleanToken = typeof token === 'string' ? token.replace(/^"|"$/g, '').trim() : '';
+  if (!cleanToken) {
+    return { ok: false, error: 'Link or save your Discord token first.' };
+  }
+
+  const stored = await chrome.storage.local.get(['applicationId']).catch(() => ({}));
+  const existingAppId = typeof stored.applicationId === 'string' ? stored.applicationId.trim() : '';
+  if (existingAppId && !force) {
+    return { ok: true, applicationId: existingAppId, existing: true };
+  }
+
+  if (autoSetupAppIdPromise) {
+    return autoSetupAppIdPromise;
+  }
+
+  const now = Date.now();
+  if (!force && now - lastAutoAppIdAttemptAt < 60 * 1000) {
+    return { ok: false, error: 'Recently attempted app setup; try again shortly.' };
+  }
+  lastAutoAppIdAttemptAt = now;
+
+  autoSetupAppIdPromise = (async () => {
+    try {
+      await ensureDnrRulesetEnabled();
+      const listRes = await fetch(`${DISCORD_API_BASE}/applications?with_team_applications=true`, {
+        method: 'GET',
+        headers: {
+          Authorization: cleanToken,
+        },
+        cache: 'no-store',
+      });
+
+      if (listRes.ok) {
+        const apps = await listRes.json().catch(() => []);
+        if (Array.isArray(apps)) {
+          const match =
+            apps.find((a) => typeof a?.name === 'string' && a.name.trim().toLowerCase() === 'represence') ||
+            apps.find((a) => typeof a?.id === 'string' && a.id.trim());
+          if (match?.id) {
+            const appId = String(match.id).trim();
+            await chrome.storage.local.set({ applicationId: appId, autoProvisionedAppId: appId });
+            return { ok: true, applicationId: appId, created: false };
+          }
+        }
+      }
+
+      const createRes = await fetch(`${DISCORD_API_BASE}/applications`, {
+        method: 'POST',
+        headers: {
+          Authorization: cleanToken,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          name: 'Represence',
+          description: 'Personal Rich Presence client for Represence.',
+        }),
+      });
+
+      if (!createRes.ok) {
+        return {
+          ok: false,
+          error: `Discord returned HTTP ${createRes.status} while creating application.`,
+        };
+      }
+
+      const createdApp = await createRes.json().catch(() => null);
+      if (createdApp?.id) {
+        const appId = String(createdApp.id).trim();
+        await chrome.storage.local.set({ applicationId: appId, autoProvisionedAppId: appId });
+        return { ok: true, applicationId: appId, created: true };
+      }
+
+      return { ok: false, error: 'Discord did not return an Application ID.' };
+    } catch {
+      return { ok: false, error: 'Network error communicating with Discord API.' };
+    } finally {
+      autoSetupAppIdPromise = null;
+    }
+  })();
+
+  return autoSetupAppIdPromise;
 }
 
 async function resolveExternalAsset(rawUrl, appId, token) {
@@ -1167,22 +1261,23 @@ async function resolveExternalAsset(rawUrl, appId, token) {
   const cacheKey = `${appId}:${trimmed}`;
   if (memoryAssetCache.has(cacheKey)) {
     const cachedMp = memoryAssetCache.get(cacheKey);
-    if (trimmed === REPRESENCE_FALLBACK_LOGO_URL || (await isExternalAssetLoadableByDiscord(cachedMp))) {
+    if (await isExternalAssetLoadableByDiscord(cachedMp)) {
       return cachedMp;
     }
     memoryAssetCache.delete(cacheKey);
   }
 
   try {
-    const { assetCache = {} } = await chrome.storage.local.get('assetCache');
+    const storedCacheObj = await chrome.storage.local.get(ASSET_CACHE_STORAGE_KEY);
+    const assetCache = storedCacheObj?.[ASSET_CACHE_STORAGE_KEY] || {};
     if (assetCache[cacheKey]) {
       const storedMp = assetCache[cacheKey];
-      if (trimmed === REPRESENCE_FALLBACK_LOGO_URL || (await isExternalAssetLoadableByDiscord(storedMp))) {
+      if (await isExternalAssetLoadableByDiscord(storedMp)) {
         memoryAssetCache.set(cacheKey, storedMp);
         return storedMp;
       }
       delete assetCache[cacheKey];
-      await chrome.storage.local.set({ assetCache }).catch(() => {});
+      await chrome.storage.local.set({ [ASSET_CACHE_STORAGE_KEY]: assetCache }).catch(() => {});
     }
   } catch {
     // Ignore
@@ -1191,6 +1286,7 @@ async function resolveExternalAsset(rawUrl, appId, token) {
   if (!token || !appId) return undefined;
 
   try {
+    await ensureDnrRulesetEnabled();
     const response = await fetch(
       `${DISCORD_API_BASE}/applications/${encodeURIComponent(appId)}/external-assets`,
       {
@@ -1211,17 +1307,19 @@ async function resolveExternalAsset(rawUrl, appId, token) {
         ? data[0].external_asset_path
         : `mp:${data[0].external_asset_path}`;
 
-      if (trimmed !== REPRESENCE_FALLBACK_LOGO_URL && !(await isExternalAssetLoadableByDiscord(mpAsset))) {
+      const loadable = await isExternalAssetLoadableByDiscord(mpAsset);
+      if (!loadable) {
         return undefined;
       }
 
       memoryAssetCache.set(cacheKey, mpAsset);
       try {
-        const { assetCache = {} } = await chrome.storage.local.get('assetCache');
+        const storedCacheObj = await chrome.storage.local.get(ASSET_CACHE_STORAGE_KEY);
+        const assetCache = storedCacheObj?.[ASSET_CACHE_STORAGE_KEY] || {};
         const keys = Object.keys(assetCache);
         if (keys.length > 60) delete assetCache[keys[0]];
         assetCache[cacheKey] = mpAsset;
-        await chrome.storage.local.set({ assetCache });
+        await chrome.storage.local.set({ [ASSET_CACHE_STORAGE_KEY]: assetCache });
       } catch {
         // Ignore
       }
@@ -1401,21 +1499,27 @@ function pickAniListTitle(titles, preferredLang = 'romaji', fallbackTitle = '') 
 
 function buildAniListSearchCandidates(rawTitle) {
   const base = cleanSeriesTitle(String(rawTitle || ''))
-    .replace(/\((?:sub|dub|uncensored)\)/gi, '')
-    .replace(/\.\.\.+$/g, '')
+    .replace(/\((?:sub|dub|uncensored|tv)\)/gi, '')
+    .replace(/\[(?:sub|dub|uncensored)\]/gi, '')
+    .replace(/(?:\.\.\.+|…)+$/g, '')
+    .replace(/\s*["'([{\u201c\u2018][^"')\]}\u201d\u2019]*$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!base) return [];
 
   const candidates = [base];
-  const sepIdx = base.search(/\s*(?:\.:|:|\s+[-–—]\s+)/);
+  const sepIdx = base.search(/\s*(?:\.:|:|\s+[-–—~]\s+)/);
   if (sepIdx >= 4) {
     const prefix = base.slice(0, sepIdx).replace(/[.:]+$/, '').trim();
     if (prefix.length >= 4 && prefix.toLowerCase() !== base.toLowerCase()) {
       candidates.push(prefix);
     }
   }
-  return Array.from(new Set(candidates));
+  const words = base.split(/\s+/).filter(Boolean);
+  if (words.length > 6) {
+    candidates.push(words.slice(0, 6).join(' ').replace(/[,.:;!?]+$/, ''));
+  }
+  return Array.from(new Set(candidates.filter(Boolean)));
 }
 
 function syncMediaPresentation(media, settings) {
@@ -2208,8 +2312,14 @@ async function buildAutoPresenceActivity(settings) {
     return null;
   }
 
-  const userAppId = (settings.applicationId || DEFAULT_APP_ID).trim();
+  let userAppId = (settings.applicationId || DEFAULT_APP_ID).trim();
   const token = (settings.token || '').trim();
+  if (!userAppId && token) {
+    const provisioned = await ensurePersonalDiscordApplicationId(token);
+    if (provisioned.ok && provisioned.applicationId) {
+      userAppId = provisioned.applicationId;
+    }
+  }
   const platform = ALLOWED_PLATFORMS.has(settings.autoActivityPlatform)
     ? settings.autoActivityPlatform
     : '';
@@ -2465,8 +2575,14 @@ async function buildAutoPresenceActivity(settings) {
 
 async function buildCustomActivity(settings) {
   const custom = settings.customPresence || DEFAULT_CUSTOM_PRESENCE;
-  const userAppId = (settings.applicationId || DEFAULT_APP_ID).trim();
+  let userAppId = (settings.applicationId || DEFAULT_APP_ID).trim();
   const token = (settings.token || '').trim();
+  if (!userAppId && token) {
+    const provisioned = await ensurePersonalDiscordApplicationId(token);
+    if (provisioned.ok && provisioned.applicationId) {
+      userAppId = provisioned.applicationId;
+    }
+  }
   const type = Number(custom.type ?? 3);
 
   const platform =
@@ -3391,6 +3507,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const saved = await saveEncryptedToken(raw);
         if (saved) {
           await chrome.storage.local.set({ manuallyDisconnected: false, enabled: true });
+          if (!settings.applicationId) {
+            await ensurePersonalDiscordApplicationId(saved).catch(() => {});
+          }
           intentionalDisconnect = false;
           reconnectAttempts = 0;
           await connectGateway({ resume: false, force: true });
@@ -3398,6 +3517,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           disconnectGateway('Token cleared', true);
         }
         sendResponse({ ok: true, hasToken: Boolean(saved), status: gatewayStatus });
+        break;
+      }
+
+      case 'AUTO_SETUP_APP_ID': {
+        const settings = await getSettings();
+        if (!settings.legalConsentAccepted) {
+          sendResponse({
+            ok: false,
+            consentRequired: true,
+            error: 'Please accept the Terms of Service & Privacy Policy first.',
+          });
+          return;
+        }
+        const token = (settings.token || '').trim();
+        if (!token) {
+          sendResponse({
+            ok: false,
+            error: 'Link or save your Discord token first so Represence can create a personal Discord App ID.',
+          });
+          return;
+        }
+        const setupRes = await ensurePersonalDiscordApplicationId(token, { force: true });
+        if (setupRes.ok && wsReadyState === WebSocket.OPEN) {
+          await syncPresence({ force: true });
+        }
+        sendResponse(setupRes);
         break;
       }
 
@@ -3827,24 +3972,43 @@ async function stopLoginWatcher() {
     clearInterval(loginPollTimer);
     loginPollTimer = null;
   }
-  await chrome.storage.local.remove(['pendingAutoLinkTabId']);
+  await chrome.storage.local.remove(['pendingAutoLinkTabId', 'pendingAutoLinkCreatedTab']);
   await chrome.alarms.clear(AUTO_LINK_ALARM);
 }
 
-async function finalizeAutoLink(tabId, token) {
+async function finalizeAutoLink(tabId, token, options = {}) {
+  let closeCreatedTab = typeof options.closeTab === 'boolean' ? options.closeTab : null;
+  if (closeCreatedTab === null) {
+    const stored = await chrome.storage.local
+      .get(['pendingAutoLinkTabId', 'pendingAutoLinkCreatedTab'])
+      .catch(() => ({}));
+    closeCreatedTab = Boolean(
+      stored.pendingAutoLinkCreatedTab && (!tabId || stored.pendingAutoLinkTabId === tabId)
+    );
+  }
   await stopLoginWatcher();
-  await saveEncryptedToken(token);
+  const savedToken = await saveEncryptedToken(token);
   await chrome.storage.local.set({ enabled: true, manuallyDisconnected: false });
+  if (savedToken) {
+    await ensurePersonalDiscordApplicationId(savedToken).catch(() => {});
+  }
   intentionalDisconnect = false;
   reconnectAttempts = 0;
   await connectGateway({ resume: false });
   if (tabId) {
-    await showConnectedToastOnDiscordTab(tabId);
+    if (closeCreatedTab) {
+      await chrome.tabs.remove(tabId).catch(() => {});
+    } else {
+      await showConnectedToastOnDiscordTab(tabId);
+    }
   }
 }
 
 async function pollPendingAutoLinkTab() {
-  const { pendingAutoLinkTabId } = await chrome.storage.local.get(['pendingAutoLinkTabId']);
+  const { pendingAutoLinkTabId, pendingAutoLinkCreatedTab } = await chrome.storage.local.get([
+    'pendingAutoLinkTabId',
+    'pendingAutoLinkCreatedTab',
+  ]);
   if (!pendingAutoLinkTabId) return false;
   try {
     const tab = await chrome.tabs.get(pendingAutoLinkTabId);
@@ -3855,7 +4019,9 @@ async function pollPendingAutoLinkTab() {
     await installTokenGrabberHooks(pendingAutoLinkTabId);
     const token = await extractTokenFromTab(pendingAutoLinkTabId);
     if (token) {
-      await finalizeAutoLink(pendingAutoLinkTabId, token);
+      await finalizeAutoLink(pendingAutoLinkTabId, token, {
+        closeTab: Boolean(pendingAutoLinkCreatedTab),
+      });
       return true;
     }
     return false;
@@ -3865,12 +4031,15 @@ async function pollPendingAutoLinkTab() {
   }
 }
 
-function startLoginWatcher(tabId) {
+function startLoginWatcher(tabId, { createdTab = false } = {}) {
   if (loginPollTimer) {
     clearInterval(loginPollTimer);
     loginPollTimer = null;
   }
-  chrome.storage.local.set({ pendingAutoLinkTabId: tabId });
+  chrome.storage.local.set({
+    pendingAutoLinkTabId: tabId,
+    pendingAutoLinkCreatedTab: Boolean(createdTab),
+  });
   chrome.alarms.create(AUTO_LINK_ALARM, { periodInMinutes: 0.5 });
 
   let attempts = 0;
@@ -3903,12 +4072,13 @@ async function autoLinkDiscordFromTab() {
     const token = await extractTokenFromTab(tab.id);
     if (token) {
       await chrome.tabs.update(tab.id, { active: true });
-      await finalizeAutoLink(tab.id, token);
+      await finalizeAutoLink(tab.id, token, { closeTab: false });
       return { ok: true, linked: true };
     }
   }
 
   let targetTab = sortedTabs[0];
+  let createdNewTab = false;
   if (targetTab?.id) {
     const onAppOrLogin = /discord\.com\/(channels|app|login)/.test(targetTab.url || '');
     await chrome.tabs.update(targetTab.id, {
@@ -3917,6 +4087,7 @@ async function autoLinkDiscordFromTab() {
     });
   } else {
     targetTab = await chrome.tabs.create({ url: 'https://discord.com/app', active: true });
+    createdNewTab = true;
   }
 
   if (targetTab?.id) {
@@ -3925,14 +4096,16 @@ async function autoLinkDiscordFromTab() {
       message: 'Waiting for Discord sign-in...',
     });
     await installTokenGrabberHooks(targetTab.id);
-    startLoginWatcher(targetTab.id);
+    startLoginWatcher(targetTab.id, { createdTab: createdNewTab });
   }
 
   return {
     ok: true,
     linked: false,
     pendingLogin: true,
-    message: 'Opened Discord Web. Sign in to connect automatically.',
+    message: createdNewTab
+      ? 'Opened Discord Web. Sign in to connect and close the tab automatically.'
+      : 'Opened Discord Web. Sign in to connect automatically.',
   };
 }
 

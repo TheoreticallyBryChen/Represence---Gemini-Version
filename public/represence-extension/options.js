@@ -2359,6 +2359,36 @@ $('testConnBtn').addEventListener('click', async () => {
   }
 });
 
+$('autoSetupAppIdBtn')?.addEventListener('click', async () => {
+  const btn = $('autoSetupAppIdBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Setting up...';
+  }
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'AUTO_SETUP_APP_ID' });
+    await loadState();
+    if (res?.ok && res.applicationId) {
+      if ($('connAppId')) $('connAppId').value = res.applicationId;
+      showFeedback(
+        'connSaveMsg',
+        res.created
+          ? `Created personal Represence Discord App (${res.applicationId})`
+          : `Using your Represence Discord App (${res.applicationId})`
+      );
+    } else {
+      showFeedback('connSaveMsg', res?.error || 'Could not auto-create Discord App ID', true);
+    }
+  } catch {
+    showFeedback('connSaveMsg', 'Could not communicate with extension worker', true);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Auto-Create';
+    }
+  }
+});
+
 function setUpdateStatus(msg, isError = false) {
   const el = $('updateStatusMsg');
   el.textContent = msg;
@@ -2513,6 +2543,23 @@ async function saveExtensionFolderHandle(handle) {
   });
 }
 
+async function deleteExtensionFolderHandle() {
+  try {
+    const db = await openExtFsDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(EXT_FS_STORE, 'readwrite');
+      tx.objectStore(EXT_FS_STORE).delete(EXT_FS_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Ignore IDB delete error
+  }
+  cachedUpdateDirHandle = null;
+  cachedUpdateDirPerm = 'unknown';
+  updateFolderSyncUI();
+}
+
 async function verifyAndSaveExtensionFolder(handle) {
   try {
     await handle.getFileHandle('manifest.json');
@@ -2531,26 +2578,33 @@ async function verifyAndSaveExtensionFolder(handle) {
 
 function updateFolderSyncUI() {
   const desc = $('updateFolderDesc');
-  const btn = $('linkUpdateFolderBtn');
-  if (!desc || !btn) return;
+  const linkBtn = $('linkUpdateFolderBtn');
+  const unlinkBtn = $('unlinkUpdateFolderBtn');
+  const uploadBtn = $('uploadUpdateFolderBtn');
+  if (!desc || !linkBtn) return;
 
   if (typeof window.showDirectoryPicker !== 'function') {
     desc.textContent = 'Automatic folder syncing requires Chrome or Edge on desktop.';
-    btn.hidden = true;
+    linkBtn.hidden = true;
+    if (unlinkBtn) unlinkBtn.hidden = true;
+    if (uploadBtn) uploadBtn.hidden = true;
     return;
   }
 
-  btn.hidden = false;
+  linkBtn.hidden = false;
+  if (uploadBtn) uploadBtn.hidden = false;
   if (cachedUpdateDirHandle) {
     if (cachedUpdateDirPerm === 'granted') {
       desc.textContent = `Linked to "${cachedUpdateDirHandle.name}" — silent in-place updates active.`;
     } else {
       desc.textContent = `Linked to "${cachedUpdateDirHandle.name}" — click Update & Reload to approve folder access.`;
     }
-    btn.textContent = 'Change Folder';
+    linkBtn.textContent = 'Change Folder';
+    if (unlinkBtn) unlinkBtn.hidden = false;
   } else {
     desc.textContent = 'Not linked — select your unpacked represence-extension folder once for automatic updates.';
-    btn.textContent = 'Link Extension Folder';
+    linkBtn.textContent = 'Link Extension Folder';
+    if (unlinkBtn) unlinkBtn.hidden = true;
   }
 }
 
@@ -2594,6 +2648,79 @@ async function writeBundleToDirectoryHandle(dirHandle, files) {
   return count;
 }
 
+const IGNORED_UPLOAD_SEGMENTS = new Set(['.git', 'node_modules', '__MACOSX', '.DS_Store', 'Thumbs.db']);
+
+function extractExtensionFilesFromFileList(fileList) {
+  const entries = Array.from(fileList || []).map((file) => {
+    const rawRel = (file.webkitRelativePath || file.name || '').replace(/\\/g, '/');
+    const parts = rawRel.split('/').filter(Boolean);
+    return { file, parts };
+  });
+
+  const manifestEntries = entries
+    .filter((entry) => entry.parts[entry.parts.length - 1] === 'manifest.json')
+    .sort((a, b) => a.parts.length - b.parts.length);
+
+  if (manifestEntries.length === 0) {
+    throw new Error('Selected folder does not contain a manifest.json file.');
+  }
+
+  const basePrefix = manifestEntries[0].parts.slice(0, -1);
+  const resolved = [];
+  let manifestFile = null;
+
+  for (const entry of entries) {
+    if (entry.parts.length <= basePrefix.length) continue;
+    let prefixMatch = true;
+    for (let i = 0; i < basePrefix.length; i++) {
+      if (entry.parts[i] !== basePrefix[i]) {
+        prefixMatch = false;
+        break;
+      }
+    }
+    if (!prefixMatch) continue;
+
+    const relParts = entry.parts.slice(basePrefix.length);
+    if (
+      relParts.length === 0 ||
+      relParts.some(
+        (p) => p === '.' || p === '..' || p.includes('\0') || IGNORED_UPLOAD_SEGMENTS.has(p) || p.startsWith('.')
+      )
+    ) {
+      continue;
+    }
+
+    const relPath = relParts.join('/');
+    if (relPath === 'manifest.json') {
+      manifestFile = entry.file;
+    }
+    resolved.push({ relPath, parts: relParts, file: entry.file });
+  }
+
+  if (!manifestFile || resolved.length === 0) {
+    throw new Error('Could not find valid extension files inside the uploaded folder.');
+  }
+
+  return { manifestFile, files: resolved };
+}
+
+async function writeUploadedFilesToDirectoryHandle(dirHandle, entries) {
+  let count = 0;
+  for (const entry of entries) {
+    let dir = dirHandle;
+    for (let i = 0; i < entry.parts.length - 1; i++) {
+      dir = await dir.getDirectoryHandle(entry.parts[i], { create: true });
+    }
+    const fh = await dir.getFileHandle(entry.parts[entry.parts.length - 1], { create: true });
+    const buf = await entry.file.arrayBuffer();
+    const writable = await fh.createWritable();
+    await writable.write(new Uint8Array(buf));
+    await writable.close();
+    count += 1;
+  }
+  return count;
+}
+
 $('linkUpdateFolderBtn')?.addEventListener('click', async () => {
   if (typeof window.showDirectoryPicker !== 'function') {
     setUpdateStatus('Automatic folder updates require Chrome or Edge on desktop.', true);
@@ -2610,6 +2737,112 @@ $('linkUpdateFolderBtn')?.addEventListener('click', async () => {
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return;
     setUpdateStatus(err instanceof Error ? err.message : 'Could not link folder.', true);
+  }
+});
+
+$('unlinkUpdateFolderBtn')?.addEventListener('click', async () => {
+  await deleteExtensionFolderHandle();
+  setUpdateStatus('Unlinked Automatic Update Folder.');
+});
+
+$('uploadUpdateFolderBtn')?.addEventListener('click', async () => {
+  if (typeof window.showDirectoryPicker !== 'function') {
+    setUpdateStatus('Manual folder updates require Chrome or Edge on desktop.', true);
+    return;
+  }
+  if (!cachedUpdateDirHandle) {
+    try {
+      const picked = await window.showDirectoryPicker({
+        id: 'represence-ext-dir',
+        mode: 'readwrite',
+      });
+      await verifyAndSaveExtensionFolder(picked);
+      if (navigator.userActivation && !navigator.userActivation.isActive) {
+        setUpdateStatus(`Linked "${picked.name}" — click Upload Update Folder again to pick your update folder.`);
+        return;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setUpdateStatus(err instanceof Error ? err.message : 'Link your extension folder first.', true);
+      return;
+    }
+  } else if (cachedUpdateDirPerm !== 'granted' && typeof cachedUpdateDirHandle.requestPermission === 'function') {
+    try {
+      cachedUpdateDirPerm = await cachedUpdateDirHandle.requestPermission({ mode: 'readwrite' });
+      updateFolderSyncUI();
+      if (cachedUpdateDirPerm !== 'granted') {
+        setUpdateStatus('Folder write permission is required before uploading an update.', true);
+        return;
+      }
+      if (navigator.userActivation && !navigator.userActivation.isActive) {
+        setUpdateStatus('Folder access granted — click Upload Update Folder again to pick your update folder.');
+        return;
+      }
+    } catch {
+      setUpdateStatus('Could not obtain folder write permission.', true);
+      return;
+    }
+  }
+
+  const input = $('manualUploadFolderInput');
+  if (input) {
+    input.value = '';
+    input.click();
+  }
+});
+
+$('manualUploadFolderInput')?.addEventListener('change', async (e) => {
+  const input = e.target;
+  const fileList = input?.files;
+  if (!fileList || fileList.length === 0) return;
+
+  const uploadBtn = $('uploadUpdateFolderBtn');
+  if (uploadBtn) uploadBtn.disabled = true;
+
+  try {
+    const { manifestFile, files } = extractExtensionFilesFromFileList(fileList);
+    let parsedManifest;
+    try {
+      parsedManifest = JSON.parse(await manifestFile.text());
+    } catch {
+      throw new Error('Uploaded manifest.json is not valid JSON.');
+    }
+    const targetVersion =
+      typeof parsedManifest?.version === 'string' ? parsedManifest.version.trim() : '';
+    if (!targetVersion || typeof parsedManifest?.manifest_version !== 'number') {
+      throw new Error('Uploaded manifest.json is missing required version or manifest_version.');
+    }
+
+    const activeHandle = cachedUpdateDirHandle;
+    if (!activeHandle) {
+      throw new Error('Click "Link Extension Folder" first so Represence knows where to install.');
+    }
+    if (cachedUpdateDirPerm !== 'granted' && typeof activeHandle.requestPermission === 'function') {
+      cachedUpdateDirPerm = await activeHandle.requestPermission({ mode: 'readwrite' });
+      updateFolderSyncUI();
+      if (cachedUpdateDirPerm !== 'granted') {
+        throw new Error('Folder write permission was denied.');
+      }
+    }
+
+    setUpdateStatus(`Installing uploaded v${targetVersion} (${files.length} files)...`);
+    await chrome.runtime
+      .sendMessage({
+        type: 'PREPARE_TOKEN_FOR_VERSION',
+        targetVersion,
+      })
+      .catch(() => {});
+
+    const written = await writeUploadedFilesToDirectoryHandle(activeHandle, files);
+    setUpdateStatus(`Installed uploaded v${targetVersion} (${written} files) — reloading...`);
+    setTimeout(() => {
+      chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
+    }, 250);
+  } catch (err) {
+    setUpdateStatus(err instanceof Error ? err.message : 'Manual update failed.', true);
+  } finally {
+    if (input) input.value = '';
+    if (uploadBtn) uploadBtn.disabled = false;
   }
 });
 

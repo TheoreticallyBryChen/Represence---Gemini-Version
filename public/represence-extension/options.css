@@ -854,7 +854,8 @@ label {
 }
 
 .btn-primary.compact,
-.btn-secondary.compact {
+.btn-secondary.compact,
+.btn-danger-outline.compact {
   height: 32px;
   padding: 0 12px;
   font-size: 12px;
@@ -1522,6 +1523,14 @@ label {
 .folder-sync-meta {
   min-width: 0;
   flex: 1 1 240px;
+}
+
+.folder-sync-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .toggles-stack {

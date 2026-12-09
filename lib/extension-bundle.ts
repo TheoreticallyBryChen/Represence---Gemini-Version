@@ -11,7 +11,7 @@ export interface DirectoryHandleLike {
   getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<DirectoryHandleLike>;
   getFileHandle(name: string, options?: { create?: boolean }): Promise<{
     createWritable(): Promise<{
-      write(data: Blob | string): Promise<void>;
+      write(data: Blob | Uint8Array | string): Promise<void>;
       close(): Promise<void>;
     }>;
   }>;
@@ -158,6 +158,21 @@ export async function saveDirectoryHandle(handle: DirectoryHandleLike): Promise<
   }
 }
 
+export async function clearSavedDirectoryHandle(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  try {
+    const db = await openFsDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(FS_STORE_NAME, 'readwrite');
+      tx.objectStore(FS_STORE_NAME).delete(FS_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Ignore IDB delete error
+  }
+}
+
 export function supportsDirectorySync(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -191,7 +206,7 @@ async function ensureWritePermission(handle: DirectoryHandleLike): Promise<boole
 async function writeRelativeFile(
   rootDir: DirectoryHandleLike,
   relPath: string,
-  data: Blob | string
+  data: Blob | Uint8Array | string
 ): Promise<void> {
   const parts = relPath.split('/').filter(Boolean);
   let dir = rootDir;
@@ -226,4 +241,96 @@ export async function syncExtensionToDirectory(
   }
 
   return { fileCount: count };
+}
+
+const IGNORED_UPLOAD_SEGMENTS = new Set(['.git', 'node_modules', '__MACOSX', '.DS_Store', 'Thumbs.db']);
+
+export async function syncUploadedFolderToDirectory(
+  fileList: FileList,
+  handle: DirectoryHandleLike
+): Promise<{ fileCount: number; version: string }> {
+  const entries = Array.from(fileList).map((file) => {
+    const rawRel = (file.webkitRelativePath || file.name || '').replace(/\\/g, '/');
+    const parts = rawRel.split('/').filter(Boolean);
+    return { file, parts };
+  });
+
+  const manifestEntries = entries
+    .filter((entry) => entry.parts[entry.parts.length - 1] === 'manifest.json')
+    .sort((a, b) => a.parts.length - b.parts.length);
+
+  if (manifestEntries.length === 0) {
+    throw new Error('Selected folder does not contain a manifest.json file.');
+  }
+
+  const basePrefix = manifestEntries[0].parts.slice(0, -1);
+  const resolved: Array<{ relPath: string; file: File }> = [];
+  let manifestFile: File | null = null;
+
+  for (const entry of entries) {
+    if (entry.parts.length <= basePrefix.length) continue;
+    let matchesPrefix = true;
+    for (let i = 0; i < basePrefix.length; i++) {
+      if (entry.parts[i] !== basePrefix[i]) {
+        matchesPrefix = false;
+        break;
+      }
+    }
+    if (!matchesPrefix) continue;
+
+    const relParts = entry.parts.slice(basePrefix.length);
+    if (
+      relParts.length === 0 ||
+      relParts.some(
+        (p) =>
+          p === '.' ||
+          p === '..' ||
+          p.includes('\0') ||
+          IGNORED_UPLOAD_SEGMENTS.has(p) ||
+          p.startsWith('.')
+      )
+    ) {
+      continue;
+    }
+
+    const relPath = relParts.join('/');
+    if (relPath === 'manifest.json') {
+      manifestFile = entry.file;
+    }
+    resolved.push({ relPath, file: entry.file });
+  }
+
+  if (!manifestFile || resolved.length === 0) {
+    throw new Error('Could not locate valid extension files in the uploaded folder.');
+  }
+
+  let parsedManifest: { version?: unknown; manifest_version?: unknown };
+  try {
+    parsedManifest = JSON.parse(await manifestFile.text()) as {
+      version?: unknown;
+      manifest_version?: unknown;
+    };
+  } catch {
+    throw new Error('Uploaded manifest.json is not valid JSON.');
+  }
+
+  const version =
+    typeof parsedManifest.version === 'string' ? parsedManifest.version.trim() : '';
+  if (!version || typeof parsedManifest.manifest_version !== 'number') {
+    throw new Error('Uploaded manifest.json is missing required version or manifest_version.');
+  }
+
+  const granted = await ensureWritePermission(handle);
+  if (!granted) {
+    throw new Error('Folder write permission was denied.');
+  }
+
+  let fileCount = 0;
+  for (const item of resolved) {
+    const buf = await item.file.arrayBuffer();
+    await writeRelativeFile(handle, item.relPath, new Uint8Array(buf));
+    fileCount += 1;
+  }
+
+  return { fileCount, version };
 }

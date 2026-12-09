@@ -501,8 +501,11 @@
               <div class="form-grid two-col" style="margin-top: 16px;">
                 <div class="field">
                   <label for="connAppId">Discord Application ID (Optional)</label>
-                  <input id="connAppId" type="text" class="input mono" placeholder="Discord App ID (for cover art & buttons)" />
-                  <p class="toggle-desc" style="margin-top: 4px;">Required by Discord to render external cover artwork (or fallback Represence logo) and clickable action buttons.</p>
+                  <div class="inline-row">
+                    <input id="connAppId" type="text" class="input mono" placeholder="Discord App ID (for cover art & buttons)" />
+                    <button id="autoSetupAppIdBtn" class="btn-secondary" type="button">Auto-Create</button>
+                  </div>
+                  <p class="toggle-desc" style="margin-top: 4px;">Auto-provisioned once on your Discord account when linked, enabling cover artwork (or fallback logo) and clickable Watch buttons.</p>
                 </div>
                 <div class="field">
                   <label for="connThemeSelect">Appearance Theme</label>
@@ -699,7 +702,10 @@
                   <div class="toggle-title">Automatic Update Folder</div>
                   <div id="updateFolderDesc" class="toggle-desc">Checking linked extension folder...</div>
                 </div>
-                <button id="linkUpdateFolderBtn" class="btn-secondary compact" type="button">Link Extension Folder</button>
+                <div class="folder-sync-actions">
+                  <button id="linkUpdateFolderBtn" class="btn-secondary compact" type="button">Link Extension Folder</button>
+                  <button id="unlinkUpdateFolderBtn" class="btn-danger-outline compact" type="button" hidden>Unlink</button>
+                </div>
               </div>
 
               <div class="field" style="margin-top: 14px;">
@@ -712,7 +718,9 @@
               <div class="actions-bar">
                 <button id="checkUpdatesBtn" class="btn-secondary" type="button">Check for Updates</button>
                 <button id="syncGithubUpdateBtn" class="btn-primary" type="button">Update &amp; Reload</button>
+                <button id="uploadUpdateFolderBtn" class="btn-secondary" type="button">Upload Update Folder</button>
                 <button id="reloadExtBtn" class="btn-secondary" type="button">Reload Extension</button>
+                <input id="manualUploadFolderInput" type="file" webkitdirectory multiple hidden />
                 <span id="updateStatusMsg" class="feedback-msg"></span>
               </div>
 

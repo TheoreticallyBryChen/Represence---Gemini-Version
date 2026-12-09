@@ -1,16 +1,18 @@
 'use client';
 
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { X, Download, Check, Shield, FolderSync, RefreshCw, Package } from 'lucide-react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { X, Download, Check, Shield, FolderSync, RefreshCw, Package, Upload, Unlink } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import CodeExplorer from '@/components/CodeExplorer';
 import IconExporter from '@/components/IconExporter';
 import {
+  clearSavedDirectoryHandle,
   downloadChromeWebStoreZip,
   getSavedDirectoryHandle,
   pickExtensionDirectory,
   supportsDirectorySync,
   syncExtensionToDirectory,
+  syncUploadedFolderToDirectory,
   type DirectoryHandleLike,
   type ExtensionFileItem,
 } from '@/lib/extension-bundle';
@@ -42,6 +44,7 @@ export default function ExportDrawer({
   const [legalAgreed, setLegalAgreed] = useState(false);
   const [legalDocOpen, setLegalDocOpen] = useState(false);
   const [legalDocTab, setLegalDocTab] = useState<'tos' | 'privacy'>('tos');
+  const uploadFolderInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     getSavedDirectoryHandle().then((h) => {
@@ -76,6 +79,64 @@ export default function ExportDrawer({
         setSyncError(msg);
       }
     } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleUnlinkFolder = async () => {
+    setSyncError('');
+    await clearSavedDirectoryHandle();
+    setSavedHandle(null);
+    setSyncMsg('Unlinked Automatic Update Folder.');
+  };
+
+  const handleTriggerManualUpload = async () => {
+    if (!legalAgreed) {
+      setSyncError('Please agree to the Terms of Service and Privacy Policy before uploading an update.');
+      return;
+    }
+    setSyncError('');
+    setSyncMsg('');
+    if (!savedHandle) {
+      try {
+        const handle = await pickExtensionDirectory();
+        setSavedHandle(handle);
+        if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.isActive) {
+          setSyncMsg(`Linked "${handle.name}". Click Upload Update Folder again to pick your update files.`);
+          return;
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (err instanceof DOMException && err.name === 'SecurityError') {
+          setSyncError(
+            'Browser security blocks folder picking inside an embedded frame. Open this page in its own Chrome tab, then try again.'
+          );
+          return;
+        }
+        setSyncError(err instanceof Error ? err.message : 'Could not link folder.');
+        return;
+      }
+    }
+    uploadFolderInputRef.current?.click();
+  };
+
+  const handleManualFolderUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    setSyncError('');
+    setSyncMsg('');
+    setSyncing(true);
+    try {
+      const handle = savedHandle || (await pickExtensionDirectory());
+      setSavedHandle(handle);
+      const { fileCount, version } = await syncUploadedFolderToDirectory(fileList, handle);
+      setSyncMsg(
+        `Uploaded v${version} (${fileCount} files) into "${handle.name}". Click Reload Extension in Represence Settings to apply.`
+      );
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Manual update upload failed.');
+    } finally {
+      e.target.value = '';
       setSyncing(false);
     }
   };
@@ -331,15 +392,50 @@ export default function ExportDrawer({
                           </button>
 
                           {savedHandle && (
-                            <button
-                              type="button"
-                              onClick={() => handleSyncToFolder(true)}
-                              disabled={syncing || !legalAgreed}
-                              className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                            >
-                              Change Folder
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleSyncToFolder(true)}
+                                disabled={syncing || !legalAgreed}
+                                className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                              >
+                                Change Folder
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleUnlinkFolder}
+                                disabled={syncing}
+                                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-900/70 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                              >
+                                <Unlink className="w-3.5 h-3.5" />
+                                <span>Unlink</span>
+                              </button>
+                            </>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={handleTriggerManualUpload}
+                            disabled={syncing || !legalAgreed}
+                            title={
+                              legalAgreed
+                                ? 'Upload a local update folder into your linked extension folder'
+                                : 'Agree to the Terms of Service & Privacy Policy above first'
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Upload Update Folder</span>
+                          </button>
+
+                          <input
+                            ref={uploadFolderInputRef}
+                            type="file"
+                            multiple
+                            hidden
+                            onChange={handleManualFolderUpload}
+                            {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+                          />
                         </>
                       ) : (
                         <span className="text-xs text-slate-600 dark:text-zinc-400">

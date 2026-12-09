@@ -3582,21 +3582,34 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <label className="block space-y-1.5">
-                      <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="previewAppIdInput"
+                        className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+                      >
                         Discord Application ID (Optional)
-                      </span>
-                      <input
-                        type="text"
-                        value={appIdInput}
-                        onChange={(e) => setAppIdInput(e.target.value)}
-                        placeholder="Discord App ID (for artwork & buttons)"
-                        className="w-full h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
-                      />
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id="previewAppIdInput"
+                          type="text"
+                          value={appIdInput}
+                          onChange={(e) => setAppIdInput(e.target.value)}
+                          placeholder="Discord App ID (for artwork & buttons)"
+                          className="flex-1 h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setAppIdInput('1345120987654321000')}
+                          className="px-3 h-9 text-xs font-medium bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 whitespace-nowrap transition-colors"
+                        >
+                          Auto-Create
+                        </button>
+                      </div>
                       <span className="block text-[11px] text-slate-500 dark:text-zinc-400">
-                        Required by Discord to render external cover artwork (or fallback Represence logo) and clickable Watch buttons.
+                        Auto-provisioned once on your Discord account when linked, enabling cover artwork (or fallback logo) and clickable Watch buttons.
                       </span>
-                    </label>
+                    </div>
 
                     <div className="space-y-1.5">
                       <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
