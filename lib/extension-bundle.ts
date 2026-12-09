@@ -245,14 +245,19 @@ export async function syncExtensionToDirectory(
 
 const IGNORED_UPLOAD_SEGMENTS = new Set(['.git', 'node_modules', '__MACOSX', '.DS_Store', 'Thumbs.db']);
 
-export async function syncUploadedFolderToDirectory(
-  fileList: FileList,
+export interface UploadedFileInputItem {
+  file: File;
+  relPath?: string;
+}
+
+export async function syncUploadedEntriesToDirectory(
+  items: UploadedFileInputItem[],
   handle: DirectoryHandleLike
 ): Promise<{ fileCount: number; version: string }> {
-  const entries = Array.from(fileList).map((file) => {
-    const rawRel = (file.webkitRelativePath || file.name || '').replace(/\\/g, '/');
+  const entries = items.map((item) => {
+    const rawRel = (item.relPath || item.file.webkitRelativePath || item.file.name || '').replace(/\\/g, '/');
     const parts = rawRel.split('/').filter(Boolean);
-    return { file, parts };
+    return { file: item.file, parts };
   });
 
   const manifestEntries = entries
@@ -333,6 +338,38 @@ export async function syncUploadedFolderToDirectory(
   }
 
   return { fileCount, version };
+}
+
+export async function syncUploadedFolderToDirectory(
+  fileList: FileList,
+  handle: DirectoryHandleLike
+): Promise<{ fileCount: number; version: string }> {
+  return syncUploadedEntriesToDirectory(
+    Array.from(fileList).map((file) => ({ file })),
+    handle
+  );
+}
+
+export async function syncUploadedAutoToDirectory(
+  items: UploadedFileInputItem[],
+  handle: DirectoryHandleLike
+): Promise<{ fileCount: number; version: string; kind: 'zip' | 'folder' }> {
+  if (items.length === 1) {
+    const file = items[0].file;
+    const name = String(file.name || '').toLowerCase();
+    const type = String(file.type || '').toLowerCase();
+    if (
+      name.endsWith('.zip') ||
+      type === 'application/zip' ||
+      type === 'application/x-zip-compressed' ||
+      type === 'multipart/x-zip'
+    ) {
+      const res = await syncUploadedZipToDirectory(file, handle);
+      return { ...res, kind: 'zip' };
+    }
+  }
+  const res = await syncUploadedEntriesToDirectory(items, handle);
+  return { ...res, kind: 'folder' };
 }
 
 export async function syncUploadedZipToDirectory(

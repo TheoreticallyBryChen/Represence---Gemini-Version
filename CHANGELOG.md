@@ -6,17 +6,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [1.0.2] - 2026-12-09
+## [1.0.6] - 2026-12-09
+
+### Added
+- **Unified Update Upload (`.zip` & Folder)**: Combined folder and `.zip` archive imports into a single **Upload Update (.zip / Folder)** button (click chooser + drag-and-drop auto-detection) across extension Settings and the web Export Drawer.
+
+### Changed & Fixed
+- **Blank & Platform-Locked Activity Name Fix**: Fixed Custom Presence Activity Name falling back to `"Represence"` on Discord when left blank or locked under `Playing` with an active Platform Badge (`PS5`/`PS4`/`Xbox`), sending invisible blank `\u2800` instead.
+- **Platform Badge Rendering Check**: Confirmed Discord natively renders `"Playing on PlayStation"` / `"Playing on Xbox"` as the card header whenever `Playing` (`type: 0`) is paired with a console platform badge—keeping Activity Name blank leaves the title slot empty underneath.
+- **Changelog Version Alignment**: Restored the `1.0.5` release notes and kept `1.0.2`–`1.0.4` listed as `Bug Fixes`.
+
+---
+
+## [1.0.5] - 2026-12-09
 
 ### Added
 - **Auto-Reopen Settings Page After Update**: Automatically reopens your Represence Settings tab after an extension update or reload completes.
 - **Post-Update Changelog Popup & Settings History**: Displays a What's New popup after each update and adds a full Changelog viewer inside **Settings > Updates & Maintenance**.
-- **Manual `.zip` Update Import**: Upload a `.zip` extension archive directly in **Settings > Updates & Maintenance** (or the Export Drawer) to extract and install updates in-place.
+- **Manual `.zip` Update Import**: Upload a packaged `.zip` extension archive directly in Settings to update your extension folder.
 - **Browser Tab Logo Fallback Art & Line 2 URLs**: Uses active tab favicons/logos for catalog browsing and all-sites fallbacks, and adds optional Line 2 (`state_url`) click links.
 
 ### Changed & Fixed
-- **Custom Presence Slot Integrity**: Locks Activity Name when Activity Type is `Playing` with an active Platform Badge (`PS5`/`PS4`/`Xbox`), keeps empty Line 1 (`details`) from promoting Activity Name or shifting Line 2 upward, and omits `assets.large_text` when blank.
+- **Custom Presence Slot Integrity**: Locks Activity Name when `Playing` with a Platform Badge, keeps empty Line 1 (`details`) from promoting Activity Name or shifting Line 2 upward, and omits `assets.large_text` when blank.
 - **Auto Presence Responsiveness**: Improved YouTube Music detection, catalog detection, All Sites toggling speed, and title/cover sync.
+
+---
+
+## [1.0.4] - 2026-12-09
+
+### Fixed
+- Bug Fixes
+
+---
+
+## [1.0.3] - 2026-12-09
+
+### Fixed
+- Bug Fixes
+
+---
+
+## [1.0.2] - 2026-12-09
+
+### Fixed
+- Bug Fixes
 
 ---
 

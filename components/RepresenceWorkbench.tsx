@@ -423,7 +423,7 @@ function resolveWorkbenchWireActivityName({
   customName = '',
   fallbackSite = '',
   fallbackTitle = '',
-  defaultFallback = 'Represence',
+  defaultFallback = '\u2800',
 }: {
   customName?: string;
   fallbackSite?: string;
@@ -859,7 +859,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [legalModalCheckbox, setLegalModalCheckbox] = useState(false);
   const [popupShowVersions, setPopupShowVersions] = useState(false);
   const [previewUpdateBadge, setPreviewUpdateBadge] = useState(false);
-  const [popupTargetVersion, setPopupTargetVersion] = useState('1.0.2');
+  const [popupTargetVersion, setPopupTargetVersion] = useState('1.0.6');
   const [popupUpdateFeedback, setPopupUpdateFeedback] = useState('');
   const [changelogModalOpen, setChangelogModalOpen] = useState(false);
 
@@ -873,7 +873,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     } catch {
       // Ignore parse error
     }
-    return '1.0.2';
+    return '1.0.6';
   }, [files]);
 
   const changelogReleases = useMemo<ChangelogRelease[]>(() => {
@@ -1392,7 +1392,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       customName: previewData.activityName,
       fallbackSite: mode === 'auto' ? detectedSiteName : '',
       fallbackTitle: mode === 'auto' ? previewData.details : '',
-      defaultFallback: mode === 'auto' ? 'Browser Media' : 'Represence',
+      defaultFallback: mode === 'auto' ? 'Browser Media' : '\u2800',
     });
 
     const customDetailsTrimmed = previewData.details.trim();
@@ -2519,8 +2519,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             const next = !prev;
                             setPopupShowVersions(next);
                             if (next) {
-                              setPopupTargetVersion('1.0.2');
-                              setPopupUpdateFeedback('Update v1.0.2 available');
+                              setPopupTargetVersion('1.0.6');
+                              setPopupUpdateFeedback('Update v1.0.6 available');
                             } else {
                               setPopupTargetVersion(extensionVersion);
                               setPopupUpdateFeedback('');
@@ -2568,7 +2568,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
                         {previewUpdateBadge
-                          ? 'Update v1.0.2 available — UPD notification badge active'
+                          ? 'Update v1.0.6 available — UPD notification badge active'
                           : rpcEnabled && !manuallyDisconnected
                           ? 'Connected — ON status badge active'
                           : 'Disconnected — no badge'}
@@ -2577,7 +2577,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     <div
                       title={
                         previewUpdateBadge
-                          ? 'Represence — Update v1.0.2 available'
+                          ? 'Represence — Update v1.0.6 available'
                           : rpcEnabled && !manuallyDisconnected
                           ? 'Represence — Connected'
                           : 'Represence'
@@ -3132,7 +3132,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           {previewUpdateBadge && (
                             <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
                           )}
-                          <span>{previewUpdateBadge ? 'Update v1.0.2' : 'Versions & Updates'}</span>
+                          <span>{previewUpdateBadge ? 'Update v1.0.6' : 'Versions & Updates'}</span>
                         </button>
                       </div>
                     </div>
@@ -3163,7 +3163,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               value={popupTargetVersion}
                               options={[
                                 ...(previewUpdateBadge
-                                  ? [{ value: '1.0.2', label: 'v1.0.2 (Latest · Update)' }]
+                                  ? [{ value: '1.0.6', label: 'v1.0.6 (Latest · Update)' }]
                                   : []),
                                 {
                                   value: extensionVersion,

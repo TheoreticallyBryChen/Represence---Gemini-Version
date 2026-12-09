@@ -2707,7 +2707,7 @@ function updateFolderSyncUI() {
   const desc = $('updateFolderDesc');
   const linkBtn = $('linkUpdateFolderBtn');
   const unlinkBtn = $('unlinkUpdateFolderBtn');
-  const uploadBtn = $('uploadUpdateFolderBtn');
+  const uploadBtn = $('uploadUpdateBtn');
   if (!desc || !linkBtn) return;
 
   if (typeof window.showDirectoryPicker !== 'function') {
@@ -2777,9 +2777,10 @@ async function writeBundleToDirectoryHandle(dirHandle, files) {
 
 const IGNORED_UPLOAD_SEGMENTS = new Set(['.git', 'node_modules', '__MACOSX', '.DS_Store', 'Thumbs.db']);
 
-function extractExtensionFilesFromFileList(fileList) {
-  const entries = Array.from(fileList || []).map((file) => {
-    const rawRel = (file.webkitRelativePath || file.name || '').replace(/\\/g, '/');
+function extractExtensionFilesFromEntries(rawEntries) {
+  const entries = Array.from(rawEntries || []).map((item) => {
+    const file = item?.file || item;
+    const rawRel = (item?.relPath || file.webkitRelativePath || file.name || '').replace(/\\/g, '/');
     const parts = rawRel.split('/').filter(Boolean);
     return { file, parts };
   });
@@ -2829,6 +2830,10 @@ function extractExtensionFilesFromFileList(fileList) {
   }
 
   return { manifestFile, files: resolved };
+}
+
+function extractExtensionFilesFromFileList(fileList) {
+  return extractExtensionFilesFromEntries(Array.from(fileList || []).map((file) => ({ file })));
 }
 
 async function decodeZipEntryBytes(compressedSlice, compressionMethod, name) {
@@ -3138,59 +3143,48 @@ async function installManualUpdateEntries({ manifestText, files, sourceLabel = '
   }, 250);
 }
 
-$('uploadUpdateFolderBtn')?.addEventListener('click', async () => {
-  const ready = await ensureLinkedFolderAccessForManualUpload('Upload Update Folder');
-  if (!ready) return;
-  const input = $('manualUploadFolderInput');
-  if (input) {
-    input.value = '';
-    input.click();
-  }
-});
+function isZipFileCandidate(file) {
+  if (!file) return false;
+  const name = String(file.name || '').toLowerCase();
+  const type = String(file.type || '').toLowerCase();
+  return (
+    name.endsWith('.zip') ||
+    type === 'application/zip' ||
+    type === 'application/x-zip-compressed' ||
+    type === 'multipart/x-zip'
+  );
+}
 
-$('uploadUpdateZipBtn')?.addEventListener('click', async () => {
-  const ready = await ensureLinkedFolderAccessForManualUpload('Upload Update .zip');
-  if (!ready) return;
-  const input = $('manualUploadZipInput');
-  if (input) {
-    input.value = '';
-    input.click();
-  }
-});
-
-$('manualUploadFolderInput')?.addEventListener('change', async (e) => {
-  const input = e.target;
-  const fileList = input?.files;
-  if (!fileList || fileList.length === 0) return;
-
-  const uploadBtn = $('uploadUpdateFolderBtn');
-  if (uploadBtn) uploadBtn.disabled = true;
-
-  try {
-    const { manifestFile, files } = extractExtensionFilesFromFileList(fileList);
-    const manifestText = await manifestFile.text();
-    await installManualUpdateEntries({
-      manifestText,
-      files,
-      sourceLabel: 'uploaded folder',
+async function readAllDirectoryEntryFiles(dirEntry, prefix = '') {
+  const reader = dirEntry.createReader();
+  const collected = [];
+  const readBatch = () =>
+    new Promise((resolve, reject) => {
+      reader.readEntries(resolve, reject);
     });
-  } catch (err) {
-    setUpdateStatus(err instanceof Error ? err.message : 'Manual update failed.', true);
-  } finally {
-    if (input) input.value = '';
-    if (uploadBtn) uploadBtn.disabled = false;
+
+  let batch = await readBatch();
+  while (Array.isArray(batch) && batch.length > 0) {
+    for (const child of batch) {
+      const nextPath = prefix ? `${prefix}/${child.name}` : child.name;
+      if (child.isFile) {
+        const file = await new Promise((resolve, reject) => child.file(resolve, reject));
+        collected.push({ file, relPath: nextPath });
+      } else if (child.isDirectory && !IGNORED_UPLOAD_SEGMENTS.has(child.name)) {
+        collected.push(...(await readAllDirectoryEntryFiles(child, nextPath)));
+      }
+    }
+    batch = await readBatch();
   }
-});
+  return collected;
+}
 
-$('manualUploadZipInput')?.addEventListener('change', async (e) => {
-  const input = e.target;
-  const zipFile = input?.files?.[0];
-  if (!zipFile) return;
+async function processUnifiedManualUpdateEntries(items) {
+  const list = Array.isArray(items) ? items : [];
+  if (list.length === 0) return;
 
-  const uploadZipBtn = $('uploadUpdateZipBtn');
-  if (uploadZipBtn) uploadZipBtn.disabled = true;
-
-  try {
+  if (list.length === 1 && isZipFileCandidate(list[0].file)) {
+    const zipFile = list[0].file;
     setUpdateStatus(`Extracting ${zipFile.name}...`);
     const { manifestText, files } = await extractExtensionFilesFromZipFile(zipFile);
     await installManualUpdateEntries({
@@ -3198,13 +3192,148 @@ $('manualUploadZipInput')?.addEventListener('change', async (e) => {
       files,
       sourceLabel: '.zip package',
     });
-  } catch (err) {
-    setUpdateStatus(err instanceof Error ? err.message : 'Could not import .zip update.', true);
-  } finally {
-    if (input) input.value = '';
-    if (uploadZipBtn) uploadZipBtn.disabled = false;
+    return;
+  }
+
+  const { manifestFile, files } = extractExtensionFilesFromEntries(list);
+  const manifestText = await manifestFile.text();
+  await installManualUpdateEntries({
+    manifestText,
+    files,
+    sourceLabel: 'uploaded folder',
+  });
+}
+
+function setUploadUpdateMenuOpen(open) {
+  const btn = $('uploadUpdateBtn');
+  const menu = $('uploadUpdateMenu');
+  if (!btn || !menu) return;
+  menu.hidden = !open;
+  btn.setAttribute('aria-expanded', String(Boolean(open)));
+}
+
+$('uploadUpdateBtn')?.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  const menu = $('uploadUpdateMenu');
+  if (menu && !menu.hidden) {
+    setUploadUpdateMenuOpen(false);
+    return;
+  }
+  const ready = await ensureLinkedFolderAccessForManualUpload('Upload Update (.zip / Folder)');
+  if (!ready) return;
+  setUploadUpdateMenuOpen(true);
+});
+
+$('uploadChooseZipOpt')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setUploadUpdateMenuOpen(false);
+  const input = $('manualUploadZipInput');
+  if (input) {
+    input.value = '';
+    input.click();
   }
 });
+
+$('uploadChooseFolderOpt')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setUploadUpdateMenuOpen(false);
+  const input = $('manualUploadFolderInput');
+  if (input) {
+    input.value = '';
+    input.click();
+  }
+});
+
+document.addEventListener('click', (e) => {
+  const wrap = $('uploadUpdateWrap');
+  const menu = $('uploadUpdateMenu');
+  if (wrap && menu && !menu.hidden && !wrap.contains(e.target)) {
+    setUploadUpdateMenuOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    setUploadUpdateMenuOpen(false);
+  }
+});
+
+async function handleUnifiedUploadFileList(fileList, inputEl = null) {
+  if (!fileList || fileList.length === 0) return;
+  const uploadBtn = $('uploadUpdateBtn');
+  if (uploadBtn) uploadBtn.disabled = true;
+
+  try {
+    const items = Array.from(fileList).map((file) => ({ file }));
+    await processUnifiedManualUpdateEntries(items);
+  } catch (err) {
+    setUpdateStatus(err instanceof Error ? err.message : 'Manual update failed.', true);
+  } finally {
+    if (inputEl) inputEl.value = '';
+    if (uploadBtn) uploadBtn.disabled = false;
+  }
+}
+
+$('manualUploadFolderInput')?.addEventListener('change', (e) => {
+  handleUnifiedUploadFileList(e.target?.files, e.target);
+});
+
+$('manualUploadZipInput')?.addEventListener('change', (e) => {
+  handleUnifiedUploadFileList(e.target?.files, e.target);
+});
+
+const uploadDropTargets = [$('uploadUpdateBtn'), $('githubUpdaterCard')].filter(Boolean);
+for (const target of uploadDropTargets) {
+  target.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    target.classList.add('upload-drop-active');
+  });
+  target.addEventListener('dragleave', (e) => {
+    if (e.currentTarget === target && !target.contains(e.relatedTarget)) {
+      target.classList.remove('upload-drop-active');
+    }
+  });
+  target.addEventListener('drop', async (e) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    uploadDropTargets.forEach((el) => el.classList.remove('upload-drop-active'));
+    setUploadUpdateMenuOpen(false);
+
+    const ready = await ensureLinkedFolderAccessForManualUpload('Upload Update (.zip / Folder)');
+    if (!ready) return;
+
+    const uploadBtn = $('uploadUpdateBtn');
+    if (uploadBtn) uploadBtn.disabled = true;
+
+    try {
+      const dtItems = Array.from(e.dataTransfer.items || []);
+      const collected = [];
+      for (const dtItem of dtItems) {
+        if (dtItem.kind !== 'file') continue;
+        const entry = typeof dtItem.webkitGetAsEntry === 'function' ? dtItem.webkitGetAsEntry() : null;
+        if (entry?.isDirectory) {
+          collected.push(...(await readAllDirectoryEntryFiles(entry, entry.name)));
+        } else {
+          const f = dtItem.getAsFile();
+          if (f) collected.push({ file: f, relPath: f.name });
+        }
+      }
+      if (collected.length === 0 && e.dataTransfer.files?.length) {
+        for (const f of Array.from(e.dataTransfer.files)) {
+          collected.push({ file: f });
+        }
+      }
+      await processUnifiedManualUpdateEntries(collected);
+    } catch (err) {
+      setUpdateStatus(err instanceof Error ? err.message : 'Manual update failed.', true);
+    } finally {
+      if (uploadBtn) uploadBtn.disabled = false;
+    }
+  });
+}
 
 function formatVersionOptionLabel(v) {
   if (v.isInstalledOnly) {

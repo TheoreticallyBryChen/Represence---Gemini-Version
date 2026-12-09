@@ -2,16 +2,37 @@
   "app": "Represence",
   "releases": [
     {
-      "version": "1.0.2",
+      "version": "1.0.6",
       "date": "2026-12-09",
-      "title": "Slot Integrity, Tab Logo Covers & Zip Updates",
+      "title": "Blank Activity Name Fix & Unified Update Upload",
+      "sections": [
+        {
+          "heading": "Added",
+          "items": [
+            "Unified Update Upload (.zip & Folder): Combined folder and .zip archive imports into a single Upload Update (.zip / Folder) button with click selection and drag-and-drop auto-detection in extension Settings and the web Export Drawer."
+          ]
+        },
+        {
+          "heading": "Changed & Fixed",
+          "items": [
+            "Blank & Platform-Locked Activity Name Fix: Fixed Custom Presence Activity Name falling back to \"Represence\" on Discord when left blank or locked under Playing + PlayStation/Xbox platform badge (now sends invisible blank \\u2800).",
+            "Platform Badge Rendering Check: Confirmed \"Playing on PlayStation\" / \"Playing on Xbox\" is Discord's native header whenever Playing (type 0) is combined with a console platform badge—keeping Activity Name blank leaves the title slot empty underneath.",
+            "Changelog Version Alignment: Restored the 1.0.5 release notes and kept 1.0.2–1.0.4 listed as Bug Fixes."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.0.5",
+      "date": "2026-12-09",
+      "title": "Settings Reopen, Changelog History & Slot Integrity",
       "sections": [
         {
           "heading": "Added",
           "items": [
             "Automatic Settings Page Reopen: Reopens your Represence Settings tab automatically after extension updates or reloads.",
             "Update Changelog Popup & Settings History: Shows a What's New popup after each update and lets you browse full release notes anytime in Settings.",
-            "Manual .zip Update Import: Upload a packaged .zip release directly in Updates & Maintenance (or the web workbench) to update files in-place.",
+            "Manual .zip Update Import: Upload a packaged .zip release directly in Settings to update your extension folder.",
             "Browser Tab Logo Covers: Uses the active tab favicon/icon for Catalog browsing and fallback cover art across all-sites playback.",
             "Line 2 Click URL: Added optional clickable URL support for Line 2 (State) in Custom Presence."
           ]
@@ -19,9 +40,47 @@
         {
           "heading": "Changed & Fixed",
           "items": [
-            "Custom Presence Slot Locking: Locks Activity Name when Activity Type is Playing with an active Platform Badge (PS5, PS4, or Xbox), and prevents empty Line 1 from promoting Activity Name or Line 2 upward.",
-            "Empty Large Image Tooltip: Leaves assets.large_text omitted when blank instead of showing a default Represence tooltip.",
-            "Faster Auto Presence Detection: Improved YouTube Music audio detection, catalog browsing detection, and rapid video/title synchronization."
+            "Custom Presence Slot Integrity: Locks Activity Name when Playing with a Platform Badge, keeps empty Line 1 from promoting Activity Name or shifting Line 2 upward, and omits assets.large_text when blank.",
+            "Faster Auto Presence Detection: Improved YouTube Music audio detection, catalog browsing detection, All Sites toggling speed, and rapid video/title synchronization."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.0.4",
+      "date": "2026-12-09",
+      "title": "Bug Fixes",
+      "sections": [
+        {
+          "heading": "Fixed",
+          "items": [
+            "Bug Fixes"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.0.3",
+      "date": "2026-12-09",
+      "title": "Bug Fixes",
+      "sections": [
+        {
+          "heading": "Fixed",
+          "items": [
+            "Bug Fixes"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.0.2",
+      "date": "2026-12-09",
+      "title": "Bug Fixes",
+      "sections": [
+        {
+          "heading": "Fixed",
+          "items": [
+            "Bug Fixes"
           ]
         }
       ]

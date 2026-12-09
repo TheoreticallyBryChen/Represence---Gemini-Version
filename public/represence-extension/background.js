@@ -2390,10 +2390,11 @@ function resolveWireActivityName({
   customName = '',
   fallbackSite = '',
   fallbackTitle = '',
-  defaultFallback = 'Represence',
+  defaultFallback = '\u2800',
 } = {}) {
   // Discord Gateway Op 3 enforces min_length: 1 on activity.name. Keep user's explicit
-  // activity name even when a platform badge is active; never inject platform labels into name.
+  // activity name when provided; use invisible Braille blank (\u2800) when left empty or
+  // platform-locked so "Represence" is never injected as the activity title.
   const explicit = typeof customName === 'string' ? customName.trim() : '';
   if (explicit) return truncateText(explicit, 128);
   const site = typeof fallbackSite === 'string' ? fallbackSite.trim() : '';
@@ -2544,7 +2545,7 @@ async function buildAutoPresenceActivity(settings) {
       if (browseLogoAsset) {
         browseActivity.assets = {
           large_image: browseLogoAsset,
-          large_text: truncateText(wireActivityName || 'Represence', 128),
+          ...(wireActivityName ? { large_text: truncateText(wireActivityName, 128) } : {}),
           ...(linkCover && activeMediaUrl ? { large_url: activeMediaUrl } : {}),
         };
       }
@@ -2728,7 +2729,7 @@ async function buildAutoPresenceActivity(settings) {
   if (userAppId && resolvedLarge) {
     activity.assets = {
       large_image: resolvedLarge,
-      large_text: truncateText(media.title || 'Represence', 128),
+      ...(media.title ? { large_text: truncateText(media.title, 128) } : {}),
       ...(linkCover ? { large_url: resolvedWatchUrl } : {}),
     };
   }
@@ -2767,7 +2768,7 @@ async function buildCustomActivity(settings) {
     customName: isNameLocked ? '' : custom.name,
     fallbackSite: '',
     fallbackTitle: '',
-    defaultFallback: 'Represence',
+    defaultFallback: '\u2800',
   });
 
   const activity = {

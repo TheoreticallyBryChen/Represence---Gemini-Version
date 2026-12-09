@@ -700,7 +700,7 @@
                   <h2>Updates &amp; Maintenance</h2>
                   <p>Link your unpacked extension folder once for automatic in-place updates (no signing or manual downloads required), jump to any version, or reload the extension.</p>
                 </div>
-                <span id="extVersionBadge" class="domain-badge idle mono">v1.0.5</span>
+                <span id="extVersionBadge" class="domain-badge idle mono">v1.0.6</span>
               </div>
 
               <div class="folder-sync-row" style="margin-top: 14px;">
@@ -724,8 +724,28 @@
               <div class="actions-bar">
                 <button id="checkUpdatesBtn" class="btn-secondary" type="button">Check for Updates</button>
                 <button id="syncGithubUpdateBtn" class="btn-primary" type="button">Update &amp; Reload</button>
-                <button id="uploadUpdateZipBtn" class="btn-secondary" type="button">Upload Update .zip</button>
-                <button id="uploadUpdateFolderBtn" class="btn-secondary" type="button">Upload Update Folder</button>
+                <div id="uploadUpdateWrap" class="upload-update-wrap">
+                  <button
+                    id="uploadUpdateBtn"
+                    class="btn-secondary"
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    title="Upload a .zip release or unpacked folder (click to choose, or drag &amp; drop either here)"
+                  >
+                    Upload Update (.zip / Folder)
+                  </button>
+                  <div id="uploadUpdateMenu" class="upload-update-menu" role="menu" hidden>
+                    <button id="uploadChooseZipOpt" class="upload-menu-item" type="button" role="menuitem">
+                      <span class="upload-menu-title">Choose .zip File</span>
+                      <span class="upload-menu-sub">Auto-extracts a packaged .zip release</span>
+                    </button>
+                    <button id="uploadChooseFolderOpt" class="upload-menu-item" type="button" role="menuitem">
+                      <span class="upload-menu-title">Choose Folder</span>
+                      <span class="upload-menu-sub">Select an unpacked extension directory</span>
+                    </button>
+                  </div>
+                </div>
                 <button id="reloadExtBtn" class="btn-secondary" type="button">Reload Extension</button>
                 <input id="manualUploadZipInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden />
                 <input id="manualUploadFolderInput" type="file" webkitdirectory multiple hidden />
@@ -1002,7 +1022,7 @@
         <div>
           <div class="changelog-head-title-row">
             <h3 id="changelogModalTitle">Release Changelog</h3>
-            <span id="changelogModalVersionBadge" class="domain-badge allow mono">v1.0.2</span>
+            <span id="changelogModalVersionBadge" class="domain-badge allow mono">v1.0.6</span>
           </div>
           <p id="changelogModalSubtitle">What changed in Represence updates.</p>
         </div>

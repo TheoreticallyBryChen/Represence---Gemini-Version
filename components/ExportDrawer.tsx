@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { X, Download, Check, Shield, FolderSync, RefreshCw, Package, Upload, Unlink, FileArchive } from 'lucide-react';
+import { X, Download, Check, Shield, FolderSync, RefreshCw, Package, Upload, Unlink } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import CodeExplorer from '@/components/CodeExplorer';
 import IconExporter from '@/components/IconExporter';
@@ -12,10 +12,10 @@ import {
   pickExtensionDirectory,
   supportsDirectorySync,
   syncExtensionToDirectory,
-  syncUploadedFolderToDirectory,
-  syncUploadedZipToDirectory,
+  syncUploadedAutoToDirectory,
   type DirectoryHandleLike,
   type ExtensionFileItem,
+  type UploadedFileInputItem,
 } from '@/lib/extension-bundle';
 
 const subscribeNoop = () => () => {};
@@ -45,14 +45,35 @@ export default function ExportDrawer({
   const [legalAgreed, setLegalAgreed] = useState(false);
   const [legalDocOpen, setLegalDocOpen] = useState(false);
   const [legalDocTab, setLegalDocTab] = useState<'tos' | 'privacy'>('tos');
+  const [uploadMenuOpen, setUploadMenuOpen] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
   const uploadFolderInputRef = useRef<HTMLInputElement | null>(null);
   const uploadZipInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadMenuWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     getSavedDirectoryHandle().then((h) => {
       if (h) setSavedHandle(h);
     });
   }, []);
+
+  useEffect(() => {
+    if (!uploadMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (uploadMenuWrapRef.current && !uploadMenuWrapRef.current.contains(e.target as Node)) {
+        setUploadMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUploadMenuOpen(false);
+    };
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [uploadMenuOpen]);
 
   const handleSyncToFolder = async (chooseNewFolder = false) => {
     if (!legalAgreed) {
@@ -92,106 +113,129 @@ export default function ExportDrawer({
     setSyncMsg('Unlinked Automatic Update Folder.');
   };
 
-  const handleTriggerManualUpload = async () => {
+  const ensureUploadFolderReady = async (): Promise<DirectoryHandleLike | null> => {
     if (!legalAgreed) {
       setSyncError('Please agree to the Terms of Service and Privacy Policy before uploading an update.');
-      return;
+      return null;
     }
     setSyncError('');
     setSyncMsg('');
-    if (!savedHandle) {
-      try {
-        const handle = await pickExtensionDirectory();
-        setSavedHandle(handle);
-        if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.isActive) {
-          setSyncMsg(`Linked "${handle.name}". Click Upload Update Folder again to pick your update files.`);
-          return;
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (err instanceof DOMException && err.name === 'SecurityError') {
-          setSyncError(
-            'Browser security blocks folder picking inside an embedded frame. Open this page in its own Chrome tab, then try again.'
-          );
-          return;
-        }
-        setSyncError(err instanceof Error ? err.message : 'Could not link folder.');
-        return;
+    if (savedHandle) return savedHandle;
+    try {
+      const handle = await pickExtensionDirectory();
+      setSavedHandle(handle);
+      if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.isActive) {
+        setSyncMsg(`Linked "${handle.name}". Click Upload Update again to choose your .zip or folder.`);
+        return null;
       }
+      return handle;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return null;
+      if (err instanceof DOMException && err.name === 'SecurityError') {
+        setSyncError(
+          'Browser security blocks folder picking inside an embedded frame. Open this page in its own Chrome tab, then try again.'
+        );
+        return null;
+      }
+      setSyncError(err instanceof Error ? err.message : 'Could not link folder.');
+      return null;
     }
-    uploadFolderInputRef.current?.click();
   };
 
-  const handleManualFolderUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
-    if (!fileList || fileList.length === 0) return;
+  const handleToggleUploadMenu = async () => {
+    if (uploadMenuOpen) {
+      setUploadMenuOpen(false);
+      return;
+    }
+    const handle = await ensureUploadFolderReady();
+    if (!handle) return;
+    setUploadMenuOpen(true);
+  };
+
+  const runUnifiedUpload = async (items: UploadedFileInputItem[]) => {
+    if (items.length === 0) return;
     setSyncError('');
     setSyncMsg('');
     setSyncing(true);
     try {
       const handle = savedHandle || (await pickExtensionDirectory());
       setSavedHandle(handle);
-      const { fileCount, version } = await syncUploadedFolderToDirectory(fileList, handle);
+      const { fileCount, version, kind } = await syncUploadedAutoToDirectory(items, handle);
       setSyncMsg(
-        `Uploaded v${version} (${fileCount} files) into "${handle.name}". Click Reload Extension in Represence Settings to apply.`
+        `${kind === 'zip' ? 'Imported .zip' : 'Uploaded folder'} v${version} (${fileCount} files) into "${handle.name}". Click Reload Extension in Represence Settings to apply (Settings will reopen automatically).`
       );
     } catch (err) {
       setSyncError(err instanceof Error ? err.message : 'Manual update upload failed.');
     } finally {
-      e.target.value = '';
       setSyncing(false);
     }
   };
 
-  const handleTriggerZipUpload = async () => {
-    if (!legalAgreed) {
-      setSyncError('Please agree to the Terms of Service and Privacy Policy before uploading an update.');
-      return;
+  const handleUnifiedFileInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const items: UploadedFileInputItem[] = Array.from(fileList).map((file) => ({ file }));
+    e.target.value = '';
+    await runUnifiedUpload(items);
+  };
+
+  const readDroppedEntryFiles = async (
+    entry: FileSystemEntry,
+    prefix = ''
+  ): Promise<UploadedFileInputItem[]> => {
+    if (entry.isFile) {
+      const file = await new Promise<File>((resolve, reject) =>
+        (entry as FileSystemFileEntry).file(resolve, reject)
+      );
+      const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      return [{ file, relPath }];
     }
-    setSyncError('');
-    setSyncMsg('');
-    if (!savedHandle) {
-      try {
-        const handle = await pickExtensionDirectory();
-        setSavedHandle(handle);
-        if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.isActive) {
-          setSyncMsg(`Linked "${handle.name}". Click Upload Update .zip again to choose your .zip package.`);
-          return;
+    if (entry.isDirectory) {
+      const reader = (entry as FileSystemDirectoryEntry).createReader();
+      const results: UploadedFileInputItem[] = [];
+      const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const readBatch = () =>
+        new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+      let batch = await readBatch();
+      while (batch.length > 0) {
+        for (const child of batch) {
+          results.push(...(await readDroppedEntryFiles(child, nextPrefix)));
         }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (err instanceof DOMException && err.name === 'SecurityError') {
-          setSyncError(
-            'Browser security blocks folder picking inside an embedded frame. Open this page in its own Chrome tab, then try again.'
-          );
-          return;
-        }
-        setSyncError(err instanceof Error ? err.message : 'Could not link folder.');
-        return;
+        batch = await readBatch();
+      }
+      return results;
+    }
+    return [];
+  };
+
+  const handleUnifiedDrop = async (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setDropActive(false);
+    setUploadMenuOpen(false);
+    const ready = await ensureUploadFolderReady();
+    if (!ready) return;
+
+    const dtItems = Array.from(e.dataTransfer.items || []);
+    const collected: UploadedFileInputItem[] = [];
+    for (const dtItem of dtItems) {
+      if (dtItem.kind !== 'file') continue;
+      const entry =
+        typeof dtItem.webkitGetAsEntry === 'function' ? dtItem.webkitGetAsEntry() : null;
+      if (entry) {
+        collected.push(...(await readDroppedEntryFiles(entry)));
+      } else {
+        const f = dtItem.getAsFile();
+        if (f) collected.push({ file: f, relPath: f.name });
       }
     }
-    uploadZipInputRef.current?.click();
-  };
-
-  const handleManualZipUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const zipFile = e.target.files?.[0];
-    if (!zipFile) return;
-    setSyncError('');
-    setSyncMsg('');
-    setSyncing(true);
-    try {
-      const handle = savedHandle || (await pickExtensionDirectory());
-      setSavedHandle(handle);
-      const { fileCount, version } = await syncUploadedZipToDirectory(zipFile, handle);
-      setSyncMsg(
-        `Imported v${version} (${fileCount} files) from "${zipFile.name}" into "${handle.name}". Click Reload Extension in Represence Settings to apply (Settings will reopen automatically).`
-      );
-    } catch (err) {
-      setSyncError(err instanceof Error ? err.message : 'Manual .zip update import failed.');
-    } finally {
-      e.target.value = '';
-      setSyncing(false);
+    if (collected.length === 0 && e.dataTransfer.files?.length) {
+      for (const f of Array.from(e.dataTransfer.files)) {
+        collected.push({ file: f });
+      }
     }
+    await runUnifiedUpload(collected);
   };
 
   const handleDownloadCws = async () => {
@@ -400,7 +444,25 @@ export default function ExportDrawer({
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               {section === 'install' && (
                 <div className="space-y-5">
-                  <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 bg-slate-50 dark:bg-zinc-950/60 space-y-3">
+                  <div
+                    onDragOver={(e) => {
+                      if (e.dataTransfer?.types?.includes('Files')) {
+                        e.preventDefault();
+                        setDropActive(true);
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                        setDropActive(false);
+                      }
+                    }}
+                    onDrop={handleUnifiedDrop}
+                    className={`border rounded-xl p-5 bg-slate-50 dark:bg-zinc-950/60 space-y-3 transition-colors ${
+                      dropActive
+                        ? 'border-indigo-500 ring-2 ring-indigo-500/20'
+                        : 'border-slate-200 dark:border-zinc-800'
+                    }`}
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
@@ -466,42 +528,71 @@ export default function ExportDrawer({
                             </>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={handleTriggerManualUpload}
-                            disabled={syncing || !legalAgreed}
-                            title={
-                              legalAgreed
-                                ? 'Upload a local update folder into your linked extension folder'
-                                : 'Agree to the Terms of Service & Privacy Policy above first'
-                            }
-                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                          >
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>Upload Update Folder</span>
-                          </button>
+                          <div ref={uploadMenuWrapRef} className="relative inline-flex">
+                            <button
+                              type="button"
+                              onClick={handleToggleUploadMenu}
+                              disabled={syncing || !legalAgreed}
+                              aria-haspopup="menu"
+                              aria-expanded={uploadMenuOpen}
+                              title={
+                                legalAgreed
+                                  ? 'Upload a .zip archive or unpacked folder (click to choose, or drop either here)'
+                                  : 'Agree to the Terms of Service & Privacy Policy above first'
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>Upload Update (.zip / Folder)</span>
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={handleTriggerZipUpload}
-                            disabled={syncing || !legalAgreed}
-                            title={
-                              legalAgreed
-                                ? 'Import an extension update .zip archive into your linked extension folder'
-                                : 'Agree to the Terms of Service & Privacy Policy above first'
-                            }
-                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                          >
-                            <FileArchive className="w-3.5 h-3.5" />
-                            <span>Upload Update .zip</span>
-                          </button>
+                            {uploadMenuOpen && (
+                              <div
+                                role="menu"
+                                className="absolute left-0 top-[calc(100%+6px)] z-30 w-60 p-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 shadow-xl space-y-0.5"
+                              >
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setUploadMenuOpen(false);
+                                    uploadZipInputRef.current?.click();
+                                  }}
+                                  className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                                >
+                                  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                    Choose .zip File
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                                    Auto-extracts a packaged .zip release
+                                  </div>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setUploadMenuOpen(false);
+                                    uploadFolderInputRef.current?.click();
+                                  }}
+                                  className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                                >
+                                  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                    Choose Folder
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                                    Select an unpacked extension directory
+                                  </div>
+                                </button>
+                              </div>
+                            )}
+                          </div>
 
                           <input
                             ref={uploadFolderInputRef}
                             type="file"
                             multiple
                             hidden
-                            onChange={handleManualFolderUpload}
+                            onChange={handleUnifiedFileInputChange}
                             {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
                           />
                           <input
@@ -509,7 +600,7 @@ export default function ExportDrawer({
                             type="file"
                             accept=".zip,application/zip,application/x-zip-compressed"
                             hidden
-                            onChange={handleManualZipUpload}
+                            onChange={handleUnifiedFileInputChange}
                           />
                         </>
                       ) : (
