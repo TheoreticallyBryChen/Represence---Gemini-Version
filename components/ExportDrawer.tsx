@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { X, Download, Check, Shield, FolderSync, RefreshCw, Package, Upload, Unlink } from 'lucide-react';
+import { X, Download, Check, Shield, FolderSync, RefreshCw, Package, Upload, Unlink, FileArchive } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import CodeExplorer from '@/components/CodeExplorer';
 import IconExporter from '@/components/IconExporter';
@@ -13,6 +13,7 @@ import {
   supportsDirectorySync,
   syncExtensionToDirectory,
   syncUploadedFolderToDirectory,
+  syncUploadedZipToDirectory,
   type DirectoryHandleLike,
   type ExtensionFileItem,
 } from '@/lib/extension-bundle';
@@ -45,6 +46,7 @@ export default function ExportDrawer({
   const [legalDocOpen, setLegalDocOpen] = useState(false);
   const [legalDocTab, setLegalDocTab] = useState<'tos' | 'privacy'>('tos');
   const uploadFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadZipInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     getSavedDirectoryHandle().then((h) => {
@@ -135,6 +137,57 @@ export default function ExportDrawer({
       );
     } catch (err) {
       setSyncError(err instanceof Error ? err.message : 'Manual update upload failed.');
+    } finally {
+      e.target.value = '';
+      setSyncing(false);
+    }
+  };
+
+  const handleTriggerZipUpload = async () => {
+    if (!legalAgreed) {
+      setSyncError('Please agree to the Terms of Service and Privacy Policy before uploading an update.');
+      return;
+    }
+    setSyncError('');
+    setSyncMsg('');
+    if (!savedHandle) {
+      try {
+        const handle = await pickExtensionDirectory();
+        setSavedHandle(handle);
+        if (typeof navigator !== 'undefined' && navigator.userActivation && !navigator.userActivation.isActive) {
+          setSyncMsg(`Linked "${handle.name}". Click Upload Update .zip again to choose your .zip package.`);
+          return;
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (err instanceof DOMException && err.name === 'SecurityError') {
+          setSyncError(
+            'Browser security blocks folder picking inside an embedded frame. Open this page in its own Chrome tab, then try again.'
+          );
+          return;
+        }
+        setSyncError(err instanceof Error ? err.message : 'Could not link folder.');
+        return;
+      }
+    }
+    uploadZipInputRef.current?.click();
+  };
+
+  const handleManualZipUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const zipFile = e.target.files?.[0];
+    if (!zipFile) return;
+    setSyncError('');
+    setSyncMsg('');
+    setSyncing(true);
+    try {
+      const handle = savedHandle || (await pickExtensionDirectory());
+      setSavedHandle(handle);
+      const { fileCount, version } = await syncUploadedZipToDirectory(zipFile, handle);
+      setSyncMsg(
+        `Imported v${version} (${fileCount} files) from "${zipFile.name}" into "${handle.name}". Click Reload Extension in Represence Settings to apply (Settings will reopen automatically).`
+      );
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Manual .zip update import failed.');
     } finally {
       e.target.value = '';
       setSyncing(false);
@@ -428,6 +481,21 @@ export default function ExportDrawer({
                             <span>Upload Update Folder</span>
                           </button>
 
+                          <button
+                            type="button"
+                            onClick={handleTriggerZipUpload}
+                            disabled={syncing || !legalAgreed}
+                            title={
+                              legalAgreed
+                                ? 'Import an extension update .zip archive into your linked extension folder'
+                                : 'Agree to the Terms of Service & Privacy Policy above first'
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                          >
+                            <FileArchive className="w-3.5 h-3.5" />
+                            <span>Upload Update .zip</span>
+                          </button>
+
                           <input
                             ref={uploadFolderInputRef}
                             type="file"
@@ -435,6 +503,13 @@ export default function ExportDrawer({
                             hidden
                             onChange={handleManualFolderUpload}
                             {...({ webkitdirectory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+                          />
+                          <input
+                            ref={uploadZipInputRef}
+                            type="file"
+                            accept=".zip,application/zip,application/x-zip-compressed"
+                            hidden
+                            onChange={handleManualZipUpload}
                           />
                         </>
                       ) : (

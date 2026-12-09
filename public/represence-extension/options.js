@@ -764,12 +764,14 @@ const EMPTY_CUSTOM_PRESENCE = {
 
 function normalizeCustomPresetData(data) {
   const raw = data && typeof data === 'object' ? data : {};
+  const type = Number(raw.type ?? 3);
+  const platform = PLATFORM_META[raw.platform] ? raw.platform : '';
   return {
     ...EMPTY_CUSTOM_PRESENCE,
-    type: Number(raw.type ?? 3),
+    type,
     streamUrl: String(raw.streamUrl || '').trim(),
-    name: String(raw.name || '').trim(),
-    platform: PLATFORM_META[raw.platform] ? raw.platform : '',
+    name: type === 0 && platform ? '' : String(raw.name || '').trim(),
+    platform,
     details: String(raw.details || '').trim(),
     detailsUrl: String(raw.detailsUrl || '').trim(),
     state: String(raw.state || '').trim(),
@@ -820,19 +822,30 @@ function syncPlatformActivityNameInputs() {
 
   const customNameEl = $('customName');
   if (customNameEl) {
-    customNameEl.disabled = false;
-    customNameEl.placeholder = 'Optional (leave blank for none)';
+    const customType = Number($('studioActivityType')?.value ?? 3);
+    const customPlat = $('customActivityPlatform')?.value || '';
+    const isPlayingWithPlatform = customType === 0 && Boolean(PLATFORM_META[customPlat]);
+    customNameEl.disabled = isPlayingWithPlatform;
+    if (isPlayingWithPlatform) {
+      customNameEl.value = '';
+      customNameEl.placeholder = `Locked (${PLATFORM_META[customPlat].label})`;
+    } else {
+      customNameEl.placeholder = 'Optional (leave blank for none)';
+    }
   }
 }
 
 function getStudioCustomDraft() {
   const existingStart = state.settings?.customPresence?.customStartTimestamp || Date.now();
-  const platform = $('customActivityPlatform').value || '';
+  const type = Number($('studioActivityType').value);
+  const rawPlatform = $('customActivityPlatform').value || '';
+  const platform = PLATFORM_META[rawPlatform] ? rawPlatform : '';
+  const isNameLocked = type === 0 && Boolean(platform);
   return {
-    type: Number($('studioActivityType').value),
+    type,
     streamUrl: $('customStreamUrl').value.trim(),
-    name: $('customName').value.trim(),
-    platform: PLATFORM_META[platform] ? platform : '',
+    name: isNameLocked ? '' : $('customName').value.trim(),
+    platform,
     details: $('customDetails').value.trim(),
     detailsUrl: $('customDetailsUrl').value.trim(),
     state: $('customState').value.trim(),
@@ -946,9 +959,9 @@ function renderDiscordPreview() {
     $('dcActivityKicker').textContent = kickerName ? `${verb} ${kickerName}` : verb;
     renderPlatformBadge(draft.platform);
 
-    setTitlePreview(draft.details || '', draft.detailsUrl);
-    $('dcTitle').hidden = !draft.details;
-    setLineLinkPreview('dcDetails', draft.state || '', draft.stateUrl);
+    setTitlePreview(draft.details || (draft.state ? '\u00A0' : ''), draft.details ? draft.detailsUrl : '');
+    $('dcTitle').hidden = !draft.details && !draft.state;
+    setLineLinkPreview('dcDetails', draft.state || '', draft.state ? draft.stateUrl : '');
     $('dcDetails').hidden = !draft.state;
     $('dcState').textContent = '';
     $('dcState').hidden = true;
@@ -1997,8 +2010,10 @@ function renderPresetsList(presets, activeCustom = state.settings?.customPresenc
 
     const sub = document.createElement('div');
     sub.className = 'preset-card-sub';
+    const presetNameLocked =
+      Number(preset.data?.type ?? 3) === 0 && Boolean(PLATFORM_META[preset.data?.platform]);
     sub.textContent =
-      preset.data?.name ||
+      (!presetNameLocked ? preset.data?.name : '') ||
       (preset.data?.platform ? PLATFORM_META[preset.data.platform]?.label : '') ||
       ACTIVITY_VERBS[Number(preset.data?.type ?? 3)] ||
       'Custom';
@@ -2236,6 +2251,7 @@ $('studioBrowsingStatus').addEventListener('change', (e) => {
 
 $('studioActivityType').addEventListener('change', (e) => {
   $('streamUrlField').hidden = Number(e.target.value) !== 1;
+  syncPlatformActivityNameInputs();
   renderDiscordPreview();
 });
 $('customActivityPlatform').addEventListener('change', () => {
@@ -2815,6 +2831,180 @@ function extractExtensionFilesFromFileList(fileList) {
   return { manifestFile, files: resolved };
 }
 
+async function decodeZipEntryBytes(compressedSlice, compressionMethod, name) {
+  if (compressionMethod === 0) {
+    return compressedSlice;
+  }
+  if (compressionMethod === 8) {
+    if (typeof DecompressionStream !== 'function') {
+      throw new Error('This browser does not support native ZIP decompression.');
+    }
+    try {
+      const stream = new Blob([compressedSlice])
+        .stream()
+        .pipeThrough(new DecompressionStream('deflate-raw'));
+      const buf = await new Response(stream).arrayBuffer();
+      return new Uint8Array(buf);
+    } catch {
+      throw new Error(`Failed decompressing "${name}" inside the .zip archive.`);
+    }
+  }
+  throw new Error(`Unsupported ZIP compression method (${compressionMethod}) for "${name}".`);
+}
+
+async function extractExtensionFilesFromZipFile(zipFile) {
+  const MAX_ARCHIVE_BYTES = 80 * 1024 * 1024;
+  if (!zipFile || zipFile.size <= 22) {
+    throw new Error('Selected .zip file is empty or invalid.');
+  }
+  if (zipFile.size > MAX_ARCHIVE_BYTES) {
+    throw new Error('Selected .zip file exceeds the 80 MB safety limit.');
+  }
+
+  const buffer = await zipFile.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+
+  // Locate End of Central Directory (0x06054b50) scanning backwards from EOF
+  const minOffset = Math.max(0, bytes.length - 65557);
+  let eocdOffset = -1;
+  for (let pos = bytes.length - 22; pos >= minOffset; pos -= 1) {
+    if (
+      bytes[pos] === 0x50 &&
+      bytes[pos + 1] === 0x4b &&
+      bytes[pos + 2] === 0x05 &&
+      bytes[pos + 3] === 0x06
+    ) {
+      eocdOffset = pos;
+      break;
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error('Invalid .zip archive (missing ZIP central directory).');
+  }
+
+  const totalEntries = view.getUint16(eocdOffset + 10, true);
+  const centralDirSize = view.getUint32(eocdOffset + 12, true);
+  const centralDirOffset = view.getUint32(eocdOffset + 16, true);
+  if (
+    totalEntries === 0xffff ||
+    centralDirSize === 0xffffffff ||
+    centralDirOffset === 0xffffffff ||
+    centralDirOffset + centralDirSize > eocdOffset + 1
+  ) {
+    throw new Error('Unsupported or corrupted ZIP archive header.');
+  }
+
+  const utf8Decoder = new TextDecoder('utf-8');
+  const rawEntries = [];
+  let cursor = centralDirOffset;
+  let totalUncompressed = 0;
+
+  for (let i = 0; i < totalEntries; i += 1) {
+    if (cursor + 46 > bytes.length || view.getUint32(cursor, true) !== 0x02014b50) {
+      throw new Error('Corrupted ZIP central directory entry.');
+    }
+    const compressionMethod = view.getUint16(cursor + 10, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const uncompressedSize = view.getUint32(cursor + 24, true);
+    const nameLen = view.getUint16(cursor + 28, true);
+    const extraLen = view.getUint16(cursor + 30, true);
+    const commentLen = view.getUint16(cursor + 32, true);
+    const localHeaderOffset = view.getUint32(cursor + 42, true);
+
+    const nameStart = cursor + 46;
+    const rawName = utf8Decoder.decode(bytes.subarray(nameStart, nameStart + nameLen));
+    cursor = nameStart + nameLen + extraLen + commentLen;
+
+    if (!rawName || rawName.endsWith('/')) continue;
+
+    if (
+      localHeaderOffset + 30 > bytes.length ||
+      view.getUint32(localHeaderOffset, true) !== 0x04034b50
+    ) {
+      throw new Error(`Corrupted ZIP local header for "${rawName}".`);
+    }
+    const localNameLen = view.getUint16(localHeaderOffset + 26, true);
+    const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+    const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > bytes.length) {
+      throw new Error(`Truncated ZIP payload for "${rawName}".`);
+    }
+
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > MAX_ARCHIVE_BYTES) {
+      throw new Error('Extracted ZIP contents exceed 80 MB safety limit.');
+    }
+
+    const parts = rawName.replace(/\\/g, '/').split('/').filter(Boolean);
+    rawEntries.push({
+      rawName,
+      parts,
+      compressionMethod,
+      compressedSlice: bytes.subarray(dataStart, dataEnd),
+    });
+  }
+
+  const manifestEntries = rawEntries
+    .filter((entry) => entry.parts[entry.parts.length - 1] === 'manifest.json')
+    .sort((a, b) => a.parts.length - b.parts.length);
+
+  if (manifestEntries.length === 0) {
+    throw new Error('Uploaded .zip archive does not contain a manifest.json file.');
+  }
+
+  const basePrefix = manifestEntries[0].parts.slice(0, -1);
+  const resolved = [];
+  let manifestBytes = null;
+
+  for (const entry of rawEntries) {
+    if (entry.parts.length <= basePrefix.length) continue;
+    let prefixMatch = true;
+    for (let i = 0; i < basePrefix.length; i += 1) {
+      if (entry.parts[i] !== basePrefix[i]) {
+        prefixMatch = false;
+        break;
+      }
+    }
+    if (!prefixMatch) continue;
+
+    const relParts = entry.parts.slice(basePrefix.length);
+    if (
+      relParts.length === 0 ||
+      relParts.some(
+        (p) => p === '.' || p === '..' || p.includes('\0') || IGNORED_UPLOAD_SEGMENTS.has(p) || p.startsWith('.')
+      )
+    ) {
+      continue;
+    }
+
+    const decodedBytes = await decodeZipEntryBytes(
+      entry.compressedSlice,
+      entry.compressionMethod,
+      entry.rawName
+    );
+    const relPath = relParts.join('/');
+    if (relPath === 'manifest.json') {
+      manifestBytes = decodedBytes;
+    }
+    resolved.push({ relPath, parts: relParts, bytes: decodedBytes });
+  }
+
+  if (!manifestBytes || resolved.length === 0) {
+    throw new Error('Could not find valid extension files inside the uploaded .zip archive.');
+  }
+
+  let manifestText = '';
+  try {
+    manifestText = new TextDecoder('utf-8').decode(manifestBytes);
+  } catch {
+    throw new Error('Uploaded manifest.json could not be decoded as UTF-8.');
+  }
+
+  return { manifestText, files: resolved };
+}
+
 async function writeUploadedFilesToDirectoryHandle(dirHandle, entries) {
   let count = 0;
   for (const entry of entries) {
@@ -2823,9 +3013,12 @@ async function writeUploadedFilesToDirectoryHandle(dirHandle, entries) {
       dir = await dir.getDirectoryHandle(entry.parts[i], { create: true });
     }
     const fh = await dir.getFileHandle(entry.parts[entry.parts.length - 1], { create: true });
-    const buf = await entry.file.arrayBuffer();
+    const dataBytes =
+      entry.bytes instanceof Uint8Array
+        ? entry.bytes
+        : new Uint8Array(await entry.file.arrayBuffer());
     const writable = await fh.createWritable();
-    await writable.write(new Uint8Array(buf));
+    await writable.write(dataBytes);
     await writable.close();
     count += 1;
   }
@@ -2856,10 +3049,10 @@ $('unlinkUpdateFolderBtn')?.addEventListener('click', async () => {
   setUpdateStatus('Unlinked Automatic Update Folder.');
 });
 
-$('uploadUpdateFolderBtn')?.addEventListener('click', async () => {
+async function ensureLinkedFolderAccessForManualUpload(actionLabel) {
   if (typeof window.showDirectoryPicker !== 'function') {
-    setUpdateStatus('Manual folder updates require Chrome or Edge on desktop.', true);
-    return;
+    setUpdateStatus('Manual updates require Chrome or Edge on desktop.', true);
+    return false;
   }
   if (!cachedUpdateDirHandle) {
     try {
@@ -2869,13 +3062,13 @@ $('uploadUpdateFolderBtn')?.addEventListener('click', async () => {
       });
       await verifyAndSaveExtensionFolder(picked);
       if (navigator.userActivation && !navigator.userActivation.isActive) {
-        setUpdateStatus(`Linked "${picked.name}" — click Upload Update Folder again to pick your update folder.`);
-        return;
+        setUpdateStatus(`Linked "${picked.name}" — click ${actionLabel} again to select your update.`);
+        return false;
       }
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (err instanceof DOMException && err.name === 'AbortError') return false;
       setUpdateStatus(err instanceof Error ? err.message : 'Link your extension folder first.', true);
-      return;
+      return false;
     }
   } else if (cachedUpdateDirPerm !== 'granted' && typeof cachedUpdateDirHandle.requestPermission === 'function') {
     try {
@@ -2883,19 +3076,82 @@ $('uploadUpdateFolderBtn')?.addEventListener('click', async () => {
       updateFolderSyncUI();
       if (cachedUpdateDirPerm !== 'granted') {
         setUpdateStatus('Folder write permission is required before uploading an update.', true);
-        return;
+        return false;
       }
       if (navigator.userActivation && !navigator.userActivation.isActive) {
-        setUpdateStatus('Folder access granted — click Upload Update Folder again to pick your update folder.');
-        return;
+        setUpdateStatus(`Folder access granted — click ${actionLabel} again to select your update.`);
+        return false;
       }
     } catch {
       setUpdateStatus('Could not obtain folder write permission.', true);
-      return;
+      return false;
+    }
+  }
+  return true;
+}
+
+async function installManualUpdateEntries({ manifestText, files, sourceLabel = 'uploaded update' }) {
+  let parsedManifest;
+  try {
+    parsedManifest = JSON.parse(manifestText);
+  } catch {
+    throw new Error('Uploaded manifest.json is not valid JSON.');
+  }
+  const targetVersion =
+    typeof parsedManifest?.version === 'string' ? parsedManifest.version.trim() : '';
+  if (!targetVersion || typeof parsedManifest?.manifest_version !== 'number') {
+    throw new Error('Uploaded manifest.json is missing required version or manifest_version.');
+  }
+
+  const activeHandle = cachedUpdateDirHandle;
+  if (!activeHandle) {
+    throw new Error('Click "Link Extension Folder" first so Represence knows where to install.');
+  }
+  if (cachedUpdateDirPerm !== 'granted' && typeof activeHandle.requestPermission === 'function') {
+    cachedUpdateDirPerm = await activeHandle.requestPermission({ mode: 'readwrite' });
+    updateFolderSyncUI();
+    if (cachedUpdateDirPerm !== 'granted') {
+      throw new Error('Folder write permission was denied.');
     }
   }
 
+  setUpdateStatus(`Installing ${sourceLabel} v${targetVersion} (${files.length} files)...`);
+  await chrome.runtime
+    .sendMessage({
+      type: 'PREPARE_TOKEN_FOR_VERSION',
+      targetVersion,
+    })
+    .catch(() => {});
+  await chrome.runtime
+    .sendMessage({
+      type: 'PREPARE_EXTENSION_RELOAD',
+      returnUrl: window.location.href,
+    })
+    .catch(() => {});
+
+  const written = await writeUploadedFilesToDirectoryHandle(activeHandle, files);
+  setUpdateStatus(`Installed v${targetVersion} (${written} files) — reloading...`);
+  setTimeout(() => {
+    chrome.runtime
+      .sendMessage({ type: 'RELOAD_EXTENSION', returnUrl: window.location.href })
+      .catch(() => {});
+  }, 250);
+}
+
+$('uploadUpdateFolderBtn')?.addEventListener('click', async () => {
+  const ready = await ensureLinkedFolderAccessForManualUpload('Upload Update Folder');
+  if (!ready) return;
   const input = $('manualUploadFolderInput');
+  if (input) {
+    input.value = '';
+    input.click();
+  }
+});
+
+$('uploadUpdateZipBtn')?.addEventListener('click', async () => {
+  const ready = await ensureLinkedFolderAccessForManualUpload('Upload Update .zip');
+  if (!ready) return;
+  const input = $('manualUploadZipInput');
   if (input) {
     input.value = '';
     input.click();
@@ -2912,48 +3168,41 @@ $('manualUploadFolderInput')?.addEventListener('change', async (e) => {
 
   try {
     const { manifestFile, files } = extractExtensionFilesFromFileList(fileList);
-    let parsedManifest;
-    try {
-      parsedManifest = JSON.parse(await manifestFile.text());
-    } catch {
-      throw new Error('Uploaded manifest.json is not valid JSON.');
-    }
-    const targetVersion =
-      typeof parsedManifest?.version === 'string' ? parsedManifest.version.trim() : '';
-    if (!targetVersion || typeof parsedManifest?.manifest_version !== 'number') {
-      throw new Error('Uploaded manifest.json is missing required version or manifest_version.');
-    }
-
-    const activeHandle = cachedUpdateDirHandle;
-    if (!activeHandle) {
-      throw new Error('Click "Link Extension Folder" first so Represence knows where to install.');
-    }
-    if (cachedUpdateDirPerm !== 'granted' && typeof activeHandle.requestPermission === 'function') {
-      cachedUpdateDirPerm = await activeHandle.requestPermission({ mode: 'readwrite' });
-      updateFolderSyncUI();
-      if (cachedUpdateDirPerm !== 'granted') {
-        throw new Error('Folder write permission was denied.');
-      }
-    }
-
-    setUpdateStatus(`Installing uploaded v${targetVersion} (${files.length} files)...`);
-    await chrome.runtime
-      .sendMessage({
-        type: 'PREPARE_TOKEN_FOR_VERSION',
-        targetVersion,
-      })
-      .catch(() => {});
-
-    const written = await writeUploadedFilesToDirectoryHandle(activeHandle, files);
-    setUpdateStatus(`Installed uploaded v${targetVersion} (${written} files) — reloading...`);
-    setTimeout(() => {
-      chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
-    }, 250);
+    const manifestText = await manifestFile.text();
+    await installManualUpdateEntries({
+      manifestText,
+      files,
+      sourceLabel: 'uploaded folder',
+    });
   } catch (err) {
     setUpdateStatus(err instanceof Error ? err.message : 'Manual update failed.', true);
   } finally {
     if (input) input.value = '';
     if (uploadBtn) uploadBtn.disabled = false;
+  }
+});
+
+$('manualUploadZipInput')?.addEventListener('change', async (e) => {
+  const input = e.target;
+  const zipFile = input?.files?.[0];
+  if (!zipFile) return;
+
+  const uploadZipBtn = $('uploadUpdateZipBtn');
+  if (uploadZipBtn) uploadZipBtn.disabled = true;
+
+  try {
+    setUpdateStatus(`Extracting ${zipFile.name}...`);
+    const { manifestText, files } = await extractExtensionFilesFromZipFile(zipFile);
+    await installManualUpdateEntries({
+      manifestText,
+      files,
+      sourceLabel: '.zip package',
+    });
+  } catch (err) {
+    setUpdateStatus(err instanceof Error ? err.message : 'Could not import .zip update.', true);
+  } finally {
+    if (input) input.value = '';
+    if (uploadZipBtn) uploadZipBtn.disabled = false;
   }
 });
 
@@ -3159,6 +3408,12 @@ async function performSettingsUpdateAndReload() {
             targetVersion: installedVersion,
           })
           .catch(() => {});
+        await chrome.runtime
+          .sendMessage({
+            type: 'PREPARE_EXTENSION_RELOAD',
+            returnUrl: window.location.href,
+          })
+          .catch(() => {});
         await writeBundleToDirectoryHandle(activeHandle, bundle.files);
         setUpdateStatus(
           isDowngrade
@@ -3166,7 +3421,9 @@ async function performSettingsUpdateAndReload() {
             : `Updated to v${installedVersion} — reloading...`
         );
         setTimeout(() => {
-          chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
+          chrome.runtime
+            .sendMessage({ type: 'RELOAD_EXTENSION', returnUrl: window.location.href })
+            .catch(() => {});
         }, 250);
         return;
       }
@@ -3178,6 +3435,12 @@ async function performSettingsUpdateAndReload() {
     }
 
     setUpdateStatus('Checking for updates...');
+    await chrome.runtime
+      .sendMessage({
+        type: 'PREPARE_EXTENSION_RELOAD',
+        returnUrl: window.location.href,
+      })
+      .catch(() => {});
     const res = await chrome.runtime.sendMessage({
       type: 'TRY_SILENT_UPDATE',
       targetVersion: resolvedTargetRef ? resolvedTargetVersion : '',
@@ -3192,7 +3455,9 @@ async function performSettingsUpdateAndReload() {
     if (res?.upToDate) {
       setUpdateStatus(`Up to date (v${res.version}) — reloading...`);
       setTimeout(() => {
-        chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' }).catch(() => {});
+        chrome.runtime
+          .sendMessage({ type: 'RELOAD_EXTENSION', returnUrl: window.location.href })
+          .catch(() => {});
       }, 450);
       return;
     }
@@ -3203,7 +3468,7 @@ async function performSettingsUpdateAndReload() {
       const isZip = /\.zip($|\?)/i.test(openUrl);
       setUpdateStatus(
         isZip
-          ? `Downloading v${displayVer} .zip — extract over your extension folder and click Reload Extension.`
+          ? `Downloading v${displayVer} .zip — import it via Upload Update .zip or extract over your folder.`
           : `Opening v${displayVer} release page...`
       );
       await chrome.tabs.create({ url: openUrl, active: true });
@@ -3222,7 +3487,10 @@ $('syncGithubUpdateBtn').addEventListener('click', performSettingsUpdateAndReloa
 
 $('reloadExtBtn').addEventListener('click', async () => {
   setUpdateStatus('Reloading extension...');
-  await chrome.runtime.sendMessage({ type: 'RELOAD_EXTENSION' });
+  await chrome.runtime.sendMessage({
+    type: 'RELOAD_EXTENSION',
+    returnUrl: window.location.href,
+  });
 });
 
 $('forceClearBtn').addEventListener('click', async () => {
@@ -3313,7 +3581,7 @@ function sanitizeImportedCustomPresence(raw) {
   return {
     type,
     streamUrl: sanitizeImportedHttpUrl(raw.streamUrl),
-    name: platform ? '' : sanitizeImportedString(raw.name, 128),
+    name: type === 0 && platform ? '' : sanitizeImportedString(raw.name, 128),
     platform,
     details: sanitizeImportedString(raw.details, 128),
     detailsUrl: sanitizeImportedHttpUrl(raw.detailsUrl),
@@ -3645,6 +3913,163 @@ $('legalConsentCheckbox')?.addEventListener('change', (e) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Release Changelog Modal & Auto Post-Update Popup
+// ---------------------------------------------------------------------------
+
+let pendingChangelogAfterConsent = false;
+
+function renderChangelogReleases(res, { highlightVersion = '' } = {}) {
+  const container = $('changelogModalBody');
+  if (!container) return;
+  const releases = Array.isArray(res?.releases) ? res.releases : [];
+  const currentVersion = res?.currentVersion || chrome.runtime.getManifest().version;
+  const targetVer = highlightVersion || currentVersion;
+
+  if (releases.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'list-item-sub';
+    empty.textContent = 'No changelog entries available yet.';
+    container.replaceChildren(empty);
+    return;
+  }
+
+  const cards = releases.map((rel) => {
+    const ver = String(rel.version || '').trim();
+    const isHighlight = ver === targetVer;
+    const isCurrent = ver === currentVersion;
+
+    const card = document.createElement('div');
+    card.className = isHighlight ? 'changelog-release highlight' : 'changelog-release';
+
+    const head = document.createElement('div');
+    head.className = 'changelog-release-head';
+
+    const left = document.createElement('div');
+    left.className = 'changelog-release-left';
+
+    const pill = document.createElement('span');
+    pill.className = 'changelog-version-pill';
+    pill.textContent = `v${ver}`;
+
+    const title = document.createElement('span');
+    title.className = 'changelog-release-title';
+    title.textContent = rel.title || `Represence v${ver}`;
+
+    left.append(pill, title);
+
+    if (isCurrent) {
+      const badge = document.createElement('span');
+      badge.className = 'domain-badge allow';
+      badge.textContent = 'Installed';
+      left.appendChild(badge);
+    }
+
+    head.appendChild(left);
+
+    if (rel.date) {
+      const dateEl = document.createElement('span');
+      dateEl.className = 'changelog-release-date';
+      dateEl.textContent = rel.date;
+      head.appendChild(dateEl);
+    }
+
+    card.appendChild(head);
+
+    const sections = Array.isArray(rel.sections) ? rel.sections : [];
+    for (const sec of sections) {
+      const items = Array.isArray(sec?.items) ? sec.items : [];
+      if (items.length === 0) continue;
+      const secWrap = document.createElement('div');
+      if (sec.heading) {
+        const h = document.createElement('div');
+        h.className = 'changelog-section-title';
+        h.textContent = sec.heading;
+        secWrap.appendChild(h);
+      }
+      const ul = document.createElement('ul');
+      ul.className = 'changelog-items';
+      for (const item of items) {
+        const li = document.createElement('li');
+        li.textContent = String(item);
+        ul.appendChild(li);
+      }
+      secWrap.appendChild(ul);
+      card.appendChild(secWrap);
+    }
+
+    return card;
+  });
+
+  container.replaceChildren(...cards);
+}
+
+async function openChangelogModal({ isPostUpdate = false, meta = null } = {}) {
+  const modal = $('changelogModal');
+  if (!modal) return;
+  const currentVersion = chrome.runtime.getManifest().version;
+  const titleEl = $('changelogModalTitle');
+  const subtitleEl = $('changelogModalSubtitle');
+  const badgeEl = $('changelogModalVersionBadge');
+
+  if (badgeEl) {
+    badgeEl.textContent = `v${currentVersion}`;
+  }
+  if (titleEl) {
+    titleEl.textContent = isPostUpdate
+      ? `What's New in Represence v${currentVersion}`
+      : 'Release Changelog';
+  }
+  if (subtitleEl) {
+    if (isPostUpdate && meta?.previousVersion && meta.previousVersion !== currentVersion) {
+      subtitleEl.textContent = `Successfully updated from v${meta.previousVersion} to v${currentVersion}. You can review this anytime in Settings → Changelog.`;
+    } else if (isPostUpdate) {
+      subtitleEl.textContent = `Represence updated to v${currentVersion}. Review anytime in Settings → Changelog.`;
+    } else {
+      subtitleEl.textContent = 'Full update history and release notes for Represence.';
+    }
+  }
+
+  const body = $('changelogModalBody');
+  if (body) {
+    body.textContent = 'Loading changelog...';
+  }
+  modal.hidden = false;
+
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'GET_CHANGELOG' });
+    if (res?.ok) {
+      renderChangelogReleases(res, { highlightVersion: currentVersion });
+      const desc = $('changelogSummaryDesc');
+      const currentRel = res.releases?.find((r) => r.version === currentVersion);
+      if (desc && currentRel?.title) {
+        desc.textContent = `v${currentVersion} — ${currentRel.title}`;
+      }
+    }
+  } catch {
+    if (body) body.textContent = 'Could not load release changelog.';
+  }
+}
+
+async function closeChangelogModal() {
+  const modal = $('changelogModal');
+  if (modal) modal.hidden = true;
+  await chrome.runtime.sendMessage({ type: 'DISMISS_CHANGELOG' }).catch(() => {});
+}
+
+$('viewChangelogBtn')?.addEventListener('click', () => openChangelogModal({ isPostUpdate: false }));
+$('closeChangelogModalBtn')?.addEventListener('click', () => {
+  closeChangelogModal();
+});
+$('dismissChangelogBtn')?.addEventListener('click', () => {
+  closeChangelogModal();
+});
+$('changelogModal')?.addEventListener('click', (e) => {
+  if (e.target === $('changelogModal')) {
+    closeChangelogModal();
+  }
+});
+
 $('acceptLegalConsentBtn')?.addEventListener('click', async () => {
   const btn = $('acceptLegalConsentBtn');
   if (btn) btn.disabled = true;
@@ -3653,6 +4078,13 @@ $('acceptLegalConsentBtn')?.addEventListener('click', async () => {
     closeLegalConsentModal();
     await loadState();
     chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => loadState()).catch(() => {});
+    if (pendingChangelogAfterConsent) {
+      pendingChangelogAfterConsent = false;
+      const clRes = await chrome.runtime.sendMessage({ type: 'GET_CHANGELOG' }).catch(() => null);
+      if (clRes?.unseenChangelogVersion) {
+        await openChangelogModal({ isPostUpdate: true, meta: clRes.lastChangelogMeta });
+      }
+    }
   } finally {
     if (btn && $('legalConsentCheckbox')) {
       btn.disabled = !$('legalConsentCheckbox').checked;
@@ -3719,15 +4151,51 @@ if (initialTab && ['studio', 'scraper', 'connection'].includes(initialTab)) {
   switchTab('studio');
 }
 
+function sendOptionsPageHeartbeat() {
+  chrome.runtime
+    .sendMessage({ type: 'OPTIONS_HEARTBEAT', url: window.location.href })
+    .catch(() => {});
+}
+
+sendOptionsPageHeartbeat();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) sendOptionsPageHeartbeat();
+});
+setInterval(sendOptionsPageHeartbeat, 15000);
+
 refreshOpenTabs().catch(() => {});
 refreshUpdateFolderState().catch(() => {});
 
-loadState().then(() => {
+loadState().then(async () => {
   const legalParam = initialParams.get('legal');
-  if (!state.settings?.legalConsentAccepted || initialParams.get('onboarding') === '1') {
+  const currentVersion = chrome.runtime.getManifest().version;
+  const changelogRes = await chrome.runtime.sendMessage({ type: 'GET_CHANGELOG' }).catch(() => null);
+  const currentRel = changelogRes?.releases?.find((r) => r.version === currentVersion);
+  if ($('changelogSummaryDesc') && currentRel?.title) {
+    $('changelogSummaryDesc').textContent = `v${currentVersion} — ${currentRel.title}`;
+  }
+
+  const hasUnseenUpdateChangelog = Boolean(
+    changelogRes?.unseenChangelogVersion && changelogRes.unseenChangelogVersion === currentVersion
+  );
+  const needsLegalModal =
+    !state.settings?.legalConsentAccepted ||
+    initialParams.get('onboarding') === '1' ||
+    legalParam === 'tos' ||
+    legalParam === 'privacy';
+
+  if (needsLegalModal) {
     openLegalConsentModal(legalParam === 'privacy' ? 'privacy' : 'tos');
-  } else if (legalParam === 'tos' || legalParam === 'privacy') {
-    openLegalConsentModal(legalParam);
+    if (hasUnseenUpdateChangelog) {
+      pendingChangelogAfterConsent = true;
+    }
+  } else if (hasUnseenUpdateChangelog) {
+    await openChangelogModal({
+      isPostUpdate: true,
+      meta: changelogRes?.lastChangelogMeta,
+    });
+  } else if (initialParams.get('changelog') === '1') {
+    await openChangelogModal({ isPostUpdate: false });
   }
 
   if (initialParams.get('update') === '1') {

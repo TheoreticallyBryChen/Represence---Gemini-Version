@@ -34,6 +34,14 @@ const els = {
   popupConsentCheck: document.getElementById('popupConsentCheck'),
   popupReadLegalBtn: document.getElementById('popupReadLegalBtn'),
   popupAcceptLegalBtn: document.getElementById('popupAcceptLegalBtn'),
+  popupChangelogBanner: document.getElementById('popupChangelogBanner'),
+  popupChangelogTitle: document.getElementById('popupChangelogTitle'),
+  popupChangelogSubtitle: document.getElementById('popupChangelogSubtitle'),
+  popupChangelogList: document.getElementById('popupChangelogList'),
+  popupChangelogCloseBtn: document.getElementById('popupChangelogCloseBtn'),
+  popupChangelogFullBtn: document.getElementById('popupChangelogFullBtn'),
+  popupChangelogOkBtn: document.getElementById('popupChangelogOkBtn'),
+  popupOpenChangelogBtn: document.getElementById('popupOpenChangelogBtn'),
   modeAutoBtn: document.getElementById('modeAutoBtn'),
   modeCustomBtn: document.getElementById('modeCustomBtn'),
   previewTypeLabel: document.getElementById('previewTypeLabel'),
@@ -720,15 +728,16 @@ function renderPreview(status, settings) {
 
   if (isCustom) {
     const c = settings.customPresence || {};
-    const verb = ACTIVITY_TYPE_VERBS[Number(c.type ?? 3)] || 'Watching';
-    const customPlatform = c.platform || '';
-    const customName = (c.name || '').trim();
+    const customType = Number(c.type ?? 3);
+    const verb = ACTIVITY_TYPE_VERBS[customType] || 'Watching';
+    const customPlatform = PLATFORM_META[c.platform] ? c.platform : '';
+    const customName = customType === 0 && customPlatform ? '' : (c.name || '').trim();
     els.previewTypeLabel.textContent = customName ? `${verb} ${customName}` : verb;
     renderPlatformBadge(customPlatform);
     const line1 = (c.details || '').trim();
     const line2 = (c.state || '').trim();
-    setPopupTitle(line1, line1 ? c.detailsUrl : '');
-    els.previewTitle.hidden = !line1;
+    setPopupTitle(line1 || (line2 ? '\u00A0' : ''), line1 ? c.detailsUrl : '');
+    els.previewTitle.hidden = !line1 && !line2;
     setPopupLine(els.previewDetails, line2, line2 ? c.stateUrl : '');
     els.previewDetails.hidden = !line2;
     els.previewState.textContent = '';
@@ -948,12 +957,14 @@ const EMPTY_CUSTOM_PRESENCE = {
 
 function normalizePopupPresetData(data) {
   const raw = data && typeof data === 'object' ? data : {};
+  const type = Number(raw.type ?? 3);
+  const platform = PLATFORM_META[raw.platform] ? raw.platform : '';
   return {
     ...EMPTY_CUSTOM_PRESENCE,
-    type: Number(raw.type ?? 3),
+    type,
     streamUrl: String(raw.streamUrl || '').trim(),
-    name: String(raw.name || '').trim(),
-    platform: PLATFORM_META[raw.platform] ? raw.platform : '',
+    name: type === 0 && platform ? '' : String(raw.name || '').trim(),
+    platform,
     details: String(raw.details || '').trim(),
     detailsUrl: String(raw.detailsUrl || '').trim(),
     state: String(raw.state || '').trim(),
@@ -1076,10 +1087,66 @@ function renderAll(status, settings) {
   }
 }
 
+async function syncPopupChangelogBanner(settings) {
+  if (!els.popupChangelogBanner) return;
+  if (!settings?.legalConsentAccepted) {
+    els.popupChangelogBanner.hidden = true;
+    return;
+  }
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'GET_CHANGELOG' });
+    const currentVersion = res?.currentVersion || chrome.runtime.getManifest().version;
+    if (!res?.ok || !res.unseenChangelogVersion || res.unseenChangelogVersion !== currentVersion) {
+      els.popupChangelogBanner.hidden = true;
+      return;
+    }
+
+    const rel =
+      res.releases?.find((r) => r.version === currentVersion) || res.releases?.[0] || null;
+    if (els.popupChangelogTitle) {
+      els.popupChangelogTitle.textContent = `Updated to v${currentVersion}`;
+    }
+    if (els.popupChangelogSubtitle) {
+      const prev = res.lastChangelogMeta?.previousVersion;
+      els.popupChangelogSubtitle.textContent =
+        prev && prev !== currentVersion
+          ? `v${prev} → v${currentVersion}${rel?.title ? ` · ${rel.title}` : ''}`
+          : rel?.title || "What's new in this update";
+    }
+    if (els.popupChangelogList) {
+      const items = [];
+      for (const sec of rel?.sections || []) {
+        for (const it of sec?.items || []) {
+          items.push(it);
+        }
+      }
+      const listNodes = (items.length > 0 ? items.slice(0, 6) : [`Updated to Represence v${currentVersion}.`]).map(
+        (txt) => {
+          const li = document.createElement('li');
+          li.textContent = String(txt);
+          return li;
+        }
+      );
+      els.popupChangelogList.replaceChildren(...listNodes);
+    }
+    els.popupChangelogBanner.hidden = false;
+  } catch {
+    els.popupChangelogBanner.hidden = true;
+  }
+}
+
+async function dismissPopupChangelogBanner() {
+  if (els.popupChangelogBanner) {
+    els.popupChangelogBanner.hidden = true;
+  }
+  await chrome.runtime.sendMessage({ type: 'DISMISS_CHANGELOG' }).catch(() => {});
+}
+
 async function refreshState() {
   const res = await chrome.runtime.sendMessage({ type: 'GET_STATUS' });
   if (res) {
     renderAll(res.status, res.settings);
+    syncPopupChangelogBanner(res.settings).catch(() => {});
   }
 }
 
@@ -1378,6 +1445,22 @@ els.popupVersionsToggleBtn?.addEventListener('click', async () => {
       if (els.updateBannerText) els.updateBannerText.textContent = 'Could not load versions';
     }
   }
+});
+
+els.popupChangelogCloseBtn?.addEventListener('click', dismissPopupChangelogBanner);
+els.popupChangelogOkBtn?.addEventListener('click', dismissPopupChangelogBanner);
+els.popupChangelogFullBtn?.addEventListener('click', async () => {
+  await dismissPopupChangelogBanner();
+  chrome.tabs.create({
+    url: chrome.runtime.getURL('options.html?tab=connection&changelog=1'),
+    active: true,
+  });
+});
+els.popupOpenChangelogBtn?.addEventListener('click', () => {
+  chrome.tabs.create({
+    url: chrome.runtime.getURL('options.html?tab=connection&changelog=1'),
+    active: true,
+  });
 });
 
 els.closeUpdateBannerBtn?.addEventListener('click', () => {

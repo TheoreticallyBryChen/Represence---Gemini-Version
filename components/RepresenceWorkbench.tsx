@@ -21,6 +21,7 @@ import {
   Compass,
   RefreshCw,
   ShieldCheck,
+  History,
 } from 'lucide-react';
 import DiscordPreviewCard, {
   type ActivityPlatform,
@@ -29,6 +30,18 @@ import DiscordPreviewCard, {
 } from '@/components/DiscordPreviewCard';
 import ExportDrawer from '@/components/ExportDrawer';
 import { downloadExtensionZip, type ExtensionFileItem } from '@/lib/extension-bundle';
+
+interface ChangelogSection {
+  heading: string;
+  items: string[];
+}
+
+interface ChangelogRelease {
+  version: string;
+  date?: string;
+  title?: string;
+  sections: ChangelogSection[];
+}
 
 interface PresetItem {
   id: string;
@@ -846,8 +859,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [legalModalCheckbox, setLegalModalCheckbox] = useState(false);
   const [popupShowVersions, setPopupShowVersions] = useState(false);
   const [previewUpdateBadge, setPreviewUpdateBadge] = useState(false);
-  const [popupTargetVersion, setPopupTargetVersion] = useState('1.0.1');
+  const [popupTargetVersion, setPopupTargetVersion] = useState('1.0.2');
   const [popupUpdateFeedback, setPopupUpdateFeedback] = useState('');
+  const [changelogModalOpen, setChangelogModalOpen] = useState(false);
 
   const extensionVersion = useMemo(() => {
     try {
@@ -859,7 +873,22 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     } catch {
       // Ignore parse error
     }
-    return '1.0.1';
+    return '1.0.2';
+  }, [files]);
+
+  const changelogReleases = useMemo<ChangelogRelease[]>(() => {
+    try {
+      const cf = files.find((f) => f.path === 'changelog.json');
+      if (cf) {
+        const parsed = JSON.parse(cf.content) as { releases?: ChangelogRelease[] };
+        if (Array.isArray(parsed?.releases) && parsed.releases.length > 0) {
+          return parsed.releases;
+        }
+      }
+    } catch {
+      // Ignore parse error
+    }
+    return [];
   }, [files]);
 
   // Auto Presence state
@@ -1247,11 +1276,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       };
     }
 
+    const isCustomNameLocked = activityType === 0 && Boolean(customPlatform);
     return {
       mode: 'custom',
       activityType,
       streamUrl,
-      activityName: customName.trim(),
+      activityName: isCustomNameLocked ? '' : customName.trim(),
       activityPlatform: customPlatform,
       details: customDetails,
       detailsUrl: customDetailsUrl,
@@ -1365,15 +1395,19 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       defaultFallback: mode === 'auto' ? 'Browser Media' : 'Represence',
     });
 
+    const customDetailsTrimmed = previewData.details.trim();
+    const customStateTrimmed = previewData.state.trim();
+    const wireDetailsValue = customDetailsTrimmed || (mode === 'custom' ? '\u2800' : '');
+
     const act: Record<string, unknown> = {
       name: wireActivityName,
       type: previewData.activityType,
       ...(previewData.activityPlatform ? { platform: previewData.activityPlatform } : {}),
       ...(effectiveAppId ? { application_id: effectiveAppId } : {}),
-      details: previewData.details || undefined,
-      ...(previewData.details && safeDetailsUrl ? { details_url: safeDetailsUrl } : {}),
-      state: previewData.state || undefined,
-      ...(previewData.state && safeStateUrl ? { state_url: safeStateUrl } : {}),
+      details: wireDetailsValue || undefined,
+      ...(customDetailsTrimmed && safeDetailsUrl ? { details_url: safeDetailsUrl } : {}),
+      state: customStateTrimmed || undefined,
+      ...(customStateTrimmed && safeStateUrl ? { state_url: safeStateUrl } : {}),
     };
 
     if (previewData.activityType === 1 && previewData.streamUrl) {
@@ -1478,7 +1512,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     setMode('custom');
     setActivityType(preset.data.activityType);
     setStreamUrl(preset.data.streamUrl || '');
-    setCustomName(preset.data.activityName || '');
+    setCustomName(
+      preset.data.activityType === 0 && preset.data.platform
+        ? ''
+        : preset.data.activityName || ''
+    );
     setCustomPlatform(preset.data.platform || '');
     setCustomDetails(preset.data.details);
     setCustomDetailsUrl(preset.data.detailsUrl || '');
@@ -1498,6 +1536,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     setCustomElapsedSec(0);
   };
 
+  const isCustomNameLocked = activityType === 0 && Boolean(customPlatform);
+
   const saveCurrentAsPreset = () => {
     const label = newPresetName.trim();
     if (!label) return;
@@ -1507,7 +1547,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       data: {
         activityType,
         streamUrl,
-        activityName: customName,
+        activityName: isCustomNameLocked ? '' : customName,
         platform: customPlatform,
         details: customDetails,
         detailsUrl: customDetailsUrl,
@@ -2094,9 +2134,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               { value: '2', label: 'Listening to' },
                               { value: '5', label: 'Competing in' },
                             ]}
-                            onChange={(nextVal) =>
-                              setActivityType(Number(nextVal) as 0 | 1 | 2 | 3 | 5)
-                            }
+                            onChange={(nextVal) => {
+                              const nextType = Number(nextVal) as 0 | 1 | 2 | 3 | 5;
+                              setActivityType(nextType);
+                              if (nextType === 0 && customPlatform) {
+                                setCustomName('');
+                              }
+                            }}
                           />
                         </div>
 
@@ -2106,10 +2150,18 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           </span>
                           <input
                             type="text"
-                            value={customName}
+                            disabled={isCustomNameLocked}
+                            value={isCustomNameLocked ? '' : customName}
                             onChange={(e) => setCustomName(e.target.value)}
-                            placeholder="Optional (leave blank for none)"
-                            className={inputClass}
+                            placeholder={
+                              isCustomNameLocked
+                                ? `Locked (${
+                                    PLATFORM_OPTIONS.find((opt) => opt.value === customPlatform)
+                                      ?.label || 'Platform'
+                                  })`
+                                : 'Optional (leave blank for none)'
+                            }
+                            className={`${inputClass} disabled:opacity-55 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-zinc-900`}
                           />
                         </label>
 
@@ -2125,7 +2177,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               label: opt.label,
                             }))}
                             onChange={(nextVal) => {
-                              setCustomPlatform(nextVal as ActivityPlatform);
+                              const nextPlat = nextVal as ActivityPlatform;
+                              setCustomPlatform(nextPlat);
+                              if (activityType === 0 && nextPlat) {
+                                setCustomName('');
+                              }
                             }}
                           />
                         </div>
@@ -2379,10 +2435,16 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           {presets.map((preset) => {
+                            const presetLocked =
+                              preset.data.activityType === 0 && Boolean(preset.data.platform);
+                            const presetNameNorm = presetLocked
+                              ? ''
+                              : preset.data.activityName.trim();
+                            const activeNameNorm = isCustomNameLocked ? '' : customName.trim();
                             const isActive =
                               mode === 'custom' &&
                               preset.data.activityType === activityType &&
-                              preset.data.activityName.trim() === customName.trim() &&
+                              presetNameNorm === activeNameNorm &&
                               preset.data.platform === customPlatform &&
                               preset.data.details.trim() === customDetails.trim() &&
                               (preset.data.detailsUrl || '').trim() === customDetailsUrl.trim() &&
@@ -2407,7 +2469,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                     {preset.label}
                                   </div>
                                   <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                                    {preset.data.activityName ||
+                                    {presetNameNorm ||
+                                      PLATFORM_OPTIONS.find(
+                                        (opt) => opt.value === preset.data.platform
+                                      )?.label ||
                                       WORKBENCH_TYPE_VERBS[preset.data.activityType] ||
                                       'Custom'}
                                   </div>
@@ -2772,7 +2837,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           )}
                         </div>
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          {previewData.details && (
+                          {previewData.details.trim() ? (
                             <div className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate">
                               {previewData.detailsUrl &&
                               /^https?:\/\//i.test(previewData.detailsUrl.trim()) ? (
@@ -2789,7 +2854,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                 previewData.details
                               )}
                             </div>
-                          )}
+                          ) : mode === 'custom' && previewData.state.trim() ? (
+                            <div className="text-[13.5px] font-semibold select-none" aria-hidden="true">
+                              {'\u00A0'}
+                            </div>
+                          ) : null}
                           {previewData.state && (
                             <div className="text-xs text-slate-600 dark:text-zinc-400 truncate">
                               {previewData.stateUrl &&
@@ -3915,6 +3984,30 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70 dark:border-zinc-800/70">
                       <div className="space-y-0.5 min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                            Release Changelog
+                          </span>
+                          <span className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded border bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700">
+                            v{extensionVersion}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                          View what changed in each Represence extension update (also shown automatically after updates).
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setChangelogModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
+                      >
+                        <History className="w-3.5 h-3.5" />
+                        <span>View Changelog</span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70 dark:border-zinc-800/70">
+                      <div className="space-y-0.5 min-w-0 flex-1">
                         <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
                           Support Development
                         </div>
@@ -4476,6 +4569,112 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   </div>
                 </div>
               )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {changelogModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              onClick={() => setChangelogModalOpen(false)}
+              className="fixed inset-0 bg-slate-900/45 dark:bg-black/70 backdrop-blur-[1px]"
+            />
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="workbenchChangelogTitle"
+              initial={{ opacity: 0, scale: 0.96, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={{ duration: 0.14 }}
+              className="relative z-10 w-full max-w-2xl max-h-[calc(100vh-2rem)] flex flex-col bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 shadow-2xl space-y-4"
+            >
+              <div className="flex items-start justify-between gap-4 shrink-0">
+                <div>
+                  <h2
+                    id="workbenchChangelogTitle"
+                    className="text-sm font-semibold text-slate-900 dark:text-zinc-100"
+                  >
+                    Represence Release Changelog
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                    Full history of extension updates and improvements.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChangelogModalOpen(false)}
+                  aria-label="Close changelog dialog"
+                  className="p-1.5 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto min-h-0 flex-1 pr-1 space-y-3">
+                {changelogReleases.map((release, idx) => (
+                  <div
+                    key={release.version}
+                    className={`rounded-lg border p-4 space-y-2.5 ${
+                      idx === 0
+                        ? 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20'
+                        : 'border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/60'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                          v{release.version}
+                        </span>
+                        {idx === 0 && (
+                          <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                            Latest
+                          </span>
+                        )}
+                        {release.title && (
+                          <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
+                            {release.title}
+                          </span>
+                        )}
+                      </div>
+                      {release.date && (
+                        <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+                          {release.date}
+                        </span>
+                      )}
+                    </div>
+
+                    {release.sections.map((sec) => (
+                      <div key={`${release.version}-${sec.heading}`} className="space-y-1">
+                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                          {sec.heading}
+                        </div>
+                        <ul className="list-disc pl-4 space-y-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+                          {sec.items.map((item, itemIdx) => (
+                            <li key={itemIdx}>{item}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setChangelogModalOpen(false)}
+                  className="px-4 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+                >
+                  Close
+                </button>
+              </div>
             </motion.div>
           </div>
         )}

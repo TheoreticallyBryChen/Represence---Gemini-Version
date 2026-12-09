@@ -228,6 +228,9 @@ let receivedHello = false;
 let sentIdentify = false;
 
 let availableUpdateVersion = '';
+let isExtensionReloadPending = false;
+let clearOptionsMonitorTimer = null;
+let handledBootReopen = false;
 
 let gatewayStatus = {
   state: 'disconnected', // 'disconnected' | 'connecting' | 'connected' | 'error'
@@ -250,6 +253,8 @@ let syncGeneration = 0;
 const memoryAssetCache = new Map();
 const memoryCoverCache = new Map();
 const memoryAniListMetaCache = new Map();
+let cachedChangelogData = null;
+let cachedChangelogFetchedAt = 0;
 
 // ---------------------------------------------------------------------------
 // AES-GCM Encrypted Token Storage (Web Crypto + IndexedDB Non-Extractable Key)
@@ -677,6 +682,9 @@ async function getSettings() {
   };
   if (!ALLOWED_PLATFORMS.has(rawCustom.platform)) {
     rawCustom.platform = '';
+  }
+  if (Number(rawCustom.type ?? 3) === 0 && rawCustom.platform) {
+    rawCustom.name = '';
   }
 
   const resolvedWatchButtonLabel =
@@ -2750,12 +2758,13 @@ async function buildCustomActivity(settings) {
 
   const platform =
     custom.platform && ALLOWED_PLATFORMS.has(custom.platform) ? custom.platform : '';
+  const isNameLocked = type === 0 && Boolean(platform);
   const detailsText = custom.details?.trim() ? truncateText(custom.details, 128) : '';
   const safeDetailsUrl = sanitizePublicUrl(custom.detailsUrl);
   const stateText = custom.state?.trim() ? truncateText(custom.state, 128) : '';
   const safeStateUrl = sanitizePublicUrl(custom.stateUrl);
   const wireName = resolveWireActivityName({
-    customName: custom.name,
+    customName: isNameLocked ? '' : custom.name,
     fallbackSite: '',
     fallbackTitle: '',
     defaultFallback: 'Represence',
@@ -2777,11 +2786,16 @@ async function buildCustomActivity(settings) {
     }
   }
 
+  // Discord Gateway Op 3 promotes activity.name into Line 1 (and shifts state up) if
+  // details is omitted or empty whitespace. Send an invisible Braille Blank ('\u2800')
+  // when Line 1 is intentionally left empty so every field stays in its own slot.
   if (detailsText) {
     activity.details = detailsText;
     if (safeDetailsUrl) {
       activity.details_url = safeDetailsUrl;
     }
+  } else {
+    activity.details = '\u2800';
   }
   if (stateText) {
     activity.state = stateText;
@@ -3145,9 +3159,341 @@ function resetRuntimeMediaState() {
   setStatus({ activeMedia: null });
 }
 
+function isExtensionOptionsUrl(url) {
+  if (typeof url !== 'string' || !url) return false;
+  const base = chrome.runtime.getURL('options.html');
+  return url === base || url.startsWith(`${base}?`) || url.startsWith(`${base}#`);
+}
+
+async function queryOpenOptionsTabs() {
+  try {
+    const base = chrome.runtime.getURL('options.html');
+    const tabs = await chrome.tabs.query({ url: [`${base}`, `${base}*`] });
+    return Array.isArray(tabs) ? tabs : [];
+  } catch {
+    return [];
+  }
+}
+
+async function syncOpenOptionsMonitor({ explicitUrl = '' } = {}) {
+  if (clearOptionsMonitorTimer) {
+    clearTimeout(clearOptionsMonitorTimer);
+    clearOptionsMonitorTimer = null;
+  }
+  const tabs = await queryOpenOptionsTabs();
+  const preferred = tabs.find((t) => t.active) || tabs[0];
+  const resolvedUrl =
+    preferred?.url && isExtensionOptionsUrl(preferred.url)
+      ? preferred.url
+      : isExtensionOptionsUrl(explicitUrl)
+      ? explicitUrl
+      : '';
+
+  if (resolvedUrl) {
+    await chrome.storage.local
+      .set({
+        openOptionsMonitor: {
+          url: resolvedUrl,
+          active: Boolean(preferred?.active ?? true),
+          updatedAt: Date.now(),
+        },
+      })
+      .catch(() => {});
+    return resolvedUrl;
+  }
+  return '';
+}
+
+function scheduleOptionsMonitorClearIfClosed() {
+  if (isExtensionReloadPending) return;
+  if (clearOptionsMonitorTimer) clearTimeout(clearOptionsMonitorTimer);
+  clearOptionsMonitorTimer = setTimeout(async () => {
+    clearOptionsMonitorTimer = null;
+    if (isExtensionReloadPending) return;
+    const tabs = await queryOpenOptionsTabs();
+    if (tabs.length === 0) {
+      await chrome.storage.local.remove(['openOptionsMonitor']).catch(() => {});
+    }
+  }, 1500);
+}
+
+async function saveReopenOptionsStateForReload(explicitUrl = '') {
+  isExtensionReloadPending = true;
+  if (clearOptionsMonitorTimer) {
+    clearTimeout(clearOptionsMonitorTimer);
+    clearOptionsMonitorTimer = null;
+  }
+  const tabs = await queryOpenOptionsTabs();
+  const preferred = tabs.find((t) => t.active) || tabs[0];
+  const resolvedUrl =
+    preferred?.url && isExtensionOptionsUrl(preferred.url)
+      ? preferred.url
+      : isExtensionOptionsUrl(explicitUrl)
+      ? explicitUrl
+      : '';
+
+  if (resolvedUrl) {
+    const payload = {
+      url: resolvedUrl,
+      active: true,
+      ts: Date.now(),
+    };
+    await chrome.storage.local
+      .set({
+        reopenOptionsOnBoot: payload,
+        openOptionsMonitor: {
+          url: resolvedUrl,
+          active: true,
+          updatedAt: Date.now(),
+        },
+      })
+      .catch(() => {});
+  } else {
+    const { openOptionsMonitor } = await chrome.storage.local
+      .get(['openOptionsMonitor'])
+      .catch(() => ({}));
+    if (openOptionsMonitor?.url && Date.now() - Number(openOptionsMonitor.updatedAt || 0) < 30000) {
+      await chrome.storage.local
+        .set({
+          reopenOptionsOnBoot: {
+            url: openOptionsMonitor.url,
+            active: Boolean(openOptionsMonitor.active ?? true),
+            ts: Date.now(),
+          },
+        })
+        .catch(() => {});
+    }
+  }
+}
+
+async function handlePostUpdateAndReopen({ reason = '', previousVersion = '' } = {}) {
+  handledBootReopen = true;
+  const currentVersion = chrome.runtime.getManifest().version;
+  const stored = await chrome.storage.local
+    .get([
+      'reopenOptionsOnBoot',
+      'openOptionsMonitor',
+      'lastInstalledVersion',
+      'unseenChangelogVersion',
+      'lastChangelogMeta',
+    ])
+    .catch(() => ({}));
+
+  const prevVer = String(previousVersion || stored.lastInstalledVersion || '').trim();
+  const isVersionUpdate =
+    Boolean(prevVer && prevVer !== currentVersion) &&
+    (reason === 'update' || Boolean(stored.lastInstalledVersion));
+
+  const storagePatch = {};
+  if (stored.lastInstalledVersion !== currentVersion) {
+    storagePatch.lastInstalledVersion = currentVersion;
+  }
+  if (isVersionUpdate) {
+    storagePatch.unseenChangelogVersion = currentVersion;
+    storagePatch.lastChangelogMeta = {
+      version: currentVersion,
+      previousVersion: prevVer,
+      updatedAt: Date.now(),
+    };
+  }
+  if (Object.keys(storagePatch).length > 0) {
+    await chrome.storage.local.set(storagePatch).catch(() => {});
+  }
+
+  const bootState = stored.reopenOptionsOnBoot;
+  const monitorState = stored.openOptionsMonitor;
+  const hasRecentBootReopen =
+    bootState?.url &&
+    isExtensionOptionsUrl(bootState.url) &&
+    Date.now() - Number(bootState.ts || 0) < 120000;
+  const hasUpdateMonitor =
+    reason === 'update' &&
+    monitorState?.url &&
+    isExtensionOptionsUrl(monitorState.url) &&
+    Date.now() - Number(monitorState.updatedAt || 0) < 12 * 60 * 60 * 1000;
+
+  if (bootState) {
+    await chrome.storage.local.remove(['reopenOptionsOnBoot']).catch(() => {});
+  }
+
+  if (hasRecentBootReopen || hasUpdateMonitor) {
+    const reopenUrl = hasRecentBootReopen ? bootState.url : monitorState.url;
+    setTimeout(async () => {
+      try {
+        const existingTabs = await queryOpenOptionsTabs();
+        if (existingTabs.length === 0) {
+          await chrome.tabs.create({ url: reopenUrl, active: true });
+        }
+      } catch {
+        // Ignore reopen tab error
+      }
+    }, 220);
+  }
+}
+
+async function readBundledChangelog() {
+  try {
+    const url = chrome.runtime.getURL('changelog.json');
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) return { releases: [] };
+    const parsed = await res.json();
+    const releases = Array.isArray(parsed?.releases) ? parsed.releases : [];
+    return { releases };
+  } catch {
+    return { releases: [] };
+  }
+}
+
+function parseMarkdownReleaseNotesToSections(markdownBody) {
+  const lines = String(markdownBody || '').split(/\r?\n/);
+  const sections = [];
+  let currentHeading = 'Changes';
+  let currentItems = [];
+
+  const flush = () => {
+    if (currentItems.length > 0) {
+      sections.push({ heading: currentHeading, items: currentItems });
+      currentItems = [];
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^###\s*Manual Install/i.test(line)) break;
+    const headingMatch = line.match(/^#{2,4}\s+(.+)$/);
+    if (headingMatch) {
+      flush();
+      currentHeading = headingMatch[1].replace(/\*\*/g, '').trim() || 'Changes';
+      continue;
+    }
+    const bulletMatch = line.match(/^[-*]\s+(.+)$/);
+    if (bulletMatch) {
+      const cleaned = bulletMatch[1]
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .trim();
+      if (cleaned) currentItems.push(cleaned);
+    }
+  }
+  flush();
+  return sections;
+}
+
+async function loadExtensionChangelog({ forceRefresh = false } = {}) {
+  const currentVersion = chrome.runtime.getManifest().version;
+  const stored = await chrome.storage.local
+    .get(['unseenChangelogVersion', 'lastChangelogMeta'])
+    .catch(() => ({}));
+  const bundled = await readBundledChangelog();
+  const byVersion = new Map();
+
+  for (const rel of bundled.releases) {
+    if (!rel?.version) continue;
+    const cleanVer = String(rel.version).replace(/^v/i, '').trim();
+    byVersion.set(cleanVer, {
+      version: cleanVer,
+      date: String(rel.date || ''),
+      title: String(rel.title || `Release v${cleanVer}`),
+      sections: Array.isArray(rel.sections) ? rel.sections : [],
+      source: 'bundled',
+    });
+  }
+
+  const now = Date.now();
+  if (!forceRefresh && cachedChangelogData && now - cachedChangelogFetchedAt < 10 * 60 * 1000) {
+    for (const ghRel of cachedChangelogData) {
+      if (ghRel?.version && !byVersion.has(ghRel.version)) {
+        byVersion.set(ghRel.version, ghRel);
+      }
+    }
+  } else {
+    try {
+      const res = await fetch(
+        `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=20`,
+        {
+          headers: {
+            Accept: 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+          },
+          cache: 'no-store',
+        }
+      );
+      if (res.ok) {
+        const ghList = await res.json();
+        const parsedGh = [];
+        if (Array.isArray(ghList)) {
+          for (const rel of ghList) {
+            if (!rel || rel.draft || !rel.tag_name) continue;
+            const cleanVer = String(rel.tag_name).replace(/^v/i, '').trim();
+            if (!isStrictSemverVersion(cleanVer)) continue;
+            const sections = parseMarkdownReleaseNotesToSections(rel.body);
+            const entry = {
+              version: cleanVer,
+              date: rel.published_at ? String(rel.published_at).slice(0, 10) : '',
+              title: String(rel.name || `Represence v${cleanVer}`).replace(/^Represence\s+/i, ''),
+              sections:
+                sections.length > 0
+                  ? sections
+                  : [
+                      {
+                        heading: 'Release',
+                        items: [`Updated Represence extension to v${cleanVer}.`],
+                      },
+                    ],
+              source: 'github',
+            };
+            parsedGh.push(entry);
+            if (!byVersion.has(cleanVer)) {
+              byVersion.set(cleanVer, entry);
+            }
+          }
+        }
+        cachedChangelogData = parsedGh;
+        cachedChangelogFetchedAt = now;
+      }
+    } catch {
+      // Offline / rate-limited fallback uses bundled changelog.json cleanly
+    }
+  }
+
+  if (!byVersion.has(currentVersion)) {
+    byVersion.set(currentVersion, {
+      version: currentVersion,
+      date: '',
+      title: `Represence v${currentVersion}`,
+      sections: [
+        {
+          heading: 'Updated',
+          items: [`Installed Represence v${currentVersion}.`],
+        },
+      ],
+      source: 'local',
+    });
+  }
+
+  const releases = Array.from(byVersion.values()).sort((a, b) =>
+    compareVersionsDesc(a.version, b.version)
+  );
+
+  return {
+    ok: true,
+    currentVersion,
+    unseenChangelogVersion:
+      typeof stored.unseenChangelogVersion === 'string' ? stored.unseenChangelogVersion : '',
+    lastChangelogMeta: stored.lastChangelogMeta || null,
+    releases,
+  };
+}
+
 chrome.runtime.onInstalled.addListener(async (details) => {
   const isFreshInstall = details?.reason === 'install';
   await saveInitialDefaults({ isFreshInstall });
+  await handlePostUpdateAndReopen({
+    reason: details?.reason || '',
+    previousVersion: details?.previousVersion || '',
+  });
   await initActionIconFromStorage();
   resetRuntimeMediaState();
   const settings = await getSettings();
@@ -3177,6 +3523,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 
 chrome.runtime.onStartup.addListener(async () => {
   await saveInitialDefaults();
+  if (!handledBootReopen) {
+    await handlePostUpdateAndReopen({ reason: 'startup' });
+  }
   await initActionIconFromStorage();
   resetRuntimeMediaState();
   const settings = await getSettings();
@@ -3266,7 +3615,16 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   }
 });
 
+chrome.tabs.onCreated.addListener((tab) => {
+  if (tab?.url && isExtensionOptionsUrl(tab.url)) {
+    syncOpenOptionsMonitor({ explicitUrl: tab.url }).catch(() => {});
+  }
+});
+
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (tab?.url && isExtensionOptionsUrl(tab.url)) {
+    syncOpenOptionsMonitor({ explicitUrl: tab.url }).catch(() => {});
+  }
   const { pendingAutoLinkTabId } = await chrome.storage.local.get(['pendingAutoLinkTabId']);
   if (pendingAutoLinkTabId === tabId && tab?.url && tab.url.startsWith('https://discord.com/')) {
     await installTokenGrabberHooks(tabId);
@@ -3343,6 +3701,7 @@ function selectBestFallbackTabId(settings, excludeTabId = null) {
 }
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
+  scheduleOptionsMonitorClearIfClosed();
   const { pendingAutoLinkTabId } = await chrome.storage.local.get(['pendingAutoLinkTabId']);
   if (pendingAutoLinkTabId === tabId) {
     await stopLoginWatcher();
@@ -3753,11 +4112,41 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case 'GET_STATUS': {
         ensureThemeSyncFromOffscreen({ forcePoll: true }).catch(() => {});
         const settings = await getSettings();
+        const changelogMeta = await chrome.storage.local
+          .get(['unseenChangelogVersion', 'lastChangelogMeta'])
+          .catch(() => ({}));
         sendResponse({
           status: gatewayStatus,
           extensionVersion: chrome.runtime.getManifest().version,
+          unseenChangelogVersion:
+            typeof changelogMeta.unseenChangelogVersion === 'string'
+              ? changelogMeta.unseenChangelogVersion
+              : '',
+          lastChangelogMeta: changelogMeta.lastChangelogMeta || null,
           settings: toPublicSettings(settings),
         });
+        break;
+      }
+
+      case 'OPTIONS_HEARTBEAT': {
+        const url =
+          typeof message.url === 'string' && message.url
+            ? message.url
+            : sender?.tab?.url || '';
+        await syncOpenOptionsMonitor({ explicitUrl: url });
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'GET_CHANGELOG': {
+        const res = await loadExtensionChangelog({ forceRefresh: Boolean(message.forceRefresh) });
+        sendResponse(res);
+        break;
+      }
+
+      case 'DISMISS_CHANGELOG': {
+        await chrome.storage.local.set({ unseenChangelogVersion: '' }).catch(() => {});
+        sendResponse({ ok: true });
         break;
       }
 
@@ -3876,7 +4265,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
       }
 
+      case 'PREPARE_EXTENSION_RELOAD': {
+        const returnUrl =
+          typeof message.returnUrl === 'string' && message.returnUrl
+            ? message.returnUrl
+            : sender?.tab?.url || '';
+        await saveReopenOptionsStateForReload(returnUrl);
+        sendResponse({ ok: true });
+        break;
+      }
+
       case 'RELOAD_EXTENSION': {
+        const returnUrl =
+          typeof message.returnUrl === 'string' && message.returnUrl
+            ? message.returnUrl
+            : sender?.tab?.url || '';
+        await saveReopenOptionsStateForReload(returnUrl);
         sendResponse({ ok: true });
         setTimeout(() => {
           chrome.runtime.reload();
@@ -4878,6 +5282,7 @@ async function attemptSilentAutoUpdate({
       });
       if (writeRes?.ok) {
         setAvailableUpdateState('');
+        await saveReopenOptionsStateForReload();
         setTimeout(() => {
           chrome.runtime.reload();
         }, 250);
@@ -4893,6 +5298,7 @@ async function attemptSilentAutoUpdate({
       if (nativeRes.updated) {
         setAvailableUpdateState('');
         await prepareTokenStorageForVersion(nativeRes.version || resolvedVersion).catch(() => {});
+        await saveReopenOptionsStateForReload();
         setTimeout(() => {
           chrome.runtime.reload();
         }, 350);

@@ -94,6 +94,12 @@ const EXTENSION_FILE_SPECS: Array<{
     description: 'Standalone HTML5 Canvas PNG exporter for icon16.png, icon48.png, and icon128.png.',
   },
   {
+    path: 'changelog.json',
+    name: 'changelog.json',
+    language: 'json',
+    description: 'Versioned release changelog rendered in the post-update popup and Settings Changelog viewer.',
+  },
+  {
     path: 'README.md',
     name: 'README.md',
     language: 'markdown',

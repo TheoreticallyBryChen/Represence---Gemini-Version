@@ -700,7 +700,7 @@
                   <h2>Updates &amp; Maintenance</h2>
                   <p>Link your unpacked extension folder once for automatic in-place updates (no signing or manual downloads required), jump to any version, or reload the extension.</p>
                 </div>
-                <span id="extVersionBadge" class="domain-badge idle mono">v1.0.4</span>
+                <span id="extVersionBadge" class="domain-badge idle mono">v1.0.2</span>
               </div>
 
               <div class="folder-sync-row" style="margin-top: 14px;">
@@ -724,10 +724,24 @@
               <div class="actions-bar">
                 <button id="checkUpdatesBtn" class="btn-secondary" type="button">Check for Updates</button>
                 <button id="syncGithubUpdateBtn" class="btn-primary" type="button">Update &amp; Reload</button>
+                <button id="uploadUpdateZipBtn" class="btn-secondary" type="button">Upload Update .zip</button>
                 <button id="uploadUpdateFolderBtn" class="btn-secondary" type="button">Upload Update Folder</button>
                 <button id="reloadExtBtn" class="btn-secondary" type="button">Reload Extension</button>
+                <input id="manualUploadZipInput" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden />
                 <input id="manualUploadFolderInput" type="file" webkitdirectory multiple hidden />
                 <span id="updateStatusMsg" class="feedback-msg"></span>
+              </div>
+
+              <div class="sub-divider">
+                <div class="folder-sync-row">
+                  <div class="folder-sync-meta">
+                    <div class="toggle-title">Release Changelog</div>
+                    <div id="changelogSummaryDesc" class="toggle-desc">
+                      View what changed in each Represence update.
+                    </div>
+                  </div>
+                  <button id="viewChangelogBtn" class="btn-secondary compact" type="button">View Changelog</button>
+                </div>
               </div>
 
               <div class="sub-divider">
@@ -977,6 +991,28 @@
         <span id="legalAcceptedNote" class="helper-text" style="margin-right: auto;">Consent accepted</span>
         <button id="revokeLegalConsentBtn" class="btn-danger-outline" type="button">Revoke Consent</button>
         <button id="closeAcceptedLegalBtn" class="btn-primary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHANGELOG MODAL -->
+  <div id="changelogModal" class="modal-backdrop changelog-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="changelogModalTitle" hidden>
+    <div class="modal-card modal-card-wide changelog-modal-card">
+      <div class="modal-head">
+        <div>
+          <div class="changelog-head-title-row">
+            <h3 id="changelogModalTitle">Release Changelog</h3>
+            <span id="changelogModalVersionBadge" class="domain-badge allow mono">v1.0.2</span>
+          </div>
+          <p id="changelogModalSubtitle">What changed in Represence updates.</p>
+        </div>
+        <button id="closeChangelogModalBtn" class="modal-close-btn" type="button" aria-label="Close changelog">×</button>
+      </div>
+
+      <div id="changelogModalBody" class="modal-body changelog-modal-body"></div>
+
+      <div class="modal-actions">
+        <button id="dismissChangelogBtn" class="btn-primary" type="button">Got it</button>
       </div>
     </div>
   </div>

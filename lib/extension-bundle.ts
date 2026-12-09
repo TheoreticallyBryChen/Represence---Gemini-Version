@@ -334,3 +334,111 @@ export async function syncUploadedFolderToDirectory(
 
   return { fileCount, version };
 }
+
+export async function syncUploadedZipToDirectory(
+  zipFile: File,
+  handle: DirectoryHandleLike
+): Promise<{ fileCount: number; version: string }> {
+  const MAX_ZIP_BYTES = 80 * 1024 * 1024;
+  if (zipFile.size > MAX_ZIP_BYTES) {
+    throw new Error('Selected .zip archive is too large (max 80 MB).');
+  }
+
+  const JSZip = (await import('jszip')).default;
+  const archive = await JSZip.loadAsync(await zipFile.arrayBuffer());
+
+  const fileEntries = Object.values(archive.files)
+    .filter((entry) => !entry.dir)
+    .map((entry) => {
+      const cleanName = entry.name.replace(/\\/g, '/').replace(/^\/+/, '');
+      const parts = cleanName.split('/').filter(Boolean);
+      return { entry, parts };
+    })
+    .filter(
+      (item) =>
+        item.parts.length > 0 &&
+        !item.parts.some(
+          (p) => p === '.' || p === '..' || p.includes('\0') || IGNORED_UPLOAD_SEGMENTS.has(p)
+        )
+    );
+
+  const manifestEntries = fileEntries
+    .filter((item) => item.parts[item.parts.length - 1] === 'manifest.json')
+    .sort((a, b) => a.parts.length - b.parts.length);
+
+  if (manifestEntries.length === 0) {
+    throw new Error('Uploaded .zip does not contain a manifest.json file.');
+  }
+
+  const basePrefix = manifestEntries[0].parts.slice(0, -1);
+  const resolved: Array<{ relPath: string; entry: (typeof fileEntries)[number]['entry'] }> = [];
+  let manifestEntry: (typeof fileEntries)[number]['entry'] | null = null;
+
+  for (const item of fileEntries) {
+    if (item.parts.length <= basePrefix.length) continue;
+    let matchesPrefix = true;
+    for (let i = 0; i < basePrefix.length; i++) {
+      if (item.parts[i] !== basePrefix[i]) {
+        matchesPrefix = false;
+        break;
+      }
+    }
+    if (!matchesPrefix) continue;
+
+    const relParts = item.parts.slice(basePrefix.length);
+    if (
+      relParts.length === 0 ||
+      relParts.some(
+        (p) =>
+          p === '.' ||
+          p === '..' ||
+          p.includes('\0') ||
+          IGNORED_UPLOAD_SEGMENTS.has(p) ||
+          p.startsWith('.')
+      )
+    ) {
+      continue;
+    }
+
+    const relPath = relParts.join('/');
+    if (relPath === 'manifest.json') {
+      manifestEntry = item.entry;
+    }
+    resolved.push({ relPath, entry: item.entry });
+  }
+
+  if (!manifestEntry || resolved.length === 0) {
+    throw new Error('Could not locate valid extension files inside the uploaded .zip archive.');
+  }
+
+  let parsedManifest: { version?: unknown; manifest_version?: unknown };
+  try {
+    parsedManifest = JSON.parse(await manifestEntry.async('string')) as {
+      version?: unknown;
+      manifest_version?: unknown;
+    };
+  } catch {
+    throw new Error('Uploaded manifest.json inside the .zip archive is not valid JSON.');
+  }
+
+  const version =
+    typeof parsedManifest.version === 'string' ? parsedManifest.version.trim() : '';
+  if (!version || typeof parsedManifest.manifest_version !== 'number') {
+    throw new Error('Uploaded manifest.json is missing required version or manifest_version.');
+  }
+
+  const granted = await ensureWritePermission(handle);
+  if (!granted) {
+    throw new Error('Folder write permission was denied.');
+  }
+
+  let fileCount = 0;
+  for (const item of resolved) {
+    const bytes = await item.entry.async('uint8array');
+    await writeRelativeFile(handle, item.relPath, bytes);
+    fileCount += 1;
+  }
+
+  return { fileCount, version };
+}
+

@@ -1,0 +1,68 @@
+{
+  "app": "Represence",
+  "releases": [
+    {
+      "version": "1.0.2",
+      "date": "2026-12-09",
+      "title": "Slot Integrity, Tab Logo Covers & Zip Updates",
+      "sections": [
+        {
+          "heading": "Added",
+          "items": [
+            "Automatic Settings Page Reopen: Reopens your Represence Settings tab automatically after extension updates or reloads.",
+            "Update Changelog Popup & Settings History: Shows a What's New popup after each update and lets you browse full release notes anytime in Settings.",
+            "Manual .zip Update Import: Upload a packaged .zip release directly in Updates & Maintenance (or the web workbench) to update files in-place.",
+            "Browser Tab Logo Covers: Uses the active tab favicon/icon for Catalog browsing and fallback cover art across all-sites playback.",
+            "Line 2 Click URL: Added optional clickable URL support for Line 2 (State) in Custom Presence."
+          ]
+        },
+        {
+          "heading": "Changed & Fixed",
+          "items": [
+            "Custom Presence Slot Locking: Locks Activity Name when Activity Type is Playing with an active Platform Badge (PS5, PS4, or Xbox), and prevents empty Line 1 from promoting Activity Name or Line 2 upward.",
+            "Empty Large Image Tooltip: Leaves assets.large_text omitted when blank instead of showing a default Represence tooltip.",
+            "Faster Auto Presence Detection: Improved YouTube Music audio detection, catalog browsing detection, and rapid video/title synchronization."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.0.1",
+      "date": "2026-12-08",
+      "title": "Auto-Contrast Icons, Audio Detection & Watch Linking",
+      "sections": [
+        {
+          "heading": "Added",
+          "items": [
+            "Theme-Adaptive Extension Icons: Automatically adjusts Chrome toolbar icons and tab favicons for light, dark, and custom browser themes.",
+            "Audio vs. Video Auto-Detection: Automatically selects Listening to (type 2) for music/audio pages and Watching (type 3) for video playback.",
+            "Watch Together Linking & Open Tabs Picker: Added clickable Watch buttons, clickable titles/artwork with tracking query cleanup, and open-tab selection inside Add Site.",
+            "Settings Backup & Restore: Export and restore non-secret extension preferences, presets, and site rules as JSON."
+          ]
+        },
+        {
+          "heading": "Changed",
+          "items": [
+            "Removed legacy third-party Application ID fallbacks and scoped AniList artwork lookups strictly to anime content.",
+            "Separated All Sites UI search filtering from dedicated Detect All Sites and Enable Blocklist Filtering toggles."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-12-01",
+      "title": "Initial Unpacked Release",
+      "sections": [
+        {
+          "heading": "Added",
+          "items": [
+            "Manifest V3 extension connecting directly to Discord Gateway v10 over an Offscreen Document and declarativeNetRequest Origin rules.",
+            "Automatic media scraping, HTML5 progress sync, AniList cover lookup, Custom Presence editor, presets, and AES-GCM encrypted local token storage.",
+            "One-click Discord Web account linking and in-place unpacked folder updater."
+          ]
+        }
+      ]
+    }
+  ]
+}

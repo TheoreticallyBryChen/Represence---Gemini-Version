@@ -43,6 +43,21 @@
       </div>
     </section>
 
+    <section id="popupChangelogBanner" class="changelog-popup-card" aria-label="Release Changelog" hidden>
+      <div class="changelog-popup-head">
+        <div>
+          <div id="popupChangelogTitle" class="changelog-popup-title">Updated to v1.0.2</div>
+          <div id="popupChangelogSubtitle" class="changelog-popup-sub">What&apos;s new in this update</div>
+        </div>
+        <button id="popupChangelogCloseBtn" class="link-btn" type="button" aria-label="Dismiss changelog">Dismiss</button>
+      </div>
+      <ul id="popupChangelogList" class="changelog-popup-list"></ul>
+      <div class="changelog-popup-actions">
+        <button id="popupChangelogFullBtn" class="btn-secondary" type="button">Full Changelog</button>
+        <button id="popupChangelogOkBtn" class="btn-primary" type="button">Got it</button>
+      </div>
+    </section>
+
     <div class="segmented" role="tablist" aria-label="Presence Mode">
       <button id="modeAutoBtn" class="seg-btn active" role="tab" aria-selected="true">Auto Presence</button>
       <button id="modeCustomBtn" class="seg-btn" role="tab" aria-selected="false">Custom Presence</button>
@@ -175,7 +190,11 @@
           <div id="updateBannerText" class="update-banner-title">Extension Versions</div>
           <div id="updateBannerSub" class="update-banner-sub">Choose a version to install while keeping saved settings.</div>
         </div>
-        <button id="closeUpdateBannerBtn" class="link-btn" type="button" aria-label="Hide versions panel">Hide</button>
+        <div class="update-banner-head-actions">
+          <button id="popupOpenChangelogBtn" class="link-btn" type="button">Changelog</button>
+          <span class="meta-dot" aria-hidden="true">·</span>
+          <button id="closeUpdateBannerBtn" class="link-btn" type="button" aria-label="Hide versions panel">Hide</button>
+        </div>
       </div>
       <div class="update-banner-controls">
         <select id="popupUpdateVersionSelect" class="select-input" aria-label="Target version"></select>

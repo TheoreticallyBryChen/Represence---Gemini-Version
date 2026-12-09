@@ -6,7 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
-## [Unreleased] - 2026-12-09
+## [1.0.2] - 2026-12-09
+
+### Added
+- **Auto-Reopen Settings Page After Update**: Automatically reopens your Represence Settings tab after an extension update or reload completes.
+- **Post-Update Changelog Popup & Settings History**: Displays a What's New popup after each update and adds a full Changelog viewer inside **Settings > Updates & Maintenance**.
+- **Manual `.zip` Update Import**: Upload a `.zip` extension archive directly in **Settings > Updates & Maintenance** (or the Export Drawer) to extract and install updates in-place.
+- **Browser Tab Logo Fallback Art & Line 2 URLs**: Uses active tab favicons/logos for catalog browsing and all-sites fallbacks, and adds optional Line 2 (`state_url`) click links.
+
+### Changed & Fixed
+- **Custom Presence Slot Integrity**: Locks Activity Name when Activity Type is `Playing` with an active Platform Badge (`PS5`/`PS4`/`Xbox`), keeps empty Line 1 (`details`) from promoting Activity Name or shifting Line 2 upward, and omits `assets.large_text` when blank.
+- **Auto Presence Responsiveness**: Improved YouTube Music detection, catalog detection, All Sites toggling speed, and title/cover sync.
+
+---
+
+## [1.0.1] - 2026-12-08
 
 ### Added
 - **Theme-Adaptive Extension Icons**: Dynamically updates the Chrome toolbar icon (`chrome.action.setIcon`) and SVG favicon based on the active browser/Chrome light or dark color scheme via Offscreen/UI listeners.

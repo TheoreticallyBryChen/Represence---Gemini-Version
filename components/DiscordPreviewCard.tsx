@@ -290,7 +290,16 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
                   data.mode === 'custom'
                     ? data.details.trim()
                     : data.details || data.activityName || 'Watching Media';
-                if (!titleLine) return null;
+                if (!titleLine) {
+                  if (data.mode === 'custom' && data.state.trim()) {
+                    return (
+                      <div className="text-[13.5px] font-semibold select-none" aria-hidden="true">
+                        {'\u00A0'}
+                      </div>
+                    );
+                  }
+                  return null;
+                }
                 return (
                   <div className="text-[13.5px] font-semibold text-[#F2F3F5] truncate">
                     {safeDetailsLink ? (
