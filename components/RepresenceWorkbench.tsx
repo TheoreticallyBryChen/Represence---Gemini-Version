@@ -157,6 +157,58 @@ const DEFAULT_BLOCKLIST_DOMAINS = [
 
 type PluginTab = 'studio' | 'popup' | 'sites' | 'settings';
 type ThemeSetting = 'system' | 'light' | 'dark';
+type AutoActivityType = 'auto' | 'watching' | 'listening';
+
+const PLATFORM_WIRE_NAMES: Record<string, string> = {
+  ps5: 'PlayStation 5',
+  ps4: 'PlayStation 4',
+  xbox: 'Xbox',
+};
+
+const AUDIO_DEDICATED_WORKBENCH_HOST_REGEX =
+  /(?:^|\.)(?:music\.youtube\.com|open\.spotify\.com|spotify\.com|soundcloud\.com|music\.apple\.com|bandcamp\.com|tidal\.com|deezer\.com|audiomack\.com|mixcloud\.com|pandora\.com|music\.amazon\.[a-z.]+|tunein\.com|iheart\.com)$/i;
+
+function resolveWorkbenchAutoActivityType(
+  pref: AutoActivityType,
+  pageUrl: string
+): 2 | 3 {
+  if (pref === 'listening') return 2;
+  if (pref === 'watching') return 3;
+  try {
+    const parsed = new URL(pageUrl.trim());
+    if (AUDIO_DEDICATED_WORKBENCH_HOST_REGEX.test(parsed.hostname)) {
+      return 2;
+    }
+  } catch {
+    // Ignore malformed URLs during typing
+  }
+  return 3;
+}
+
+function resolveWorkbenchWireActivityName({
+  customName = '',
+  platform = '',
+  fallbackSite = '',
+  fallbackTitle = '',
+  defaultFallback = 'Browser Media',
+}: {
+  customName?: string;
+  platform?: ActivityPlatform;
+  fallbackSite?: string;
+  fallbackTitle?: string;
+  defaultFallback?: string;
+}): string {
+  const explicit = !platform ? customName.trim() : '';
+  if (explicit) return explicit.slice(0, 128);
+  if (platform && PLATFORM_WIRE_NAMES[platform]) {
+    return PLATFORM_WIRE_NAMES[platform];
+  }
+  const site = fallbackSite.trim();
+  if (site) return site.slice(0, 128);
+  const title = fallbackTitle.trim();
+  if (title) return title.slice(0, 128);
+  return defaultFallback;
+}
 
 function ToggleSwitch({
   checked,
@@ -506,6 +558,29 @@ function matchesWorkbenchPattern(rawUrlOrHost: string, rawPattern: string): bool
   return true;
 }
 
+function formatHostnameAsSiteName(rawHost: string): string {
+  const clean = String(rawHost || '')
+    .toLowerCase()
+    .replace(/^(?:www|m|tv|watch|play|stream|app|open|music|live|v\d+|ww\d+)\./i, '');
+  const parts = clean.split('.').filter(Boolean);
+  if (parts.length === 0) return '';
+  let main = parts[0];
+  if (
+    parts.length >= 3 &&
+    /^(?:co|com|org|net|ac|gov|edu)$/i.test(parts[parts.length - 2]) &&
+    parts[parts.length - 1].length === 2
+  ) {
+    main = parts[parts.length - 3];
+  } else if (parts.length >= 2) {
+    main = parts[parts.length - 2];
+  }
+  return main
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 function inferSiteNameFromUrl(rawUrl: string): string {
   if (!rawUrl) return '';
   let h = '';
@@ -532,7 +607,7 @@ function inferSiteNameFromUrl(rawUrl: string): string {
   if (/animepahe/i.test(h)) return 'AnimePahe';
   if (/(kickassanime|kaa\.)/i.test(h)) return 'KickAssAnime';
   if (/allanime/i.test(h)) return 'AllAnime';
-  return '';
+  return formatHostnameAsSiteName(h);
 }
 
 export default function RepresenceWorkbench({ files }: { files: ExtensionFileItem[] }) {
@@ -551,6 +626,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [episodeTitle, setEpisodeTitle] = useState('The Outside of Madness');
   const [autoActivityName, setAutoActivityName] = useState('');
   const [autoActivityPlatform, setAutoActivityPlatform] = useState<ActivityPlatform>('');
+  const [autoActivityType, setAutoActivityType] = useState<AutoActivityType>('auto');
   const [mediaCoverUrl, setMediaCoverUrl] = useState('');
   const [autoFetchedCoverUrl, setAutoFetchedCoverUrl] = useState('');
   const [fetchingCover, setFetchingCover] = useState(false);
@@ -576,7 +652,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   // Custom Presence state
   const [activityType, setActivityType] = useState<0 | 1 | 2 | 3 | 5>(3);
   const [streamUrl, setStreamUrl] = useState('https://www.twitch.tv/directory');
-  const [customName, setCustomName] = useState('Represence');
+  const [customName, setCustomName] = useState('');
   const [customPlatform, setCustomPlatform] = useState<ActivityPlatform>('');
   const [customDetails, setCustomDetails] = useState('Re:ZERO -Starting Life in Another World-');
   const [customDetailsUrl, setCustomDetailsUrl] = useState('');
@@ -605,8 +681,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [manuallyDisconnected, setManuallyDisconnected] = useState(false);
   const [showGatewayPacket, setShowGatewayPacket] = useState(false);
 
-  // Site filtering (All Sites | Whitelist | Blocklist) + Open Tabs + Home Tab Rules
-  const [domainMode, setDomainMode] = useState<'all' | 'allowlist' | 'blocklist'>('allowlist');
+  // Site filtering (UI Search Filter: All Sites | Whitelist | Blocklist + Detection Toggles)
+  const [siteFilter, setSiteFilter] = useState<'all' | 'allowlist' | 'blocklist'>('all');
+  const [detectAllSites, setDetectAllSites] = useState(false);
+  const [filterBlocklist, setFilterBlocklist] = useState(true);
   const [allowlistDomains, setAllowlistDomains] = useState<string[]>(DEFAULT_ALLOWLIST_DOMAINS);
   const [blocklistDomains, setBlocklistDomains] = useState<string[]>(DEFAULT_BLOCKLIST_DOMAINS);
   const [excludeHomeTabs, setExcludeHomeTabs] = useState(false);
@@ -620,6 +698,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [modalHomeRule, setModalHomeRule] = useState<'include' | 'exclude'>('include');
   const [customTitleSelector, setCustomTitleSelector] = useState('');
   const [customEpSelector, setCustomEpSelector] = useState('');
+  const [customEpTitleSelector, setCustomEpTitleSelector] = useState('');
   const [customCoverSelector, setCustomCoverSelector] = useState('');
 
   // Sync theme with prefers-color-scheme and <html>.dark class
@@ -716,7 +795,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
   const previewData: PresencePreviewData = useMemo(() => {
     if (mode === 'auto') {
-      const resolvedHeaderName = autoActivityName.trim() || detectedSiteName || 'Represence';
+      const resolvedHeaderName = autoActivityPlatform
+        ? ''
+        : autoActivityName.trim() || detectedSiteName || '';
       const safeCustomWatchUrl = /^https?:\/\//i.test(watchLinkUrl.trim())
         ? watchLinkUrl.trim()
         : '';
@@ -728,6 +809,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         : '';
       const effectiveWatchBtnLabel = watchButtonLabel.trim() || 'Watch Together';
 
+      const resolvedAutoType = resolveWorkbenchAutoActivityType(autoActivityType, mediaPageUrl);
+      const browseVerbText = resolvedAutoType === 2 ? 'listen to' : 'watch';
+
       if (isBrowsingSim && showBrowsingStatus) {
         return {
           mode: 'auto',
@@ -738,8 +822,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           details: 'Browsing catalog',
           detailsUrl: linkMediaTitle ? safeMediaPageUrl : '',
           state: detectedSiteName
-            ? `Looking for something to watch on ${detectedSiteName}`
-            : 'Looking for something to watch',
+            ? `Looking for something to ${browseVerbText} on ${detectedSiteName}`
+            : `Looking for something to ${browseVerbText}`,
           largeImageUrl: '',
           largeImageText: resolvedHeaderName,
           largeImageLinkUrl: '',
@@ -785,7 +869,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           : currentTime;
       return {
         mode: 'auto',
-        activityType: 3,
+        activityType: resolvedAutoType,
         streamUrl: '',
         activityName: resolvedHeaderName,
         activityPlatform: autoActivityPlatform,
@@ -816,7 +900,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       mode: 'custom',
       activityType,
       streamUrl,
-      activityName: customName || 'Represence',
+      activityName: customPlatform ? '' : customName.trim(),
       activityPlatform: customPlatform,
       details: customDetails,
       detailsUrl: customDetailsUrl,
@@ -842,6 +926,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     mode,
     autoActivityName,
     autoActivityPlatform,
+    autoActivityType,
     detectedSiteName,
     isBrowsingSim,
     showBrowsingStatus,
@@ -912,11 +997,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       { label: previewData.button2Label.trim(), url: previewData.button2Url.trim() },
     ].filter((b) => b.label && b.url);
     const hasResolvedLarge = Boolean(previewData.largeImageUrl);
-    const effectiveAppId =
-      trimmedAppId || (hasResolvedLarge || (mode === 'auto' && btns.length > 0) ? '503557087041683458' : '');
+    const effectiveAppId = trimmedAppId;
+    const wireActivityName = resolveWorkbenchWireActivityName({
+      customName: previewData.activityName,
+      platform: previewData.activityPlatform,
+      fallbackSite: mode === 'auto' ? detectedSiteName : customState,
+      fallbackTitle: previewData.details,
+      defaultFallback: mode === 'auto' ? 'Browser Media' : 'Custom Status',
+    });
 
     const act: Record<string, unknown> = {
-      name: previewData.activityName || 'Represence',
+      name: wireActivityName,
       type: previewData.activityType,
       ...(previewData.activityPlatform ? { platform: previewData.activityPlatform } : {}),
       ...(effectiveAppId ? { application_id: effectiveAppId } : {}),
@@ -959,16 +1050,18 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           : { start: now - customElapsedSec * 1000 };
     }
 
-    if (hasResolvedLarge || (trimmedAppId && previewData.smallImageUrl)) {
+    const hasLargeAsset = Boolean(effectiveAppId && hasResolvedLarge);
+    const hasSmallAsset = Boolean(effectiveAppId && previewData.smallImageUrl);
+    if (hasLargeAsset || hasSmallAsset) {
       act.assets = {
-        ...(previewData.largeImageUrl
+        ...(hasLargeAsset
           ? {
               large_image: 'mp:external/resolved-proxy-hash/https/...',
               large_text: previewData.largeImageText || undefined,
               ...(safeLargeLinkUrl ? { large_url: safeLargeLinkUrl } : {}),
             }
           : {}),
-        ...(previewData.smallImageUrl && (trimmedAppId || hasResolvedLarge)
+        ...(hasSmallAsset
           ? {
               small_image: 'mp:external/resolved-badge-hash/https/...',
               small_text: previewData.smallImageText || undefined,
@@ -996,6 +1089,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     isBrowsingSim,
     showBrowsingStatus,
     previewData,
+    detectedSiteName,
+    customState,
     appIdInput,
     pausedTimestampMode,
     pausedElapsedSec,
@@ -1020,7 +1115,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     setMode('custom');
     setActivityType(preset.data.activityType);
     setStreamUrl(preset.data.streamUrl);
-    setCustomName(preset.data.activityName);
+    setCustomName(preset.data.platform ? '' : preset.data.activityName);
     setCustomPlatform(preset.data.platform);
     setCustomDetails(preset.data.details);
     setCustomDetailsUrl(preset.data.detailsUrl || '');
@@ -1141,10 +1236,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       .filter((d) => !q || d.toLowerCase().includes(q))
       .map((domain) => ({ domain, list: 'allowlist' as const }));
 
-    if (domainMode === 'allowlist') return allowItems;
-    if (domainMode === 'blocklist') return blockItems;
+    if (siteFilter === 'allowlist') return allowItems;
+    if (siteFilter === 'blocklist') return blockItems;
     return [...blockItems, ...allowItems];
-  }, [domainMode, domainSearch, allowlistDomains, blocklistDomains]);
+  }, [siteFilter, domainSearch, allowlistDomains, blocklistDomains]);
 
   const cycleTheme = () => {
     const order: ThemeSetting[] = ['system', 'light', 'dark'];
@@ -1376,10 +1471,15 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           </span>
                           <input
                             type="text"
-                            value={autoActivityName}
+                            value={autoActivityPlatform ? '' : autoActivityName}
+                            disabled={Boolean(autoActivityPlatform)}
                             onChange={(e) => setAutoActivityName(e.target.value)}
-                            placeholder="Auto (Site name)"
-                            className={inputClass}
+                            placeholder={
+                              autoActivityPlatform
+                                ? 'Disabled when platform badge is set'
+                                : 'Auto-detect site name (or leave blank)'
+                            }
+                            className={`${inputClass} disabled:opacity-55 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-zinc-900`}
                           />
                         </label>
                         <div className="space-y-1.5">
@@ -1393,9 +1493,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               value: opt.value,
                               label: opt.label,
                             }))}
-                            onChange={(nextVal) =>
-                              setAutoActivityPlatform(nextVal as ActivityPlatform)
-                            }
+                            onChange={(nextVal) => {
+                              const nextPlatform = nextVal as ActivityPlatform;
+                              setAutoActivityPlatform(nextPlatform);
+                              if (nextPlatform) {
+                                setAutoActivityName('');
+                              }
+                            }}
                           />
                         </div>
 
@@ -1452,7 +1556,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </label>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-4">
                         <label className="block space-y-1.5">
                           <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
                             Watch Link
@@ -1464,23 +1568,40 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             className="w-full h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
                           />
                         </label>
-                        <div className="space-y-1.5">
-                          <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                            When Video Is Paused
-                          </span>
-                          <CustomSelect
-                            ariaLabel="When Video Is Paused"
-                            value={pausedTimestampMode}
-                            options={[
-                              { value: 'hide', label: 'Hide timestamps completely' },
-                              { value: 'line2', label: 'Show timestamp on Line 2' },
-                              { value: 'discord', label: 'Show Discord timestamp' },
-                            ]}
-                            onChange={(nextVal) => {
-                              setPausedElapsedSec(0);
-                              setPausedTimestampMode(nextVal as PausedTimestampMode);
-                            }}
-                          />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                              Auto Activity Type
+                            </span>
+                            <CustomSelect
+                              ariaLabel="Auto Activity Type"
+                              value={autoActivityType}
+                              options={[
+                                { value: 'auto', label: 'Auto (Detect Video / Audio)' },
+                                { value: 'watching', label: 'Always Watching' },
+                                { value: 'listening', label: 'Always Listening to' },
+                              ]}
+                              onChange={(nextVal) => setAutoActivityType(nextVal as AutoActivityType)}
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                              When Video Is Paused
+                            </span>
+                            <CustomSelect
+                              ariaLabel="When Video Is Paused"
+                              value={pausedTimestampMode}
+                              options={[
+                                { value: 'hide', label: 'Hide timestamps completely' },
+                                { value: 'line2', label: 'Show timestamp on Line 2' },
+                                { value: 'discord', label: 'Show Discord timestamp' },
+                              ]}
+                              onChange={(nextVal) => {
+                                setPausedElapsedSec(0);
+                                setPausedTimestampMode(nextVal as PausedTimestampMode);
+                              }}
+                            />
+                          </div>
                         </div>
                       </div>
 
@@ -1583,9 +1704,15 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           </span>
                           <input
                             type="text"
-                            value={customName}
+                            value={customPlatform ? '' : customName}
+                            disabled={Boolean(customPlatform)}
                             onChange={(e) => setCustomName(e.target.value)}
-                            className={inputClass}
+                            placeholder={
+                              customPlatform
+                                ? 'Disabled when platform badge is set'
+                                : 'Optional (leave blank for none)'
+                            }
+                            className={`${inputClass} disabled:opacity-55 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-zinc-900`}
                           />
                         </label>
 
@@ -1600,9 +1727,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               value: opt.value,
                               label: opt.label,
                             }))}
-                            onChange={(nextVal) =>
-                              setCustomPlatform(nextVal as ActivityPlatform)
-                            }
+                            onChange={(nextVal) => {
+                              const nextPlatform = nextVal as ActivityPlatform;
+                              setCustomPlatform(nextPlatform);
+                              if (nextPlatform) {
+                                setCustomName('');
+                              }
+                            }}
                           />
                         </div>
                       </div>
@@ -1917,7 +2048,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           ? mode === 'auto'
                             ? isBrowsingSim && showBrowsingStatus
                               ? 'Browsing catalog'
-                              : `Watching: ${mediaTitle}`
+                              : `${previewData.activityType === 2 ? 'Listening' : 'Watching'}: ${mediaTitle}`
                             : 'Connected'
                           : 'Disconnected'}
                       </span>
@@ -1951,11 +2082,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     <div className="p-3 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
                         <span className="font-semibold text-slate-700 dark:text-zinc-200 truncate">
-                          {`${
-                            previewData.isBrowsing
+                          {(() => {
+                            const verb = previewData.isBrowsing
                               ? 'Playing'
-                              : WORKBENCH_TYPE_VERBS[previewData.activityType] || 'Watching'
-                          } ${previewData.activityName || 'Represence'}`}
+                              : WORKBENCH_TYPE_VERBS[previewData.activityType] || 'Watching';
+                            return previewData.activityName
+                              ? `${verb} ${previewData.activityName}`
+                              : verb;
+                          })()}
                         </span>
                         <span className="font-mono tabular-nums shrink-0">
                           {isBrowsingSim && showBrowsingStatus
@@ -2128,40 +2262,64 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-6 bg-white dark:bg-zinc-900 space-y-5">
                     <div className="space-y-4">
                       <div className="space-y-3">
-                        <div>
-                          <h1 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
-                            Site Access &amp; Filtering
-                          </h1>
-                          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                            {domainMode === 'all'
-                              ? 'All Sites active — Detection runs on every site except entries in the Blocklist.'
-                              : domainMode === 'allowlist'
-                              ? 'Whitelist active — Detection runs only on websites matching the Whitelist below.'
-                              : 'Blocklist active — Detection runs across all sites except entries in the Blocklist below.'}
-                          </p>
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h1 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+                              Site Access &amp; Filtering
+                            </h1>
+                            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                              {detectAllSites
+                                ? filterBlocklist
+                                  ? 'Detect All Sites is ON — detection runs on every site except entries in Blocklist.'
+                                  : 'Detect All Sites is ON — detection runs on every site (Blocklist filtering is off).'
+                                : filterBlocklist
+                                ? 'Whitelist active (All Sites OFF) — detection runs only on Whitelist entries (excluding Blocklist).'
+                                : 'Whitelist active (All Sites OFF) — detection runs only on Whitelist entries (Blocklist filtering is off).'}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            aria-pressed={detectAllSites}
+                            onClick={() => setDetectAllSites((v) => !v)}
+                            className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors shrink-0 ${
+                              detectAllSites
+                                ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 border-zinc-900 dark:border-zinc-100'
+                                : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                            }`}
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                detectAllSites
+                                  ? 'bg-emerald-500'
+                                  : 'bg-slate-400 dark:bg-zinc-500'
+                              }`}
+                            />
+                            <span>{detectAllSites ? 'All Sites: ON' : 'All Sites: OFF'}</span>
+                          </button>
                         </div>
 
-                        {/* Strict Tab Order: All Sites | Whitelist | Blocklist */}
+                        {/* List Filter Pills Only: All Sites | Whitelist | Blocklist */}
                         <div className="flex items-center gap-1.5">
-                          {(['all', 'allowlist', 'blocklist'] as const).map((dm) => (
+                          {(['all', 'allowlist', 'blocklist'] as const).map((sf) => (
                             <button
-                              key={dm}
+                              key={sf}
                               type="button"
                               onClick={() => {
-                                setDomainMode(dm);
-                                if (dm === 'allowlist' || dm === 'blocklist') {
-                                  setModalSiteTarget(dm);
+                                setSiteFilter(sf);
+                                if (sf === 'allowlist' || sf === 'blocklist') {
+                                  setModalSiteTarget(sf);
                                 }
                               }}
                               className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
-                                domainMode === dm
+                                siteFilter === sf
                                   ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 border-zinc-900 dark:border-zinc-100'
                                   : 'bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800'
                               }`}
                             >
-                              {dm === 'all'
+                              {sf === 'all'
                                 ? 'All Sites'
-                                : dm === 'allowlist'
+                                : sf === 'allowlist'
                                 ? 'Whitelist'
                                 : 'Blocklist'}
                             </button>
@@ -2184,7 +2342,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         <button
                           type="button"
                           onClick={() => {
-                            setModalSiteTarget(domainMode === 'blocklist' ? 'blocklist' : 'allowlist');
+                            setModalSiteTarget(siteFilter === 'blocklist' ? 'blocklist' : 'allowlist');
                             setModalHomeRule('include');
                             setSelectedModalTabIds([]);
                             setAddSiteModalOpen(true);
@@ -2196,11 +2354,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </button>
                       </div>
 
-                      <div className="pt-1">
+                      <div className="pt-1 flex flex-wrap items-center gap-x-6 gap-y-2.5">
                         <ToggleSwitch
                           label="Exclude home tabs across all sites"
                           checked={excludeHomeTabs}
                           onChange={setExcludeHomeTabs}
+                          compact
+                        />
+                        <ToggleSwitch
+                          label="Filter Blocklist out"
+                          checked={filterBlocklist}
+                          onChange={setFilterBlocklist}
                           compact
                         />
                       </div>
@@ -2209,9 +2373,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         <div className="p-4 text-center text-xs text-slate-500 dark:text-zinc-400 bg-slate-50 dark:bg-zinc-950/60 border border-dashed border-slate-300 dark:border-zinc-800 rounded-lg">
                           {domainSearch.trim()
                             ? 'No site rules match your search.'
-                            : domainMode === 'blocklist'
+                            : siteFilter === 'blocklist'
                             ? 'No websites in your Blocklist.'
-                            : domainMode === 'allowlist'
+                            : siteFilter === 'allowlist'
                             ? 'No websites in your Whitelist.'
                             : 'No site rules configured yet.'}
                         </div>
@@ -2232,13 +2396,19 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                   <span
                                     className={`text-[11px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap ${
                                       list === 'blocklist'
-                                        ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900'
-                                        : domainMode === 'allowlist'
+                                        ? filterBlocklist
+                                          ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900'
+                                          : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-zinc-700'
+                                        : !detectAllSites
                                         ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
                                         : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700'
                                     }`}
                                   >
-                                    {list === 'blocklist' ? 'Blocklist' : 'Whitelist'}
+                                    {list === 'blocklist'
+                                      ? filterBlocklist
+                                        ? 'Blocklist'
+                                        : 'Blocklist (Inactive)'
+                                      : 'Whitelist'}
                                   </span>
                                 </div>
 
@@ -2289,7 +2459,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
                         Custom Element Selectors (Optional)
                       </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <input
                           type="text"
                           value={customTitleSelector}
@@ -2302,6 +2472,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           value={customEpSelector}
                           onChange={(e) => setCustomEpSelector(e.target.value)}
                           placeholder="Episode CSS selector"
+                          className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                        />
+                        <input
+                          type="text"
+                          value={customEpTitleSelector}
+                          onChange={(e) => setCustomEpTitleSelector(e.target.value)}
+                          placeholder="Episode name CSS selector"
                           className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
                         />
                         <input
@@ -2450,9 +2627,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         type="text"
                         value={appIdInput}
                         onChange={(e) => setAppIdInput(e.target.value)}
-                        placeholder="Optional custom Application ID"
+                        placeholder="Discord App ID (for artwork & buttons)"
                         className="w-full h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
                       />
+                      <span className="block text-[11px] text-slate-500 dark:text-zinc-400">
+                        Required by Discord to render external cover artwork and clickable Watch buttons.
+                      </span>
                     </label>
 
                     <div className="space-y-1.5">

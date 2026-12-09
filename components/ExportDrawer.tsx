@@ -39,6 +39,9 @@ export default function ExportDrawer({
   const [syncMsg, setSyncMsg] = useState('');
   const [syncError, setSyncError] = useState('');
   const [packagingCws, setPackagingCws] = useState(false);
+  const [legalAgreed, setLegalAgreed] = useState(false);
+  const [legalDocOpen, setLegalDocOpen] = useState(false);
+  const [legalDocTab, setLegalDocTab] = useState<'tos' | 'privacy'>('tos');
 
   useEffect(() => {
     getSavedDirectoryHandle().then((h) => {
@@ -47,6 +50,10 @@ export default function ExportDrawer({
   }, []);
 
   const handleSyncToFolder = async (chooseNewFolder = false) => {
+    if (!legalAgreed) {
+      setSyncError('Please agree to the Terms of Service and Privacy Policy before syncing.');
+      return;
+    }
     setSyncError('');
     setSyncMsg('');
     setSyncing(true);
@@ -74,6 +81,7 @@ export default function ExportDrawer({
   };
 
   const handleDownloadCws = async () => {
+    if (!legalAgreed) return;
     setPackagingCws(true);
     try {
       await downloadChromeWebStoreZip(files);
@@ -115,9 +123,16 @@ export default function ExportDrawer({
               <div className="flex items-center gap-2.5 shrink-0">
                 <button
                   type="button"
-                  onClick={onDownloadZip}
-                  disabled={downloadingZip}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-60 transition-colors whitespace-nowrap"
+                  onClick={() => {
+                    if (legalAgreed) void onDownloadZip();
+                  }}
+                  disabled={downloadingZip || !legalAgreed}
+                  title={
+                    legalAgreed
+                      ? 'Download unpacked Represence extension bundle'
+                      : 'Agree to the Terms of Service & Privacy Policy below first'
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{downloadingZip ? 'Packaging...' : 'Download .zip'}</span>
@@ -154,6 +169,120 @@ export default function ExportDrawer({
               ))}
             </div>
 
+            <div className="px-6 py-3 border-b border-slate-200 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-950/80 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2.5 text-xs font-medium text-slate-800 dark:text-zinc-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={legalAgreed}
+                    onChange={(e) => {
+                      setLegalAgreed(e.target.checked);
+                      if (e.target.checked && syncError.includes('Terms of Service')) {
+                        setSyncError('');
+                      }
+                    }}
+                    className="w-4 h-4 rounded border-slate-300 dark:border-zinc-600 accent-zinc-900 dark:accent-zinc-100 cursor-pointer"
+                  />
+                  <span>
+                    I have read and agree to the Represence{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLegalDocTab('tos');
+                        setLegalDocOpen(true);
+                      }}
+                      className="underline font-semibold text-indigo-600 dark:text-indigo-400"
+                    >
+                      Terms of Service
+                    </button>{' '}
+                    and{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLegalDocTab('privacy');
+                        setLegalDocOpen(true);
+                      }}
+                      className="underline font-semibold text-indigo-600 dark:text-indigo-400"
+                    >
+                      Privacy Policy
+                    </button>
+                    .
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setLegalDocOpen((prev) => !prev)}
+                  className="text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 underline"
+                >
+                  {legalDocOpen ? 'Hide Terms & Privacy' : 'Read Terms & Privacy'}
+                </button>
+              </div>
+
+              {legalDocOpen && (
+                <div className="border border-slate-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-900 p-3.5 space-y-2.5 text-xs text-slate-600 dark:text-zinc-300">
+                  <div className="flex items-center gap-1.5 border-b border-slate-200 dark:border-zinc-800 pb-2">
+                    <button
+                      type="button"
+                      onClick={() => setLegalDocTab('tos')}
+                      className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                        legalDocTab === 'tos'
+                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950'
+                          : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                      }`}
+                    >
+                      Terms of Service
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLegalDocTab('privacy')}
+                      className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                        legalDocTab === 'privacy'
+                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950'
+                          : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                      }`}
+                    >
+                      Privacy Policy
+                    </button>
+                  </div>
+
+                  {legalDocTab === 'tos' ? (
+                    <div className="space-y-1.5 leading-relaxed max-h-40 overflow-y-auto pr-1">
+                      <p className="font-semibold text-slate-900 dark:text-zinc-100">
+                        GNU AGPLv3 Open-Source Software · Provided &ldquo;AS IS&rdquo;
+                      </p>
+                      <p>
+                        Represence runs strictly inside your browser under the GNU Affero General Public License v3 (GNU AGPLv3) with no warranty or SLA. Connecting your Discord session over Gateway v10 or visiting third-party streaming sites is at your direction and subject to those services&apos; terms.
+                      </p>
+                      <p>
+                        Do not distribute modified copies without honoring GNU AGPLv3 source-disclosure terms. Questions:{' '}
+                        <a href="mailto:contact.brcsh@gmail.com" className="underline text-indigo-600 dark:text-indigo-400">
+                          contact.brcsh@gmail.com
+                        </a>
+                        .
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 leading-relaxed max-h-40 overflow-y-auto pr-1">
+                      <p className="font-semibold text-slate-900 dark:text-zinc-100">
+                        Zero Telemetry · Local 256-bit AES-GCM Encryption
+                      </p>
+                      <p>
+                        Represence operates no developer servers, analytics, or telemetry. Your optional Discord session token is encrypted locally with Web Crypto AES-GCM and stored in IndexedDB/Chrome storage alongside your Site Access Rules and Watch Together settings.
+                      </p>
+                      <p>
+                        Direct browser requests go only to Discord Gateway/API (strip-cleaned Watch URLs), AniList GraphQL (anime artwork lookup), and GitHub Releases (updates). Contact:{' '}
+                        <a href="mailto:contact.brcsh@gmail.com" className="underline text-indigo-600 dark:text-indigo-400">
+                          contact.brcsh@gmail.com
+                        </a>
+                        .
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               {section === 'install' && (
                 <div className="space-y-5">
@@ -179,8 +308,13 @@ export default function ExportDrawer({
                           <button
                             type="button"
                             onClick={() => handleSyncToFolder(false)}
-                            disabled={syncing}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-60 transition-colors"
+                            disabled={syncing || !legalAgreed}
+                            title={
+                              legalAgreed
+                                ? 'Sync bundle to your local folder'
+                                : 'Agree to the Terms of Service & Privacy Policy above first'
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                           >
                             {syncing ? (
                               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -200,8 +334,8 @@ export default function ExportDrawer({
                             <button
                               type="button"
                               onClick={() => handleSyncToFolder(true)}
-                              disabled={syncing}
-                              className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                              disabled={syncing || !legalAgreed}
+                              className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                             >
                               Change Folder
                             </button>
@@ -256,8 +390,13 @@ export default function ExportDrawer({
                         <button
                           type="button"
                           onClick={handleDownloadCws}
-                          disabled={packagingCws}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-100 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 disabled:opacity-60 transition-colors whitespace-nowrap"
+                          disabled={packagingCws || !legalAgreed}
+                          title={
+                            legalAgreed
+                              ? 'Download Chrome Web Store archive'
+                              : 'Agree to the Terms of Service & Privacy Policy above first'
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-100 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
                         >
                           <Package className="w-3.5 h-3.5" />
                           <span>{packagingCws ? 'Packaging...' : 'Download Web Store .zip'}</span>

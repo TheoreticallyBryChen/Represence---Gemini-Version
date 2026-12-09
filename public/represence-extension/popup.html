@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Represence</title>
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg" />
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
@@ -26,6 +27,21 @@
         <button id="openOptionsBtn" class="btn-ghost" title="Open Settings">Settings</button>
       </div>
     </header>
+
+    <section id="popupConsentGate" class="consent-gate" aria-label="Terms of Service and Privacy Policy Consent" hidden>
+      <div class="consent-gate-title">Accept Terms &amp; Privacy to Enable</div>
+      <p class="consent-gate-desc">
+        Represence runs locally with zero telemetry. Review and agree to the Terms of Service and Privacy Policy before scanning tabs or connecting Discord.
+      </p>
+      <label class="consent-check-row">
+        <input id="popupConsentCheck" type="checkbox" class="consent-check" />
+        <span>I agree to the Terms of Service and Privacy Policy.</span>
+      </label>
+      <div class="consent-gate-actions">
+        <button id="popupReadLegalBtn" class="btn-secondary" type="button">Read TOS &amp; Privacy</button>
+        <button id="popupAcceptLegalBtn" class="btn-primary" type="button" disabled>Agree &amp; Enable</button>
+      </div>
+    </section>
 
     <div class="segmented" role="tablist" aria-label="Presence Mode">
       <button id="modeAutoBtn" class="seg-btn active" role="tab" aria-selected="true">Auto Presence</button>
@@ -135,10 +151,29 @@
       <button id="disconnectClearBtn" class="btn-danger-outline">Disconnect / Clear</button>
     </footer>
 
+    <div class="popup-meta-bar">
+      <span id="popupVersionLabel" class="helper-text mono">v1.0.0</span>
+      <div class="popup-meta-actions">
+        <a
+          id="popupFundingLink"
+          class="link-btn"
+          href="https://buymeacoffee.com/theoreticallybrychen"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Support Represence on Buy Me a Coffee"
+        >Support</a>
+        <span class="meta-dot" aria-hidden="true">·</span>
+        <button id="popupVersionsToggleBtn" class="link-btn" type="button">Versions &amp; Updates</button>
+      </div>
+    </div>
+
     <div id="updateBanner" class="update-banner" hidden>
-      <div class="update-banner-meta">
-        <div id="updateBannerText" class="update-banner-title">Update available</div>
-        <div id="updateBannerSub" class="update-banner-sub">Choose a version to install while keeping saved settings.</div>
+      <div class="update-banner-head">
+        <div class="update-banner-meta">
+          <div id="updateBannerText" class="update-banner-title">Extension Versions</div>
+          <div id="updateBannerSub" class="update-banner-sub">Choose a version to install while keeping saved settings.</div>
+        </div>
+        <button id="closeUpdateBannerBtn" class="link-btn" type="button" aria-label="Hide versions panel">Hide</button>
       </div>
       <div class="update-banner-controls">
         <select id="popupUpdateVersionSelect" class="select-input" aria-label="Target version"></select>

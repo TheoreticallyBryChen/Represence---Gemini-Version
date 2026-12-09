@@ -106,7 +106,7 @@ export default function IconExporter() {
 
       <div className="border border-slate-200 dark:border-zinc-800 rounded-xl overflow-hidden bg-white dark:bg-zinc-900">
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 dark:border-zinc-800">
-          <span className="text-xs font-mono font-semibold text-slate-900 dark:text-zinc-100">icons/icon.svg</span>
+          <span className="text-xs font-mono font-semibold text-slate-900 dark:text-zinc-100">represence-logo.svg</span>
           <button
             type="button"
             onClick={handleCopySvg}

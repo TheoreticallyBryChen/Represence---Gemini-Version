@@ -8,7 +8,6 @@ const KEEPALIVE_ALARM = 'represence-gateway-keepalive';
 const AUTO_LINK_ALARM = 'represence-autolink-poll';
 const UPDATE_CHECK_ALARM = 'represence-auto-update';
 const DEFAULT_APP_ID = '';
-const ASSET_RELAY_APP_ID = '503557087041683458';
 const GITHUB_OWNER = 'TheoreticallyBryChen';
 const GITHUB_REPO = 'Represence---Gemini-Version';
 const GITHUB_BRANCH = 'main';
@@ -20,8 +19,20 @@ const KEYSTORE_KEY_ID = 'token-aes-gcm-v1';
 const LEGACY_KEYSTORE_KEY_ID = 'master-aes-gcm-key';
 
 const ALLOWED_PLATFORMS = new Set(['', 'ps5', 'ps4', 'xbox']);
+const ALLOWED_AUTO_ACTIVITY_TYPES = new Set(['auto', 'watching', 'listening']);
 const ALLOWED_PAUSED_TS_MODES = new Set(['hide', 'line2', 'discord']);
 const ALLOWED_THEMES = new Set(['system', 'light', 'dark']);
+const LEGAL_CONSENT_VERSION = '2026-12-09';
+const PLATFORM_WIRE_NAMES = {
+  ps5: 'PlayStation 5',
+  ps4: 'PlayStation 4',
+  xbox: 'Xbox',
+};
+
+const ACTION_LOGO_PATH =
+  'M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z';
+
+let lastAppliedActionTheme = null;
 
 const DEFAULT_READABLE_BLOCKLIST = [
   'chrome://extensions*',
@@ -77,7 +88,7 @@ const LEGACY_TO_READABLE_MAP = {
 const DEFAULT_CUSTOM_PRESENCE = {
   type: 3, // 0=Playing, 1=Streaming, 2=Listening, 3=Watching, 5=Competing
   streamUrl: '',
-  name: 'Represence',
+  name: '',
   platform: '',
   details: 'Watching Media in Browser',
   detailsUrl: '',
@@ -97,6 +108,9 @@ const DEFAULT_CUSTOM_PRESENCE = {
 };
 
 const DEFAULT_SETTINGS = {
+  legalConsentAccepted: false,
+  legalConsentAt: 0,
+  legalConsentVersion: '',
   applicationId: DEFAULT_APP_ID,
   enabled: true,
   autoConnect: true,
@@ -108,6 +122,7 @@ const DEFAULT_SETTINGS = {
   showBrowsingStatus: false,
   theme: 'system', // 'system' | 'light' | 'dark'
   mode: 'auto', // 'auto' | 'custom'
+  autoActivityType: 'auto', // 'auto' | 'watching' | 'listening'
   autoActivityName: '',
   autoActivityPlatform: '',
   autoNameMigrated: true,
@@ -169,7 +184,9 @@ const DEFAULT_SETTINGS = {
   scraper: {
     seeded: true,
     patternFormatVersion: 3,
-    domainMode: 'allowlist', // 'all' | 'allowlist' | 'blocklist'
+    detectAllSites: false,
+    filterBlocklist: true,
+    domainMode: 'allowlist', // synced for backward compatibility: 'all' | 'allowlist'
     allowlistDomains: [...DEFAULT_READABLE_ALLOWLIST],
     blocklistDomains: [...DEFAULT_READABLE_BLOCKLIST],
     excludeHomeTabs: false,
@@ -575,11 +592,21 @@ async function getSettings() {
     ? storedScraper.excludeHomeDomains.map(normalizeReadablePattern).filter(Boolean)
     : [];
 
+  const hasDetectAllBool = typeof storedScraper.detectAllSites === 'boolean';
+  const hasFilterBlocklistBool = typeof storedScraper.filterBlocklist === 'boolean';
+  const detectAllSites = hasDetectAllBool
+    ? storedScraper.detectAllSites
+    : domainMode === 'all' || domainMode === 'blocklist';
+  const filterBlocklist = hasFilterBlocklistBool ? storedScraper.filterBlocklist : true;
+  domainMode = detectAllSites ? 'all' : 'allowlist';
+
   const normalizedScraper = {
     ...DEFAULT_SETTINGS.scraper,
     ...storedScraper,
     seeded: true,
     patternFormatVersion: 3,
+    detectAllSites,
+    filterBlocklist,
     domainMode,
     excludeHomeTabs: Boolean(storedScraper.excludeHomeTabs),
     excludeHomeDomains: Array.from(new Set(excludeHomeDomains)),
@@ -593,7 +620,13 @@ async function getSettings() {
     domains: Array.isArray(storedScraper.domains) ? storedScraper.domains : [],
   };
 
-  if (needsSeed || needsPatternUpgrade || needsDefaultBlocklistUpgrade) {
+  if (
+    needsSeed ||
+    needsPatternUpgrade ||
+    needsDefaultBlocklistUpgrade ||
+    !hasDetectAllBool ||
+    !hasFilterBlocklistBool
+  ) {
     chrome.storage.local.set({ scraper: normalizedScraper }).catch(() => {});
   }
 
@@ -614,9 +647,15 @@ async function getSettings() {
     : 'hide';
 
   const theme = ALLOWED_THEMES.has(stored.theme) ? stored.theme : 'system';
+  const autoActivityType = ALLOWED_AUTO_ACTIVITY_TYPES.has(stored.autoActivityType)
+    ? stored.autoActivityType
+    : 'auto';
   const autoActivityPlatform = ALLOWED_PLATFORMS.has(stored.autoActivityPlatform)
     ? stored.autoActivityPlatform
     : '';
+  if (autoActivityPlatform) {
+    resolvedAutoActivityName = '';
+  }
 
   const rawCustom = {
     ...DEFAULT_CUSTOM_PRESENCE,
@@ -624,6 +663,9 @@ async function getSettings() {
   };
   if (!ALLOWED_PLATFORMS.has(rawCustom.platform)) {
     rawCustom.platform = '';
+  }
+  if (rawCustom.platform) {
+    rawCustom.name = '';
   }
 
   const resolvedWatchButtonLabel =
@@ -634,9 +676,14 @@ async function getSettings() {
   return {
     ...DEFAULT_SETTINGS,
     ...stored,
+    legalConsentAccepted: Boolean(stored.legalConsentAccepted),
+    legalConsentAt: Number(stored.legalConsentAt || 0),
+    legalConsentVersion:
+      typeof stored.legalConsentVersion === 'string' ? stored.legalConsentVersion : '',
     token: resolvedToken,
     hasToken: Boolean(resolvedToken),
     autoNameMigrated: true,
+    autoActivityType,
     autoActivityName: resolvedAutoActivityName,
     autoActivityPlatform,
     pausedTimestampMode,
@@ -655,7 +702,7 @@ async function getSettings() {
   };
 }
 
-async function saveInitialDefaults() {
+async function saveInitialDefaults({ isFreshInstall = false } = {}) {
   const checkKeys = [
     ...Object.keys(DEFAULT_SETTINGS),
     'initialized',
@@ -672,13 +719,24 @@ async function saveInitialDefaults() {
       patch[k] = v;
     }
   }
+  const hasExistingToken = Boolean(
+    existing.token ||
+      existing.encryptedToken ||
+      existing.encryptedTokenV1 ||
+      existing.encryptedTokenLegacy
+  );
+  if (isFreshInstall) {
+    patch.legalConsentAccepted = false;
+    patch.legalConsentAt = 0;
+    patch.legalConsentVersion = '';
+  } else if (!('legalConsentAccepted' in existing) && (hasExistingToken || existing.initialized)) {
+    // Preserve active pre-consent installs on silent update while keeping fresh installs gated
+    patch.legalConsentAccepted = true;
+    patch.legalConsentAt = Date.now();
+    patch.legalConsentVersion = LEGAL_CONSENT_VERSION;
+  }
   if (!('hasToken' in existing)) {
-    patch.hasToken = Boolean(
-      existing.token ||
-        existing.encryptedToken ||
-        existing.encryptedTokenV1 ||
-        existing.encryptedTokenLegacy
-    );
+    patch.hasToken = hasExistingToken;
   }
   if (!existing.initialized) {
     patch.initialized = true;
@@ -716,6 +774,80 @@ function updateActionBadge(state) {
     // Ignore badge errors
   }
 }
+
+function buildActionIconImageData(isDark) {
+  if (typeof OffscreenCanvas !== 'function' || typeof Path2D !== 'function') {
+    return null;
+  }
+  const path = new Path2D(ACTION_LOGO_PATH);
+  const sizes = [16, 32, 48];
+  const imageData = {};
+  for (const size of sizes) {
+    const canvas = new OffscreenCanvas(size, size);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+    ctx.clearRect(0, 0, size, size);
+    const pad = size * 0.06;
+    const drawScale = (size - pad * 2) / 308;
+    const offsetX = (size - 267 * drawScale) / 2;
+    const offsetY = (size - 308 * drawScale) / 2;
+    ctx.save();
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(drawScale, drawScale);
+    const grad = ctx.createLinearGradient(-20.5282, 133.839, 267.472, 133.839);
+    if (isDark) {
+      grad.addColorStop(0, '#F4F4F5');
+      grad.addColorStop(1, '#D4D4D8');
+    } else {
+      grad.addColorStop(0, '#2A2A2A');
+      grad.addColorStop(1, '#000000');
+    }
+    ctx.fillStyle = grad;
+    ctx.fill(path);
+    ctx.restore();
+    imageData[size] = ctx.getImageData(0, 0, size, size);
+  }
+  return Object.keys(imageData).length > 0 ? imageData : null;
+}
+
+async function applyActionIconForTheme(isDark) {
+  const dark = Boolean(isDark);
+  if (lastAppliedActionTheme === dark) return;
+  try {
+    if (!chrome.action?.setIcon) return;
+    const imageData = buildActionIconImageData(dark);
+    if (!imageData) return;
+    await chrome.action.setIcon({ imageData });
+    lastAppliedActionTheme = dark;
+    chrome.storage.local.set({ chromePrefersDark: dark }).catch(() => {});
+  } catch {
+    // Ignore icon rendering failures
+  }
+}
+
+async function initActionIconFromStorage() {
+  try {
+    const { chromePrefersDark } = await chrome.storage.local.get(['chromePrefersDark']);
+    if (typeof chromePrefersDark === 'boolean') {
+      await applyActionIconForTheme(chromePrefersDark);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+async function ensureThemeSyncFromOffscreen() {
+  try {
+    const res = await sendToOffscreen({ type: 'OFFSCREEN_GET_THEME' }, 2);
+    if (typeof res?.isDark === 'boolean') {
+      await applyActionIconForTheme(res.isDark);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+initActionIconFromStorage().catch(() => {});
 
 function setStatus(patch) {
   gatewayStatus = { ...gatewayStatus, ...patch };
@@ -1313,6 +1445,14 @@ function handleGatewayClose(code, details = {}) {
 
 async function connectGateway({ resume = false, force = false } = {}) {
   const settings = await getSettings();
+  if (!settings.legalConsentAccepted) {
+    setStatus({
+      state: 'disconnected',
+      message: 'Accept Terms & Privacy to start',
+      user: null,
+    });
+    return;
+  }
   const token = (settings.token || '').trim();
 
   if (!token) {
@@ -1438,6 +1578,29 @@ function formatPlaybackClock(sec) {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
+function formatHostnameAsSiteName(rawHost) {
+  let clean = String(rawHost || '')
+    .toLowerCase()
+    .replace(/^(?:www|m|tv|watch|play|stream|app|open|music|live|v\d+|ww\d+)\./i, '');
+  const parts = clean.split('.').filter(Boolean);
+  if (parts.length === 0) return '';
+  let main = parts[0];
+  if (
+    parts.length >= 3 &&
+    /^(?:co|com|org|net|ac|gov|edu)$/i.test(parts[parts.length - 2]) &&
+    parts[parts.length - 1].length === 2
+  ) {
+    main = parts[parts.length - 3];
+  } else if (parts.length >= 2) {
+    main = parts[parts.length - 2];
+  }
+  return main
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 function inferSiteNameFromUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
   let h = '';
@@ -1464,7 +1627,75 @@ function inferSiteNameFromUrl(rawUrl) {
   if (/animepahe/i.test(h)) return 'AnimePahe';
   if (/(kickassanime|kaa\.)/i.test(h)) return 'KickAssAnime';
   if (/allanime/i.test(h)) return 'AllAnime';
-  return '';
+  return formatHostnameAsSiteName(h);
+}
+
+const ANIME_LIKELY_HOST_REGEX =
+  /(?:reanime|hianime|aniwatch|zoro\.to|kaido\.to|crunchyroll|animekai|anikai|miruro|9anime|aniwave|gogoanime|anitaku|animepahe|kickassanime|kaa\.|allanime|yugenanime|aniworld|anix|anilist|myanimelist|kitsu\.app|kitsu\.io|anidb|livechart|hidive|wakanim|anime-planet|animetosho|nyaa)/i;
+const ANIME_STRICT_KEYWORD_REGEX =
+  /\b(?:anime|ova|ona|crunchyroll|simulcast|anilist|myanimelist|eng\s*sub|sub\s*ita|ger\s*sub)\b|\/anime\//i;
+const NON_ANIME_GENERAL_HOST_REGEX =
+  /(?:youtube\.com|youtu\.be|twitch\.tv|netflix\.com|hulu\.com|primevideo\.com|amazon\.[a-z.]+|max\.com|hbomax\.com|disneyplus\.com|peacocktv\.com|paramountplus\.com|tv\.apple\.com|plex\.tv|udemy\.com|coursera\.org|edx\.org|khanacademy\.org|ted\.com|vimeo\.com|dailymotion\.com|kick\.com|rumble\.com|odysee\.com|nebula\.tv|floatplane\.com|dropout\.tv|patreon\.com|bbc\.co\.uk|bbc\.com|itv\.com|channel4\.com|viki\.com|iq\.com|wetv\.vip|viu\.com|tiktok\.com|instagram\.com|facebook\.com|reddit\.com|twitter\.com|x\.com|spotify\.com|soundcloud\.com|music\.youtube\.com|bandcamp\.com|deezer\.com|tidal\.com|audiomack\.com|mixcloud\.com|pandora\.com|bilibili\.tv)/i;
+
+function isAnimeLikelyMedia(media) {
+  if (!media || media.mediaType === 'audio') return false;
+  let host = '';
+  let pathname = '';
+  try {
+    if (media.pageUrl) {
+      const parsed = new URL(media.pageUrl);
+      host = parsed.hostname.toLowerCase();
+      pathname = parsed.pathname.toLowerCase();
+    }
+  } catch {
+    host = '';
+    pathname = '';
+  }
+
+  if (host && ANIME_LIKELY_HOST_REGEX.test(host)) {
+    return true;
+  }
+
+  const combinedText = `${media.title || ''} ${media.episodeTitle || ''} ${pathname} ${media.pageUrl || ''}`;
+  if (host && NON_ANIME_GENERAL_HOST_REGEX.test(host)) {
+    return ANIME_STRICT_KEYWORD_REGEX.test(combinedText);
+  }
+
+  if (ANIME_STRICT_KEYWORD_REGEX.test(combinedText)) {
+    return true;
+  }
+
+  return false;
+}
+
+function resolveWireActivityName({
+  customName = '',
+  platform = '',
+  fallbackSite = '',
+  fallbackTitle = '',
+  defaultFallback = 'Browser Media',
+} = {}) {
+  // Discord Gateway Op 3 enforces min_length: 1 on activity.name; keep UI inputs blank
+  // when unset or when platform badge is active, and resolve a safe non-empty wire name here.
+  const explicit = !platform && typeof customName === 'string' ? customName.trim() : '';
+  if (explicit) return truncateText(explicit, 128);
+  if (platform && PLATFORM_WIRE_NAMES[platform]) {
+    return PLATFORM_WIRE_NAMES[platform];
+  }
+  const site = typeof fallbackSite === 'string' ? fallbackSite.trim() : '';
+  if (site) return truncateText(site, 128);
+  const title = typeof fallbackTitle === 'string' ? fallbackTitle.trim() : '';
+  if (title) return truncateText(title, 128);
+  return defaultFallback;
+}
+
+function resolveAutoActivityType(settings, media) {
+  const modePref = ALLOWED_AUTO_ACTIVITY_TYPES.has(settings?.autoActivityType)
+    ? settings.autoActivityType
+    : 'auto';
+  if (modePref === 'listening') return 2;
+  if (modePref === 'watching') return 3;
+  return media?.mediaType === 'audio' ? 2 : 3;
 }
 
 async function buildAutoPresenceActivity(settings) {
@@ -1478,14 +1709,20 @@ async function buildAutoPresenceActivity(settings) {
   }
 
   const userAppId = (settings.applicationId || DEFAULT_APP_ID).trim();
-  const assetAppId = userAppId || ASSET_RELAY_APP_ID;
   const token = (settings.token || '').trim();
-  const customHeader = (settings.autoActivityName || '').trim();
-  const detectedSite = (media.siteName || inferSiteNameFromUrl(media.pageUrl) || '').trim();
-  const activityName = customHeader || detectedSite || 'Represence';
   const platform = ALLOWED_PLATFORMS.has(settings.autoActivityPlatform)
     ? settings.autoActivityPlatform
     : '';
+  const customHeader = (settings.autoActivityName || '').trim();
+  const detectedSite = (media.siteName || inferSiteNameFromUrl(media.pageUrl) || '').trim();
+  const wireActivityName = resolveWireActivityName({
+    customName: customHeader,
+    platform,
+    fallbackSite: detectedSite,
+    fallbackTitle: media.title || '',
+    defaultFallback: 'Browser Media',
+  });
+  const autoActivityType = resolveAutoActivityType(settings, media);
 
   const customWatchUrl = sanitizePublicUrl(settings.watchLinkUrl);
   const activeMediaUrl = sanitizePublicUrl(media.pageUrl);
@@ -1505,13 +1742,16 @@ async function buildAutoPresenceActivity(settings) {
       return null;
     }
 
+    const browseVerbText = autoActivityType === 2 ? 'listen to' : 'watch';
     const browseActivity = {
-      name: truncateText(activityName, 128),
+      name: wireActivityName,
       type: 0, // Non-watching browsing status
       details: 'Browsing catalog',
       ...(linkTitle && activeMediaUrl ? { details_url: activeMediaUrl } : {}),
       state: truncateText(
-        detectedSite ? `Looking for something to watch on ${detectedSite}` : 'Looking for something to watch',
+        detectedSite
+          ? `Looking for something to ${browseVerbText} on ${detectedSite}`
+          : `Looking for something to ${browseVerbText}`,
         128
       ),
     };
@@ -1572,8 +1812,8 @@ async function buildAutoPresenceActivity(settings) {
   }
 
   const activity = {
-    name: truncateText(activityName, 128),
-    type: 3, // Watching
+    name: wireActivityName,
+    type: autoActivityType, // Listening to (2) vs Watching (3)
     details: truncateText(media.title, 128),
     ...(linkTitle ? { details_url: resolvedWatchUrl } : {}),
     ...(stateLine ? { state: stateLine } : {}),
@@ -1629,9 +1869,10 @@ async function buildAutoPresenceActivity(settings) {
   }
   // When pausedMode is 'line2', omit activity.timestamps completely so only Line 2 shows the paused range.
 
-  // External cover art resolution
+  // External cover art resolution (AniList fallback restricted to anime content)
   let coverUrl = media.coverUrl || '';
-  if (settings.autoFetchCover !== false && isLowQualityOrGenericCover(coverUrl)) {
+  const allowAniListFallback = settings.autoFetchCover !== false && isAnimeLikelyMedia(media);
+  if (allowAniListFallback && isLowQualityOrGenericCover(coverUrl)) {
     const fetchedCover = await fetchMediaCoverFromAniList(media.title);
     if (fetchedCover) {
       coverUrl = fetchedCover;
@@ -1642,12 +1883,12 @@ async function buildAutoPresenceActivity(settings) {
   }
 
   let resolvedLarge = undefined;
-  if (coverUrl && assetAppId) {
-    resolvedLarge = await resolveExternalAsset(coverUrl, assetAppId, token);
-    if (!resolvedLarge && settings.autoFetchCover !== false) {
+  if (coverUrl && userAppId) {
+    resolvedLarge = await resolveExternalAsset(coverUrl, userAppId, token);
+    if (!resolvedLarge && allowAniListFallback) {
       const fallbackCover = await fetchMediaCoverFromAniList(media.title);
       if (fallbackCover && fallbackCover !== coverUrl) {
-        resolvedLarge = await resolveExternalAsset(fallbackCover, assetAppId, token);
+        resolvedLarge = await resolveExternalAsset(fallbackCover, userAppId, token);
         if (resolvedLarge) {
           coverUrl = fallbackCover;
           media.coverUrl = fallbackCover;
@@ -1658,13 +1899,11 @@ async function buildAutoPresenceActivity(settings) {
     }
   }
 
-  const effectiveAppId =
-    userAppId || (resolvedLarge || showWatchBtn ? ASSET_RELAY_APP_ID : '');
-  if (effectiveAppId) {
-    activity.application_id = effectiveAppId;
+  if (userAppId) {
+    activity.application_id = userAppId;
   }
 
-  if (effectiveAppId && resolvedLarge) {
+  if (userAppId && resolvedLarge) {
     activity.assets = {
       large_image: resolvedLarge,
       large_text: truncateText(media.title, 128),
@@ -1672,7 +1911,7 @@ async function buildAutoPresenceActivity(settings) {
     };
   }
 
-  if (effectiveAppId && showWatchBtn) {
+  if (userAppId && showWatchBtn) {
     activity.buttons = [watchBtnLabel];
     activity.metadata = {
       button_urls: [resolvedWatchUrl],
@@ -1685,17 +1924,26 @@ async function buildAutoPresenceActivity(settings) {
 async function buildCustomActivity(settings) {
   const custom = settings.customPresence || DEFAULT_CUSTOM_PRESENCE;
   const userAppId = (settings.applicationId || DEFAULT_APP_ID).trim();
-  const assetAppId = userAppId || ASSET_RELAY_APP_ID;
   const token = (settings.token || '').trim();
   const type = Number(custom.type ?? 3);
 
+  const platform =
+    custom.platform && ALLOWED_PLATFORMS.has(custom.platform) ? custom.platform : '';
+  const wireName = resolveWireActivityName({
+    customName: custom.name,
+    platform,
+    fallbackSite: custom.state,
+    fallbackTitle: custom.details,
+    defaultFallback: 'Custom Status',
+  });
+
   const activity = {
-    name: truncateText(custom.name || 'Represence', 128),
+    name: wireName,
     type: [0, 1, 2, 3, 5].includes(type) ? type : 3,
   };
 
-  if (custom.platform && ALLOWED_PLATFORMS.has(custom.platform)) {
-    activity.platform = custom.platform;
+  if (platform) {
+    activity.platform = platform;
   }
 
   if (type === 1) {
@@ -1730,17 +1978,16 @@ async function buildCustomActivity(settings) {
   }
 
   let resolvedLarge = undefined;
-  if (custom.largeImageUrl?.trim() && assetAppId) {
-    resolvedLarge = await resolveExternalAsset(custom.largeImageUrl, assetAppId, token);
+  if (custom.largeImageUrl?.trim() && userAppId) {
+    resolvedLarge = await resolveExternalAsset(custom.largeImageUrl, userAppId, token);
   }
   let resolvedSmall = undefined;
-  if (custom.smallImageUrl?.trim() && assetAppId && (userAppId || resolvedLarge)) {
-    resolvedSmall = await resolveExternalAsset(custom.smallImageUrl, assetAppId, token);
+  if (custom.smallImageUrl?.trim() && userAppId) {
+    resolvedSmall = await resolveExternalAsset(custom.smallImageUrl, userAppId, token);
   }
 
-  const effectiveAppId = userAppId || (resolvedLarge ? ASSET_RELAY_APP_ID : '');
-  if (effectiveAppId) {
-    activity.application_id = effectiveAppId;
+  if (userAppId) {
+    activity.application_id = userAppId;
 
     const assets = {};
     const safeLargeLinkUrl = sanitizePublicUrl(custom.largeImageLinkUrl);
@@ -1787,7 +2034,7 @@ async function buildCustomActivity(settings) {
 async function syncPresence({ force = false } = {}) {
   const settings = await getSettings();
 
-  if (!settings.enabled || !settings.token) {
+  if (!settings.legalConsentAccepted || !settings.enabled || !settings.token) {
     if (wsReadyState === WebSocket.OPEN) {
       sendPresencePayload([]);
     }
@@ -1960,12 +2207,16 @@ function isTabUrlAllowed(rawUrl, scraper) {
   if (!rawUrl || typeof rawUrl !== 'string') return true;
   if (!/^https?:\/\//i.test(rawUrl)) return false;
 
-  const mode = scraper?.domainMode || 'allowlist';
+  const filterBlocklist = scraper?.filterBlocklist !== false;
+  const detectAllSites =
+    typeof scraper?.detectAllSites === 'boolean'
+      ? scraper.detectAllSites
+      : scraper?.domainMode === 'all' || scraper?.domainMode === 'blocklist';
   const allowList = (scraper?.allowlistDomains || scraper?.domains || []).filter(Boolean);
   const blockList = (scraper?.blocklistDomains || []).filter(Boolean);
   const excludeHomeDomains = (scraper?.excludeHomeDomains || []).filter(Boolean);
 
-  if (blockList.some((p) => matchesDomainPattern(rawUrl, p))) {
+  if (filterBlocklist && blockList.some((p) => matchesDomainPattern(rawUrl, p))) {
     return false;
   }
 
@@ -1978,10 +2229,10 @@ function isTabUrlAllowed(rawUrl, scraper) {
     }
   }
 
-  if (mode === 'allowlist') {
-    return allowList.some((p) => matchesDomainPattern(rawUrl, p));
+  if (detectAllSites) {
+    return true;
   }
-  return true;
+  return allowList.some((p) => matchesDomainPattern(rawUrl, p));
 }
 
 async function scanTabMedia(tabId, urlHint = '') {
@@ -2025,26 +2276,52 @@ function resetRuntimeMediaState() {
   setStatus({ activeMedia: null });
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
-  await saveInitialDefaults();
+chrome.runtime.onInstalled.addListener(async (details) => {
+  const isFreshInstall = details?.reason === 'install';
+  await saveInitialDefaults({ isFreshInstall });
+  await initActionIconFromStorage();
   resetRuntimeMediaState();
   const settings = await getSettings();
-  await scanOpenTabs();
   chrome.alarms.create(UPDATE_CHECK_ALARM, { periodInMinutes: 60 });
-  if (settings.enabled && settings.autoConnect && !settings.manuallyDisconnected && settings.token) {
-    connectGateway();
+  if (!settings.legalConsentAccepted) {
+    setStatus({
+      state: 'disconnected',
+      message: 'Accept Terms & Privacy to start',
+      user: null,
+    });
+    if (isFreshInstall) {
+      chrome.tabs
+        .create({ url: chrome.runtime.getURL('options.html?onboarding=1'), active: true })
+        .catch(() => {});
+    }
+  } else {
+    await scanOpenTabs();
+    if (settings.enabled && settings.autoConnect && !settings.manuallyDisconnected && settings.token) {
+      connectGateway();
+    }
   }
+  ensureThemeSyncFromOffscreen().catch(() => {});
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   await saveInitialDefaults();
+  await initActionIconFromStorage();
   resetRuntimeMediaState();
   const settings = await getSettings();
-  await scanOpenTabs();
   chrome.alarms.create(UPDATE_CHECK_ALARM, { periodInMinutes: 60 });
-  if (settings.enabled && settings.autoConnect && !settings.manuallyDisconnected && settings.token) {
-    connectGateway();
+  if (!settings.legalConsentAccepted) {
+    setStatus({
+      state: 'disconnected',
+      message: 'Accept Terms & Privacy to start',
+      user: null,
+    });
+  } else {
+    await scanOpenTabs();
+    if (settings.enabled && settings.autoConnect && !settings.manuallyDisconnected && settings.token) {
+      connectGateway();
+    }
   }
+  ensureThemeSyncFromOffscreen().catch(() => {});
   setTimeout(() => {
     attemptSilentAutoUpdate().catch(() => {});
   }, 8000);
@@ -2061,7 +2338,13 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   }
   if (alarm.name !== KEEPALIVE_ALARM) return;
   const settings = await getSettings();
-  if (!settings.enabled || !settings.token || settings.manuallyDisconnected || intentionalDisconnect) {
+  if (
+    !settings.legalConsentAccepted ||
+    !settings.enabled ||
+    !settings.token ||
+    settings.manuallyDisconnected ||
+    intentionalDisconnect
+  ) {
     return;
   }
   const state = await syncSocketStateFromOffscreen();
@@ -2074,11 +2357,17 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   try {
+    const settings = await getSettings();
+    if (!settings.legalConsentAccepted) return;
     const tab = await chrome.tabs.get(tabId);
     if (tabMediaMap.has(tabId)) {
       const media = tabMediaMap.get(tabId);
-      const settings = await getSettings();
-      if ((media?.title || media?.isBrowsing) && isTabUrlAllowed(media.pageUrl || tab?.url, settings.scraper)) {
+      const hiddenByPause = Boolean(media?.hasVideo && media?.isPaused && settings.clearOnPause);
+      if (
+        (media?.title || media?.isBrowsing) &&
+        !hiddenByPause &&
+        isTabUrlAllowed(media.pageUrl || tab?.url, settings.scraper)
+      ) {
         activeTrackedTabId = tabId;
         setStatus({ activeMedia: media });
         schedulePresenceSync(true);
@@ -2110,6 +2399,37 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   }
 });
 
+function selectBestFallbackTabId(settings, excludeTabId = null) {
+  let bestTabId = null;
+  let bestScore = -1;
+  for (const [candidateTabId, candidateMedia] of tabMediaMap.entries()) {
+    if (excludeTabId !== null && candidateTabId === excludeTabId) continue;
+    if (!candidateMedia) continue;
+    if (!isTabUrlAllowed(candidateMedia.pageUrl, settings?.scraper)) continue;
+    const hasDisplayable = Boolean(
+      candidateMedia.title || (candidateMedia.isBrowsing && settings?.showBrowsingStatus)
+    );
+    if (!hasDisplayable) continue;
+    if (candidateMedia.hasVideo && candidateMedia.isPaused && settings?.clearOnPause) continue;
+
+    let score = 0;
+    if (candidateMedia.hasVideo && !candidateMedia.isPaused) {
+      score = 300;
+    } else if (candidateMedia.hasVideo) {
+      score = 200;
+    } else if (candidateMedia.title && !candidateMedia.isBrowsing) {
+      score = 100;
+    } else if (candidateMedia.isBrowsing) {
+      score = 50;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestTabId = candidateTabId;
+    }
+  }
+  return bestTabId;
+}
+
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const { pendingAutoLinkTabId } = await chrome.storage.local.get(['pendingAutoLinkTabId']);
   if (pendingAutoLinkTabId === tabId) {
@@ -2118,8 +2438,8 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   if (tabMediaMap.has(tabId)) {
     tabMediaMap.delete(tabId);
     if (activeTrackedTabId === tabId) {
-      const nextEntry = tabMediaMap.keys().next();
-      activeTrackedTabId = nextEntry.done ? null : nextEntry.value;
+      const settings = await getSettings();
+      activeTrackedTabId = selectBestFallbackTabId(settings, tabId);
       setStatus({
         activeMedia: activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null,
       });
@@ -2147,10 +2467,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message?.type === 'OFFSCREEN_READY') {
     if (!isTrustedExtensionSender(sender)) return false;
+    if (typeof message.isDark === 'boolean') {
+      applyActionIconForTheme(message.isDark).catch(() => {});
+    }
     if (offscreenReadyResolver) {
       offscreenReadyResolver();
       offscreenReadyResolver = null;
     }
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message?.type === 'CHROME_THEME_CHANGED') {
+    if (!isTrustedExtensionSender(sender)) return false;
+    applyActionIconForTheme(Boolean(message.isDark)).catch(() => {});
     sendResponse({ ok: true });
     return false;
   }
@@ -2167,6 +2497,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       const settings = await getSettings();
+      if (!settings.legalConsentAccepted) {
+        sendResponse({ ok: false, consentRequired: true });
+        return;
+      }
       const existing = tabMediaMap.get(tabId) || {};
       const incoming = message.payload || {};
       const isTopFrame = sender.frameId === 0;
@@ -2176,8 +2510,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (!isTabUrlAllowed(pageUrl, settings.scraper)) {
         tabMediaMap.delete(tabId);
         if (activeTrackedTabId === tabId) {
-          activeTrackedTabId = null;
-          setStatus({ activeMedia: null });
+          activeTrackedTabId = selectBestFallbackTabId(settings, tabId);
+          setStatus({
+            activeMedia: activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null,
+          });
           schedulePresenceSync(true);
         }
         sendResponse({ ok: false, blockedByFilter: true });
@@ -2198,6 +2534,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ? incoming.episodeTitle ?? existing.episodeTitle ?? ''
           : existing.episodeTitle || '',
         coverUrl: isTopFrame && incoming.coverUrl ? incoming.coverUrl : existing.coverUrl || incoming.coverUrl || '',
+        mediaType:
+          isTopFrame && incoming.mediaType
+            ? incoming.mediaType
+            : existing.mediaType || incoming.mediaType || 'video',
         startedAt: existing.startedAt || now,
         updatedAt: now,
       };
@@ -2247,26 +2587,55 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       tabMediaMap.set(tabId, merged);
 
       const hasDisplayable = Boolean(merged.title || (merged.isBrowsing && settings.showBrowsingStatus));
+      const incomingHiddenByPause = Boolean(merged.hasVideo && merged.isPaused && settings.clearOnPause);
+      const incomingActivelyPlaying = Boolean(merged.hasVideo && !merged.isPaused);
+      const currentTracked = activeTrackedTabId !== null ? tabMediaMap.get(activeTrackedTabId) : null;
+      const currentActivelyPlaying = Boolean(currentTracked?.hasVideo && !currentTracked?.isPaused);
+
       const shouldPromote =
         hasDisplayable &&
-        (sender.tab?.active || (merged.hasVideo && !merged.isPaused) || activeTrackedTabId === null || activeTrackedTabId === tabId);
+        !incomingHiddenByPause &&
+        (activeTrackedTabId === null ||
+          activeTrackedTabId === tabId ||
+          incomingActivelyPlaying ||
+          (sender.tab?.active && !currentActivelyPlaying));
 
       if (shouldPromote) {
         activeTrackedTabId = tabId;
       }
 
-      if (activeTrackedTabId === tabId && hasDisplayable) {
-        setStatus({ activeMedia: merged });
-        const stateChanged =
-          existing.pageUrl !== merged.pageUrl ||
-          existing.isPaused !== merged.isPaused ||
-          existing.hasVideo !== merged.hasVideo ||
-          existing.isBrowsing !== merged.isBrowsing ||
-          existing.title !== merged.title ||
-          existing.episode !== merged.episode ||
-          (!existing.duration && merged.duration > 0) ||
-          Boolean(incoming.seeked);
-        schedulePresenceSync(stateChanged);
+      // Pause-aware / clear-aware fallback: if the tracked tab is paused (with clearOnPause) or no longer displayable,
+      // promote another playing or eligible tab instead of letting presence go blank unnecessarily.
+      if (activeTrackedTabId === tabId && (!hasDisplayable || incomingHiddenByPause)) {
+        const fallbackId = selectBestFallbackTabId(settings, tabId);
+        if (fallbackId !== null) {
+          activeTrackedTabId = fallbackId;
+          setStatus({ activeMedia: tabMediaMap.get(fallbackId) || null });
+          schedulePresenceSync(true);
+          sendResponse({ ok: true, switchedToTabId: fallbackId });
+          return;
+        }
+      }
+
+      if (activeTrackedTabId === tabId) {
+        if (hasDisplayable) {
+          setStatus({ activeMedia: merged });
+          const stateChanged =
+            existing.pageUrl !== merged.pageUrl ||
+            existing.isPaused !== merged.isPaused ||
+            existing.hasVideo !== merged.hasVideo ||
+            existing.isBrowsing !== merged.isBrowsing ||
+            existing.mediaType !== merged.mediaType ||
+            existing.title !== merged.title ||
+            existing.episode !== merged.episode ||
+            (!existing.duration && merged.duration > 0) ||
+            Boolean(incoming.seeked);
+          schedulePresenceSync(stateChanged);
+        } else {
+          activeTrackedTabId = null;
+          setStatus({ activeMedia: null });
+          schedulePresenceSync(true);
+        }
       }
 
       sendResponse({ ok: true });
@@ -2278,8 +2647,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (tabId && tabMediaMap.has(tabId)) {
         tabMediaMap.delete(tabId);
         if (activeTrackedTabId === tabId) {
-          const nextEntry = tabMediaMap.keys().next();
-          activeTrackedTabId = nextEntry.done ? null : nextEntry.value;
+          const settings = await getSettings();
+          activeTrackedTabId = selectBestFallbackTabId(settings, tabId);
           setStatus({
             activeMedia: activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null,
           });
@@ -2320,7 +2689,60 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         break;
       }
 
+      case 'ACCEPT_LEGAL_CONSENT': {
+        await chrome.storage.local.set({
+          legalConsentAccepted: true,
+          legalConsentAt: Date.now(),
+          legalConsentVersion: LEGAL_CONSENT_VERSION,
+        });
+        const updatedSettings = await getSettings();
+        resetRuntimeMediaState();
+        if (updatedSettings.mode === 'auto') {
+          await scanOpenTabs();
+        }
+        if (
+          updatedSettings.enabled &&
+          !updatedSettings.manuallyDisconnected &&
+          updatedSettings.token
+        ) {
+          await connectGateway({ resume: false });
+        } else {
+          setStatus({
+            state: 'disconnected',
+            message: updatedSettings.token ? 'Disconnected' : 'Token not configured',
+          });
+        }
+        sendResponse({
+          ok: true,
+          status: gatewayStatus,
+          settings: toPublicSettings(updatedSettings),
+        });
+        break;
+      }
+
+      case 'REVOKE_LEGAL_CONSENT': {
+        await chrome.storage.local.set({
+          legalConsentAccepted: false,
+          legalConsentAt: 0,
+          legalConsentVersion: '',
+        });
+        resetRuntimeMediaState();
+        disconnectGateway('Accept Terms & Privacy to start', true);
+        const updatedSettings = await getSettings();
+        sendResponse({
+          ok: true,
+          status: gatewayStatus,
+          settings: toPublicSettings(updatedSettings),
+        });
+        break;
+      }
+
       case 'SCAN_ACTIVE_TAB': {
+        const settings = await getSettings();
+        if (!settings.legalConsentAccepted) {
+          sendResponse({ ok: false, consentRequired: true, status: gatewayStatus });
+          return;
+        }
         try {
           const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
           if (activeTab?.id && activeTab.url) {
@@ -2375,6 +2797,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'SAVE_TOKEN': {
+        const settings = await getSettings();
+        if (!settings.legalConsentAccepted) {
+          sendResponse({
+            ok: false,
+            consentRequired: true,
+            error: 'Please accept the Terms of Service & Privacy Policy first.',
+          });
+          return;
+        }
         const raw = typeof message.token === 'string' ? message.token : '';
         const saved = await saveEncryptedToken(raw);
         if (saved) {
@@ -2460,6 +2891,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'CONNECT_GATEWAY': {
+        const settings = await getSettings();
+        if (!settings.legalConsentAccepted) {
+          sendResponse({
+            ok: false,
+            consentRequired: true,
+            error: 'Please accept the Terms of Service & Privacy Policy first.',
+            status: gatewayStatus,
+          });
+          return;
+        }
         await chrome.storage.local.set({ manuallyDisconnected: false });
         intentionalDisconnect = false;
         reconnectAttempts = 0;
@@ -2489,14 +2930,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       case 'SETTINGS_UPDATED': {
         const settings = await getSettings();
+        if (!settings.legalConsentAccepted) {
+          resetRuntimeMediaState();
+          disconnectGateway('Accept Terms & Privacy to start', true);
+          sendResponse({ ok: true, consentRequired: true, status: gatewayStatus });
+          return;
+        }
         for (const [tabId, media] of tabMediaMap.entries()) {
           if (!isTabUrlAllowed(media.pageUrl, settings.scraper)) {
             tabMediaMap.delete(tabId);
             if (activeTrackedTabId === tabId) {
               activeTrackedTabId = null;
-              setStatus({ activeMedia: null });
             }
           }
+        }
+        const currentTracked = activeTrackedTabId !== null ? tabMediaMap.get(activeTrackedTabId) : null;
+        if (
+          activeTrackedTabId === null ||
+          !tabMediaMap.has(activeTrackedTabId) ||
+          (currentTracked?.hasVideo && currentTracked?.isPaused && settings.clearOnPause)
+        ) {
+          const fallbackId = selectBestFallbackTabId(settings, activeTrackedTabId);
+          activeTrackedTabId =
+            fallbackId ?? (tabMediaMap.has(activeTrackedTabId) ? activeTrackedTabId : null);
+          setStatus({
+            activeMedia: activeTrackedTabId ? tabMediaMap.get(activeTrackedTabId) : null,
+          });
         }
         if (settings.mode === 'auto') {
           await scanOpenTabs();
@@ -2513,12 +2972,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'TEST_CONNECTION': {
+        const settings = await getSettings();
+        if (!settings.legalConsentAccepted) {
+          sendResponse({
+            ok: false,
+            consentRequired: true,
+            error: 'Please accept the Terms of Service & Privacy Policy first.',
+          });
+          return;
+        }
         const overrideRaw = typeof message.token === 'string' ? message.token.replace(/^"|"$/g, '').trim() : '';
         let activeToken = overrideRaw;
         if (overrideRaw) {
           activeToken = await saveEncryptedToken(overrideRaw);
         } else {
-          const settings = await getSettings();
           activeToken = (settings.token || '').trim();
         }
 
@@ -2550,6 +3017,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
 
       case 'AUTO_LINK_DISCORD': {
+        const settings = await getSettings();
+        if (!settings.legalConsentAccepted) {
+          sendResponse({
+            ok: false,
+            consentRequired: true,
+            error: 'Please accept the Terms of Service & Privacy Policy first.',
+          });
+          return;
+        }
         const result = await autoLinkDiscordFromTab();
         sendResponse(result);
         break;

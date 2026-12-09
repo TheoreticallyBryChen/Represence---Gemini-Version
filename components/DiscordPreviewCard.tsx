@@ -188,7 +188,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
         >
           <div className="flex items-center justify-start gap-1.5 min-w-0">
             <span className="text-[12px] font-semibold text-[#F2F3F5] truncate min-w-0">
-              {data.activityName ? `${verb} ${data.activityName}` : `${verb} Represence`}
+              {data.activityName ? `${verb} ${data.activityName}` : verb}
             </span>
             {platformInfo && (
               <span

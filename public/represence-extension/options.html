@@ -4,13 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Represence</title>
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg" />
   <link rel="stylesheet" href="options.css" />
 </head>
 <body>
   <div class="page">
     <header class="header">
       <div class="header-inner">
-        <button id="brandHomeBtn" type="button" class="header-brand" aria-label="Represence Studio">
+        <div class="header-brand" aria-label="Represence">
           <svg width="24" height="28" viewBox="0 0 267 308" fill="none" aria-hidden="true">
             <path d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z" fill="url(#paint0_linear_hdr)"/>
             <defs>
@@ -20,7 +21,7 @@
               </linearGradient>
             </defs>
           </svg>
-        </button>
+        </div>
 
         <nav class="tabs" role="tablist" aria-label="Extension Sections">
           <button class="tab-btn active" data-tab="studio" role="tab" aria-selected="true">Studio</button>
@@ -39,6 +40,18 @@
     </header>
 
     <main class="main-shell">
+      <div id="legalGateBanner" class="legal-gate-banner" hidden>
+        <div class="legal-gate-copy">
+          <div class="legal-gate-title">Agreement Required Before Enabling Represence</div>
+          <div class="legal-gate-desc">
+            Review and accept the Represence Terms of Service and Privacy Policy to enable tab detection, Discord account linking, and Rich Presence updates.
+          </div>
+        </div>
+        <div class="legal-gate-actions">
+          <button id="openLegalConsentBtn" class="btn-primary compact" type="button">Review &amp; Accept Terms</button>
+        </div>
+      </div>
+
       <div class="setup-bar">
         <div class="setup-steps">
           <button id="stepTokenShortcut" type="button" class="step-link">
@@ -96,7 +109,7 @@
                     id="autoActivityName"
                     type="text"
                     class="input"
-                    placeholder="Auto-detect site name (YouTube, Netflix, etc.)"
+                    placeholder="Auto-detect site name (or leave blank)"
                   />
                 </div>
                 <div class="field">
@@ -110,13 +123,23 @@
                 </div>
               </div>
 
-              <div class="field" style="margin-top: 14px;">
-                <label for="studioPausedTsMode">When Video Is Paused</label>
-                <select id="studioPausedTsMode" class="input">
-                  <option value="hide">Hide timestamps completely</option>
-                  <option value="line2">Show timestamp on Line 2</option>
-                  <option value="discord">Show Discord timestamp</option>
-                </select>
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="autoActivityType">Auto Activity Type</label>
+                  <select id="autoActivityType" class="input">
+                    <option value="auto">Auto (Detect Video / Audio)</option>
+                    <option value="watching">Always Watching</option>
+                    <option value="listening">Always Listening to</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="studioPausedTsMode">When Video Is Paused</label>
+                  <select id="studioPausedTsMode" class="input">
+                    <option value="hide">Hide timestamps completely</option>
+                    <option value="line2">Show timestamp on Line 2</option>
+                    <option value="discord">Show Discord timestamp</option>
+                  </select>
+                </div>
               </div>
 
               <div class="toggles-stack" style="margin-top: 18px;">
@@ -186,7 +209,7 @@
                 </div>
                 <div class="field">
                   <label for="customName">Activity Name</label>
-                  <input id="customName" type="text" class="input" placeholder="Represence" />
+                  <input id="customName" type="text" class="input" placeholder="Optional (leave blank for none)" />
                 </div>
               </div>
 
@@ -307,14 +330,26 @@
           <section id="tab-scraper" class="tab-panel" hidden>
             <div class="panel-block">
               <div class="block-head-stacked">
-                <div>
-                  <h2>Site Access Rules</h2>
-                  <p id="domainModeDesc">Whitelist active — detection runs only on whitelisted sites.</p>
+                <div class="block-head-row">
+                  <div>
+                    <h2>Site Access Rules</h2>
+                    <p id="domainModeDesc">Detecting only on Whitelist websites (Blocklist entries excluded).</p>
+                  </div>
+                  <button
+                    id="toggleDetectAllSitesBtn"
+                    type="button"
+                    class="detect-all-btn"
+                    aria-pressed="false"
+                    title="Toggle media detection on all websites"
+                  >
+                    <span class="detect-all-dot" aria-hidden="true"></span>
+                    <span id="toggleDetectAllSitesLabel">Detect All Sites: Off</span>
+                  </button>
                 </div>
-                <div class="filter-pills" role="group" aria-label="Site Filter Mode">
-                  <button type="button" class="filter-pill" data-domain-mode="all">All Sites</button>
-                  <button type="button" class="filter-pill active" data-domain-mode="allowlist">Whitelist</button>
-                  <button type="button" class="filter-pill" data-domain-mode="blocklist">Blocklist</button>
+                <div class="filter-pills" role="group" aria-label="Filter Listed Sites">
+                  <button type="button" class="filter-pill active" data-site-filter="all">All Sites</button>
+                  <button type="button" class="filter-pill" data-site-filter="allowlist">Whitelist</button>
+                  <button type="button" class="filter-pill" data-site-filter="blocklist">Blocklist</button>
                 </div>
               </div>
 
@@ -336,6 +371,11 @@
               </div>
 
               <div class="domain-subbar">
+                <label class="toggle-inline" title="When enabled, sites in Blocklist are excluded from detection">
+                  <span>Filter blocklist out</span>
+                  <input id="scraperFilterBlocklist" type="checkbox" class="switch-input" />
+                  <span class="switch-track"></span>
+                </label>
                 <label class="toggle-inline" title="Ignore homepage / root tabs on all sites">
                   <span>Exclude home tabs across all sites</span>
                   <input id="scraperExcludeHomeTabs" type="checkbox" class="switch-input" />
@@ -381,13 +421,15 @@
               <div class="sub-divider">
                 <div class="sub-title">Per-Site Selector Overrides</div>
                 <div class="form-grid two-col" style="margin-top: 10px;">
-                  <input id="ruleDomain" type="text" class="input mono" placeholder="Site URL (e.g. https://example.com/*)" />
+                  <input id="ruleDomain" type="text" class="input mono" style="grid-column: 1 / -1;" placeholder="Site URL (e.g. https://example.com/*)" />
                   <input id="ruleTitle" type="text" class="input mono" placeholder="Title selector (.media-title)" />
                   <input id="ruleEpisode" type="text" class="input mono" placeholder="Episode selector (.ep-active)" />
+                  <input id="ruleEpTitle" type="text" class="input mono" placeholder="Episode name selector (.ep-name)" />
                   <input id="ruleCover" type="text" class="input mono" placeholder="Artwork selector (.poster img)" />
                 </div>
                 <div class="actions-bar">
                   <button id="addSiteRuleBtn" class="btn-secondary" type="button">Add Site Override</button>
+                  <button id="cancelSiteRuleEditBtn" class="btn-secondary" type="button" hidden>Cancel Edit</button>
                 </div>
                 <div id="siteRulesList" class="rules-list"></div>
               </div>
@@ -440,7 +482,8 @@
               <div class="form-grid two-col" style="margin-top: 16px;">
                 <div class="field">
                   <label for="connAppId">Discord Application ID (Optional)</label>
-                  <input id="connAppId" type="text" class="input mono" placeholder="Custom Discord Application ID" />
+                  <input id="connAppId" type="text" class="input mono" placeholder="Discord App ID (for cover art & buttons)" />
+                  <p class="toggle-desc" style="margin-top: 4px;">Required by Discord to render external cover artwork and clickable action buttons.</p>
                 </div>
                 <div class="field">
                   <label for="connThemeSelect">Appearance Theme</label>
@@ -623,6 +666,54 @@
                 <button id="reloadExtBtn" class="btn-secondary" type="button">Reload Extension</button>
                 <span id="updateStatusMsg" class="feedback-msg"></span>
               </div>
+
+              <div class="sub-divider">
+                <div class="sub-title">Backup &amp; Restore Settings</div>
+                <p class="toggle-desc" style="margin: 3px 0 10px;">
+                  Export or import your preferences, site rules, and presets as JSON. Your Discord token is never included.
+                </p>
+                <div class="actions-bar" style="margin-top: 0;">
+                  <button id="exportSettingsBtn" class="btn-secondary compact" type="button">Export Settings JSON</button>
+                  <button id="importSettingsBtn" class="btn-secondary compact" type="button">Import Settings JSON</button>
+                  <input id="importSettingsFile" type="file" accept="application/json,.json" hidden />
+                  <span id="backupStatusMsg" class="feedback-msg"></span>
+                </div>
+              </div>
+
+              <div class="sub-divider">
+                <div class="folder-sync-row">
+                  <div class="folder-sync-meta">
+                    <div class="toggle-title">
+                      Terms of Service &amp; Privacy Policy
+                      <span id="legalStatusBadge" class="domain-badge idle" style="margin-left: 6px;">Consent Pending</span>
+                    </div>
+                    <div id="legalStatusDesc" class="toggle-desc">
+                      Review Represence's local-first privacy guarantees, GNU AGPLv3 license, or manage consent.
+                    </div>
+                  </div>
+                  <button id="viewLegalDocsBtn" class="btn-secondary compact" type="button">Review Terms &amp; Privacy</button>
+                </div>
+              </div>
+
+              <div class="sub-divider">
+                <div class="folder-sync-row">
+                  <div class="folder-sync-meta">
+                    <div class="toggle-title">Support Development</div>
+                    <div class="toggle-desc">
+                      Represence is free &amp; open-source (GNU AGPLv3). Support ongoing updates via Buy Me a Coffee.
+                    </div>
+                  </div>
+                  <a
+                    id="settingsFundingLink"
+                    class="btn-secondary compact funding-link-btn"
+                    href="https://buymeacoffee.com/theoreticallybrychen"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Buy Me a Coffee
+                  </a>
+                </div>
+              </div>
             </div>
           </section>
         </div>
@@ -747,6 +838,82 @@
       <div class="modal-actions">
         <button id="cancelAddSiteModalBtn" class="btn-secondary" type="button">Cancel</button>
         <button id="confirmAddSiteModalBtn" class="btn-primary" type="button">Add Site</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TERMS OF SERVICE & PRIVACY POLICY MODAL -->
+  <div id="legalConsentModal" class="modal-backdrop legal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="legalModalTitle" hidden>
+    <div class="modal-card modal-card-wide legal-modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="legalModalTitle">Represence Terms of Service &amp; Privacy Policy</h3>
+          <p id="legalModalSubtitle">Please review and agree before enabling site detection or Discord Rich Presence.</p>
+        </div>
+        <button id="closeLegalModalBtn" class="modal-close-btn" type="button" aria-label="Close dialog" hidden>×</button>
+      </div>
+
+      <div class="legal-doc-tabs" role="tablist" aria-label="Legal Documents">
+        <button id="legalTabTosBtn" class="legal-tab-btn active" type="button" role="tab" aria-selected="true">Terms of Service</button>
+        <button id="legalTabPrivacyBtn" class="legal-tab-btn" type="button" role="tab" aria-selected="false">Privacy Policy</button>
+      </div>
+
+      <div class="modal-body legal-doc-body">
+        <div id="legalDocTos" class="legal-doc-section">
+          <div class="legal-doc-meta">Effective Date: December 9, 2026 · License: GNU AGPLv3</div>
+          <h4>1. Open-Source License &amp; No Warranty</h4>
+          <p>
+            Represence is free software licensed under the <strong>GNU Affero General Public License, Version 3 (GNU AGPLv3)</strong>. It runs strictly client-side inside your browser and is provided <strong>&ldquo;AS IS&rdquo;</strong> without warranty of any kind.
+          </p>
+          <h4>2. Third-Party Services &amp; User Responsibility</h4>
+          <ul>
+            <li><strong>Discord</strong>: Linking your Discord session or optional Application ID over <code>wss://gateway.discord.gg</code> and <code>discord.com/api</code> is your choice. You are responsible for compliance with Discord's Terms of Service.</li>
+            <li><strong>Websites Visited</strong>: Media detection runs locally only on tabs permitted by your <strong>Site Access Rules</strong> (Whitelist / Blocklist).</li>
+            <li><strong>AniList &amp; GitHub APIs</strong>: Optional anime cover searches query AniList GraphQL, and version checks query public GitHub APIs.</li>
+          </ul>
+          <h4>3. Acceptable Use &amp; Contact</h4>
+          <p>
+            Do not use Represence for impersonation, abusive content, spam, or distributing modified builds without GNU AGPLv3 source disclosure. Contact: <a href="mailto:contact.brcsh@gmail.com" class="legal-contact-link">contact.brcsh@gmail.com</a>.
+          </p>
+        </div>
+
+        <div id="legalDocPrivacy" class="legal-doc-section" hidden>
+          <div class="legal-doc-meta">Effective Date: December 9, 2026 · Zero Telemetry</div>
+          <h4>1. No Developer Servers or Telemetry</h4>
+          <p>
+            Represence operates <strong>zero</strong> developer servers, analytics, crash reporting, or tracking. We never collect, store, or receive your browsing history, Discord token, or profile.
+          </p>
+          <h4>2. Local Storage &amp; AES-GCM Encryption</h4>
+          <ul>
+            <li><strong>Encrypted Discord Token</strong>: Protected locally with a <strong>256-bit AES-GCM</strong> Web Crypto key in IndexedDB (<code>represence-keystore</code>) and encrypted ciphertext in <code>chrome.storage.local</code>. Token inputs remain write-only and are excluded from JSON exports.</li>
+            <li><strong>Local Rules &amp; Update Folder</strong>: Preferences, presets, and your optional linked update directory handle remain strictly on your device.</li>
+          </ul>
+          <h4>3. Direct Connections From Your Browser</h4>
+          <ul>
+            <li><strong>Discord</strong> (<code>wss://gateway.discord.gg</code>, <code>discord.com/api/v9/*</code>): Presence payloads and optional artwork proxying (sensitive query parameters are stripped from shared Watch URLs).</li>
+            <li><strong>AniList</strong> (<code>graphql.anilist.co</code>) &amp; <strong>GitHub</strong> (<code>api.github.com</code>): Media title lookup for anime covers and extension update bundles.</li>
+          </ul>
+          <h4>4. Contact &amp; Data Deletion</h4>
+          <p>
+            Clear saved tokens anytime in Settings, disable detection per site, or uninstall the extension to erase all local data. Privacy questions: <a href="mailto:contact.brcsh@gmail.com" class="legal-contact-link">contact.brcsh@gmail.com</a>.
+          </p>
+        </div>
+      </div>
+
+      <label id="legalConsentCheckWrap" class="legal-check-row">
+        <input id="legalConsentCheckbox" type="checkbox" class="open-tab-check" />
+        <span>I have read and agree to the Represence Terms of Service and Privacy Policy.</span>
+      </label>
+
+      <div id="legalUnacceptedActions" class="modal-actions">
+        <button id="declineLegalConsentBtn" class="btn-secondary" type="button">Decline (Keep Disabled)</button>
+        <button id="acceptLegalConsentBtn" class="btn-primary" type="button" disabled>Accept &amp; Continue</button>
+      </div>
+
+      <div id="legalAcceptedActions" class="modal-actions legal-accepted-actions" hidden>
+        <span id="legalAcceptedNote" class="helper-text" style="margin-right: auto;">Consent accepted</span>
+        <button id="revokeLegalConsentBtn" class="btn-danger-outline" type="button">Revoke Consent</button>
+        <button id="closeAcceptedLegalBtn" class="btn-primary" type="button">Close</button>
       </div>
     </div>
   </div>

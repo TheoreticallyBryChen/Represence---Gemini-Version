@@ -22,9 +22,11 @@ let state = {
   status: null,
   settings: null,
   activeTab: 'studio',
+  siteFilter: 'all',
   domainSearch: '',
   openTabs: [],
   selectedModalTabIds: new Set(),
+  editingSiteRuleIndex: null,
 };
 
 function getCurrentScraper() {
@@ -32,6 +34,8 @@ function getCurrentScraper() {
     state.settings?.scraper || {
       seeded: true,
       patternFormatVersion: 3,
+      detectAllSites: false,
+      filterBlocklist: true,
       domainMode: 'allowlist',
       allowlistDomains: [],
       blocklistDomains: [],
@@ -45,6 +49,19 @@ function getCurrentScraper() {
 }
 
 const $ = (id) => document.getElementById(id);
+
+const chromeThemeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+function reportChromeThemeToBackground() {
+  try {
+    chrome.runtime
+      .sendMessage({ type: 'CHROME_THEME_CHANGED', isDark: chromeThemeMedia.matches })
+      .catch(() => {});
+  } catch {
+    // Ignore transient wakeup errors
+  }
+}
+chromeThemeMedia.addEventListener('change', reportChromeThemeToBackground);
+reportChromeThemeToBackground();
 
 function isSafeHttpUrl(url) {
   if (!url || typeof url !== 'string') return false;
@@ -441,7 +458,6 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
-$('brandHomeBtn').addEventListener('click', () => switchTab('studio'));
 $('stepTokenShortcut').addEventListener('click', () => switchTab('connection'));
 $('stepModeShortcut').addEventListener('click', () => switchTab('studio'));
 
@@ -449,13 +465,42 @@ $('stepModeShortcut').addEventListener('click', () => switchTab('studio'));
 // Live Discord Card Preview
 // ---------------------------------------------------------------------------
 
+function syncPlatformActivityNameInputs() {
+  const autoPlatformEl = $('autoActivityPlatform');
+  const autoNameEl = $('autoActivityName');
+  if (autoPlatformEl && autoNameEl) {
+    const hasAutoPlatform = Boolean(autoPlatformEl.value);
+    if (hasAutoPlatform && autoNameEl.value) {
+      autoNameEl.value = '';
+    }
+    autoNameEl.disabled = hasAutoPlatform;
+    autoNameEl.placeholder = hasAutoPlatform
+      ? 'Disabled when platform badge is set'
+      : 'Auto-detect site name (or leave blank)';
+  }
+
+  const customPlatformEl = $('customActivityPlatform');
+  const customNameEl = $('customName');
+  if (customPlatformEl && customNameEl) {
+    const hasCustomPlatform = Boolean(customPlatformEl.value);
+    if (hasCustomPlatform && customNameEl.value) {
+      customNameEl.value = '';
+    }
+    customNameEl.disabled = hasCustomPlatform;
+    customNameEl.placeholder = hasCustomPlatform
+      ? 'Disabled when platform badge is set'
+      : 'Optional (leave blank for none)';
+  }
+}
+
 function getStudioCustomDraft() {
   const existingStart = state.settings?.customPresence?.customStartTimestamp || Date.now();
+  const platform = $('customActivityPlatform').value || '';
   return {
     type: Number($('studioActivityType').value),
     streamUrl: $('customStreamUrl').value.trim(),
-    name: $('customName').value.trim() || 'Represence',
-    platform: $('customActivityPlatform').value || '',
+    name: platform ? '' : $('customName').value.trim(),
+    platform,
     details: $('customDetails').value.trim(),
     detailsUrl: $('customDetailsUrl').value.trim(),
     state: $('customState').value.trim(),
@@ -504,6 +549,22 @@ function setLargeImageLink(linkUrl, tooltip) {
   }
 }
 
+function resolveAutoPreviewVerb(settings, media) {
+  const domPref = $('autoActivityType')?.value;
+  const pref = ['auto', 'watching', 'listening'].includes(domPref)
+    ? domPref
+    : ['auto', 'watching', 'listening'].includes(settings?.autoActivityType)
+    ? settings.autoActivityType
+    : 'auto';
+  if (pref === 'listening') return 'Listening to';
+  if (pref === 'watching') return 'Watching';
+  return media?.mediaType === 'audio' ? 'Listening to' : 'Watching';
+}
+
+function getStatusVerbLabel(settings, media) {
+  return resolveAutoPreviewVerb(settings, media) === 'Listening to' ? 'Listening' : 'Watching';
+}
+
 function renderDiscordPreview() {
   const settings = state.settings;
   const status = state.status;
@@ -540,7 +601,8 @@ function renderDiscordPreview() {
     const isStream = draft.type === 1;
     $('dcStatusBadge').dataset.type = isStream ? 'streaming' : 'online';
     if (bannerEl) bannerEl.classList.toggle('streaming', isStream);
-    $('dcActivityKicker').textContent = `${verb} ${draft.name}`;
+    const kickerName = draft.platform ? '' : draft.name;
+    $('dcActivityKicker').textContent = kickerName ? `${verb} ${kickerName}` : verb;
     renderPlatformBadge(draft.platform);
 
     setTitlePreview(draft.details || '', draft.detailsUrl);
@@ -592,10 +654,10 @@ function renderDiscordPreview() {
   $('dcStatusBadge').dataset.type = 'online';
   if (bannerEl) bannerEl.classList.remove('streaming');
   const media = status?.activeMedia;
-  const customHeader = $('autoActivityName').value.trim();
-  const detectedSite = (media?.siteName || '').trim();
-  const headerName = customHeader || detectedSite;
   const platformKey = $('autoActivityPlatform').value || '';
+  const customHeader = platformKey ? '' : $('autoActivityName').value.trim();
+  const detectedSite = (media?.siteName || '').trim();
+  const headerName = platformKey ? '' : customHeader || detectedSite;
   renderPlatformBadge(platformKey);
 
   const watchLinkEnabled = $('connWatchLinkEnabled')
@@ -618,14 +680,17 @@ function renderDiscordPreview() {
   const safeActiveMediaUrl = isSafeHttpUrl(media?.pageUrl) ? media.pageUrl.trim() : '';
   const resolvedWatchUrl = watchLinkEnabled ? safeCustomWatchUrl || safeActiveMediaUrl : '';
 
+  const autoVerb = resolveAutoPreviewVerb(settings, media);
+  const browseVerbText = autoVerb === 'Listening to' ? 'listen to' : 'watch';
+
   // Browsing / non-playback preview
   if (media?.isBrowsing && !media?.hasVideo) {
-    $('dcActivityKicker').textContent = headerName ? `Playing ${headerName}` : 'Playing Represence';
+    $('dcActivityKicker').textContent = headerName ? `Playing ${headerName}` : 'Playing';
     setTitlePreview('Browsing catalog', linkTitleSetting ? safeActiveMediaUrl : '');
     $('dcTitle').hidden = false;
     $('dcDetails').textContent = detectedSite
-      ? `Looking for something to watch on ${detectedSite}`
-      : 'Looking for something to watch';
+      ? `Looking for something to ${browseVerbText} on ${detectedSite}`
+      : `Looking for something to ${browseVerbText}`;
     $('dcDetails').hidden = false;
     $('dcState').textContent = '';
     $('dcState').hidden = true;
@@ -643,7 +708,7 @@ function renderDiscordPreview() {
     return;
   }
 
-  $('dcActivityKicker').textContent = headerName ? `Watching ${headerName}` : 'Watching Represence';
+  $('dcActivityKicker').textContent = headerName ? `${autoVerb} ${headerName}` : autoVerb;
 
   if (media?.title) {
     setTitlePreview(media.title, linkTitleSetting ? resolvedWatchUrl : '');
@@ -789,11 +854,12 @@ function renderDetectedMediaBox(status) {
 // Site Filtering (All Sites / Whitelist / Blocklist + Search + Add Modal)
 // ---------------------------------------------------------------------------
 
-const DOMAIN_MODE_DESCRIPTIONS = {
-  all: 'All Sites active — detection runs on all sites except entries in Blocklist.',
-  allowlist: 'Whitelist active — detection runs only on whitelisted site patterns below.',
-  blocklist: 'Blocklist active — detection runs everywhere except blocked site patterns below.',
-};
+function isDetectAllSitesEnabled(scraper) {
+  if (typeof scraper?.detectAllSites === 'boolean') {
+    return scraper.detectAllSites;
+  }
+  return scraper?.domainMode === 'all' || scraper?.domainMode === 'blocklist';
+}
 
 function formatReadablePattern(raw) {
   let clean = String(raw || '').trim().toLowerCase().replace(/\s+/g, '');
@@ -1018,25 +1084,48 @@ async function refreshOpenTabs() {
 
 function renderDomainFilter(scraper) {
   const safeScraper = scraper || getCurrentScraper();
-  const mode = safeScraper.domainMode || 'allowlist';
+  const detectAllSites = isDetectAllSitesEnabled(safeScraper);
+  const filterBlocklist = safeScraper.filterBlocklist !== false;
+  const activeFilter = state.siteFilter || 'all';
   const allowlist = Array.isArray(safeScraper.allowlistDomains) ? safeScraper.allowlistDomains : [];
   const blocklist = Array.isArray(safeScraper.blocklistDomains) ? safeScraper.blocklistDomains : [];
   const excludeHomeDomains = Array.isArray(safeScraper.excludeHomeDomains) ? safeScraper.excludeHomeDomains : [];
   const query = (state.domainSearch || '').trim().toLowerCase();
 
+  const detectAllBtn = $('toggleDetectAllSitesBtn');
+  if (detectAllBtn) {
+    detectAllBtn.classList.toggle('active', detectAllSites);
+    detectAllBtn.setAttribute('aria-pressed', detectAllSites ? 'true' : 'false');
+  }
+  const detectAllLabel = $('toggleDetectAllSitesLabel');
+  if (detectAllLabel) {
+    detectAllLabel.textContent = detectAllSites ? 'All Sites: ON' : 'All Sites: OFF';
+  }
+  if ($('scraperFilterBlocklist')) {
+    $('scraperFilterBlocklist').checked = filterBlocklist;
+  }
+
   document.querySelectorAll('.filter-pill').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.domainMode === mode);
+    btn.classList.toggle('active', (btn.dataset.siteFilter || 'all') === activeFilter);
   });
 
-  $('domainModeDesc').textContent = DOMAIN_MODE_DESCRIPTIONS[mode] || DOMAIN_MODE_DESCRIPTIONS.allowlist;
+  if (detectAllSites) {
+    $('domainModeDesc').textContent = filterBlocklist
+      ? 'Detect All Sites is ON — detection runs on every site except entries in Blocklist.'
+      : 'Detect All Sites is ON — detection runs on every site (Blocklist filtering is off).';
+  } else {
+    $('domainModeDesc').textContent = filterBlocklist
+      ? 'Whitelist active (All Sites OFF) — detection runs only on Whitelist entries (excluding Blocklist).'
+      : 'Whitelist active (All Sites OFF) — detection runs only on Whitelist entries (Blocklist filtering is off).';
+  }
 
   const container = $('domainListContainer');
   container.replaceChildren();
 
   let visibleEntries = [];
-  if (mode === 'allowlist') {
+  if (activeFilter === 'allowlist') {
     visibleEntries = allowlist.map((domain, index) => ({ domain, index, listType: 'allowlist' }));
-  } else if (mode === 'blocklist') {
+  } else if (activeFilter === 'blocklist') {
     visibleEntries = blocklist.map((domain, index) => ({ domain, index, listType: 'blocklist' }));
   } else {
     visibleEntries = [
@@ -1056,9 +1145,9 @@ function renderDomainFilter(scraper) {
     empty.className = 'domain-empty';
     if (query) {
       empty.textContent = `No sites matching "${state.domainSearch}".`;
-    } else if (mode === 'blocklist') {
+    } else if (activeFilter === 'blocklist') {
       empty.textContent = 'No blocked sites yet. Click "Add Site" to enter a URL or pick from open tabs.';
-    } else if (mode === 'allowlist') {
+    } else if (activeFilter === 'allowlist') {
       empty.textContent = 'No whitelisted sites yet. Click "Add Site" to enter a URL or pick from open tabs.';
     } else {
       empty.textContent = 'No site rules configured yet. Click "Add Site" to enter a URL or pick from open tabs.';
@@ -1080,9 +1169,9 @@ function renderDomainFilter(scraper) {
 
     const badge = document.createElement('span');
     if (listType === 'blocklist') {
-      badge.className = 'domain-badge block';
-      badge.textContent = 'Blocklist';
-    } else if (mode === 'allowlist') {
+      badge.className = filterBlocklist ? 'domain-badge block' : 'domain-badge idle';
+      badge.textContent = filterBlocklist ? 'Blocklist' : 'Blocklist (Inactive)';
+    } else if (!detectAllSites) {
       badge.className = 'domain-badge allow';
       badge.textContent = 'Whitelist';
     } else {
@@ -1153,9 +1242,9 @@ function syncModalHomeWrapVisibility() {
 }
 
 function openAddSiteModal() {
-  const mode = getCurrentScraper().domainMode || 'allowlist';
+  const activeFilter = state.siteFilter || 'all';
   state.selectedModalTabIds.clear();
-  $('modalSiteListSelect').value = mode === 'blocklist' ? 'blocklist' : 'allowlist';
+  $('modalSiteListSelect').value = activeFilter === 'blocklist' ? 'blocklist' : 'allowlist';
   $('modalHomeRuleSelect').value = 'include';
   $('modalSiteUrlInput').value = '';
   const errEl = $('modalSiteError');
@@ -1285,16 +1374,61 @@ $('domainSearchInput').addEventListener('input', (e) => {
 // Populate Forms & Lists
 // ---------------------------------------------------------------------------
 
+function syncLegalConsentUI(settings) {
+  const accepted = Boolean(settings?.legalConsentAccepted);
+  if ($('legalGateBanner')) {
+    $('legalGateBanner').hidden = accepted;
+  }
+  const badge = $('legalStatusBadge');
+  if (badge) {
+    badge.textContent = accepted ? 'Accepted' : 'Consent Pending';
+    badge.className = `domain-badge ${accepted ? 'allow' : 'block'}`;
+  }
+  if ($('legalConsentCheckWrap')) {
+    $('legalConsentCheckWrap').hidden = accepted;
+  }
+  if ($('legalUnacceptedActions')) {
+    $('legalUnacceptedActions').hidden = accepted;
+  }
+  if ($('legalAcceptedActions')) {
+    $('legalAcceptedActions').hidden = !accepted;
+  }
+  if ($('closeLegalModalBtn')) {
+    $('closeLegalModalBtn').hidden = !accepted;
+  }
+  if ($('legalModalSubtitle')) {
+    $('legalModalSubtitle').textContent = accepted
+      ? 'You have accepted Represence Terms of Service and Privacy Policy.'
+      : 'Please review and agree before enabling site detection or Discord Rich Presence.';
+  }
+  if ($('legalAcceptedNote')) {
+    const dt = settings?.legalConsentAt ? new Date(settings.legalConsentAt) : null;
+    $('legalAcceptedNote').textContent =
+      dt && !Number.isNaN(dt.getTime())
+        ? `Accepted on ${dt.toLocaleDateString()}`
+        : 'Consent accepted';
+  }
+
+  ['headerConnectBtn', 'scanActiveTabBtn', 'connAutoLinkBtn', 'saveTokenOnlyBtn', 'testConnBtn'].forEach(
+    (id) => {
+      const btn = $(id);
+      if (btn) btn.disabled = !accepted;
+    }
+  );
+}
+
 function populateForms(status, settings) {
   state = { ...state, status, settings };
   if (!settings) return;
 
   applyTheme(settings.theme || 'system');
+  syncLegalConsentUI(settings);
 
   $('connStatusText').dataset.state = status?.state || 'disconnected';
+  const activeVerb = getStatusVerbLabel(settings, status?.activeMedia);
   $('connStatusText').textContent =
     status?.state === 'connected' && status?.activeMedia?.title && settings.mode === 'auto'
-      ? `Watching: ${status.activeMedia.title}`
+      ? `${activeVerb}: ${status.activeMedia.title}`
       : status?.state === 'connected' && status?.activeMedia?.isBrowsing && settings.mode === 'auto'
       ? 'Browsing catalog'
       : status?.message || 'Disconnected';
@@ -1327,10 +1461,16 @@ function populateForms(status, settings) {
 
   // Sync Studio Auto Presence controls
   const c = settings.customPresence || {};
-  $('autoActivityName').value = settings.autoActivityName || '';
-  $('autoActivityPlatform').value = PLATFORM_META[settings.autoActivityPlatform]
+  const autoPlatform = PLATFORM_META[settings.autoActivityPlatform]
     ? settings.autoActivityPlatform
     : '';
+  $('autoActivityPlatform').value = autoPlatform;
+  $('autoActivityName').value = autoPlatform ? '' : settings.autoActivityName || '';
+  if ($('autoActivityType')) {
+    $('autoActivityType').value = ['auto', 'watching', 'listening'].includes(settings.autoActivityType)
+      ? settings.autoActivityType
+      : 'auto';
+  }
   $('studioPausedTsMode').value = settings.pausedTimestampMode || 'hide';
   $('studioAutoFetchCover').checked = settings.autoFetchCover !== false;
   $('studioShowProgress').checked = settings.showProgressBar !== false;
@@ -1338,11 +1478,13 @@ function populateForms(status, settings) {
   $('studioBrowsingStatus').checked = Boolean(settings.showBrowsingStatus);
 
   // Sync Custom Presence controls
+  const customPlatform = PLATFORM_META[c.platform] ? c.platform : '';
   $('studioActivityType').value = String(c.type ?? 3);
   $('streamUrlField').hidden = Number(c.type ?? 3) !== 1;
+  $('customActivityPlatform').value = customPlatform;
   $('customStreamUrl').value = c.streamUrl || '';
-  $('customName').value = c.name || '';
-  $('customActivityPlatform').value = PLATFORM_META[c.platform] ? c.platform : '';
+  $('customName').value = customPlatform ? '' : c.name || '';
+  syncPlatformActivityNameInputs();
   $('customDetails').value = c.details || '';
   $('customDetailsUrl').value = c.detailsUrl || '';
   $('customState').value = c.state || '';
@@ -1365,6 +1507,9 @@ function populateForms(status, settings) {
   // Sync Site Filtering
   const sc = settings.scraper || {};
   $('scraperExcludeHomeTabs').checked = Boolean(sc.excludeHomeTabs);
+  if ($('scraperFilterBlocklist')) {
+    $('scraperFilterBlocklist').checked = sc.filterBlocklist !== false;
+  }
   $('globalTitleSel').value = sc.globalSelectors?.title || '';
   $('globalEpSel').value = sc.globalSelectors?.episode || '';
   $('globalEpTitleSel').value = sc.globalSelectors?.episodeTitle || '';
@@ -1444,7 +1589,10 @@ function renderPresetsList(presets) {
 
     const sub = document.createElement('div');
     sub.className = 'preset-card-sub';
-    sub.textContent = preset.data?.name || 'Custom';
+    sub.textContent =
+      preset.data?.name ||
+      (preset.data?.platform ? PLATFORM_META[preset.data.platform]?.label : '') ||
+      'Custom';
 
     loadBtn.append(title, sub);
     loadBtn.addEventListener('click', async () => {
@@ -1473,6 +1621,29 @@ function renderPresetsList(presets) {
   });
 }
 
+function resetSiteRuleForm() {
+  state.editingSiteRuleIndex = null;
+  if ($('ruleDomain')) $('ruleDomain').value = '';
+  if ($('ruleTitle')) $('ruleTitle').value = '';
+  if ($('ruleEpisode')) $('ruleEpisode').value = '';
+  if ($('ruleEpTitle')) $('ruleEpTitle').value = '';
+  if ($('ruleCover')) $('ruleCover').value = '';
+  if ($('addSiteRuleBtn')) $('addSiteRuleBtn').textContent = 'Add Site Override';
+  if ($('cancelSiteRuleEditBtn')) $('cancelSiteRuleEditBtn').hidden = true;
+}
+
+function startEditingSiteRule(rule, index) {
+  state.editingSiteRuleIndex = index;
+  if ($('ruleDomain')) $('ruleDomain').value = rule.domain || '';
+  if ($('ruleTitle')) $('ruleTitle').value = rule.title || '';
+  if ($('ruleEpisode')) $('ruleEpisode').value = rule.episode || '';
+  if ($('ruleEpTitle')) $('ruleEpTitle').value = rule.episodeTitle || '';
+  if ($('ruleCover')) $('ruleCover').value = rule.cover || '';
+  if ($('addSiteRuleBtn')) $('addSiteRuleBtn').textContent = 'Update Site Override';
+  if ($('cancelSiteRuleEditBtn')) $('cancelSiteRuleEditBtn').hidden = false;
+  $('ruleDomain')?.focus();
+}
+
 function renderSiteRulesList(rules) {
   const container = $('siteRulesList');
   container.replaceChildren();
@@ -1495,8 +1666,17 @@ function renderSiteRulesList(rules) {
     title.textContent = rule.domain;
     const sub = document.createElement('div');
     sub.className = 'list-item-sub mono';
-    sub.textContent = `Title: ${rule.title || '—'} · Ep: ${rule.episode || '—'} · Artwork: ${rule.cover || '—'}`;
+    sub.textContent = `Title: ${rule.title || '—'} · Ep: ${rule.episode || '—'} · Ep Name: ${rule.episodeTitle || '—'} · Artwork: ${rule.cover || '—'}`;
     main.append(title, sub);
+
+    const actions = document.createElement('div');
+    actions.className = 'rule-row-actions';
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 'btn-secondary compact';
+    editBtn.type = 'button';
+    editBtn.textContent = state.editingSiteRuleIndex === index ? 'Editing' : 'Edit';
+    editBtn.addEventListener('click', () => startEditingSiteRule(rule, index));
 
     const delBtn = document.createElement('button');
     delBtn.className = 'btn-danger-outline';
@@ -1504,6 +1684,14 @@ function renderSiteRulesList(rules) {
     delBtn.textContent = 'Remove';
     delBtn.addEventListener('click', async () => {
       const nextRules = rules.filter((_, idx) => idx !== index);
+      if (state.editingSiteRuleIndex === index) {
+        resetSiteRuleForm();
+      } else if (
+        typeof state.editingSiteRuleIndex === 'number' &&
+        state.editingSiteRuleIndex > index
+      ) {
+        state.editingSiteRuleIndex -= 1;
+      }
       await saveSettingsPatch({
         scraper: {
           ...getCurrentScraper(),
@@ -1512,7 +1700,8 @@ function renderSiteRulesList(rules) {
       });
     });
 
-    row.append(main, delBtn);
+    actions.append(editBtn, delBtn);
+    row.append(main, actions);
     container.appendChild(row);
   });
 }
@@ -1571,9 +1760,11 @@ $('scanActiveTabBtn').addEventListener('click', async () => {
 });
 
 $('saveAutoSettingsBtn').addEventListener('click', async () => {
+  const autoPlatform = $('autoActivityPlatform').value || '';
   await saveSettingsPatch({
-    autoActivityName: $('autoActivityName').value.trim(),
-    autoActivityPlatform: $('autoActivityPlatform').value || '',
+    autoActivityName: autoPlatform ? '' : $('autoActivityName').value.trim(),
+    autoActivityPlatform: autoPlatform,
+    autoActivityType: $('autoActivityType')?.value || 'auto',
     pausedTimestampMode: $('studioPausedTsMode').value || 'hide',
     autoFetchCover: $('studioAutoFetchCover').checked,
     showProgressBar: $('studioShowProgress').checked,
@@ -1584,8 +1775,17 @@ $('saveAutoSettingsBtn').addEventListener('click', async () => {
 });
 
 $('autoActivityPlatform').addEventListener('change', (e) => {
+  const nextPlatform = e.target.value || '';
+  syncPlatformActivityNameInputs();
   renderDiscordPreview();
-  saveSettingsPatch({ autoActivityPlatform: e.target.value || '' });
+  saveSettingsPatch({
+    autoActivityPlatform: nextPlatform,
+    ...(nextPlatform ? { autoActivityName: '' } : {}),
+  });
+});
+$('autoActivityType')?.addEventListener('change', (e) => {
+  renderDiscordPreview();
+  saveSettingsPatch({ autoActivityType: e.target.value || 'auto' });
 });
 $('studioPausedTsMode').addEventListener('change', (e) => {
   saveSettingsPatch({ pausedTimestampMode: e.target.value || 'hide' });
@@ -1607,7 +1807,10 @@ $('studioActivityType').addEventListener('change', (e) => {
   $('streamUrlField').hidden = Number(e.target.value) !== 1;
   renderDiscordPreview();
 });
-$('customActivityPlatform').addEventListener('change', renderDiscordPreview);
+$('customActivityPlatform').addEventListener('change', () => {
+  syncPlatformActivityNameInputs();
+  renderDiscordPreview();
+});
 
 $('customTimestampMode').addEventListener('change', (e) => {
   $('countdownField').hidden = e.target.value !== 'countdown';
@@ -1644,9 +1847,10 @@ $('resetTimerBtn').addEventListener('click', async () => {
 
 $('saveCustomPresenceBtn').addEventListener('click', async () => {
   const draft = getStudioCustomDraft();
+  const autoPlatform = $('autoActivityPlatform').value || '';
   await saveSettingsPatch({
     mode: 'custom',
-    autoActivityName: $('autoActivityName').value.trim(),
+    autoActivityName: autoPlatform ? '' : $('autoActivityName').value.trim(),
     customPresence: draft,
   });
   showFeedback('studioSaveMsg', 'Applied to Discord');
@@ -1669,25 +1873,43 @@ $('savePresetBtn').addEventListener('click', async () => {
   showFeedback('studioSaveMsg', `Saved "${label}"`);
 });
 
-// Site filtering controls
+// Site filtering controls: list filter pills stay UI-only; All-Sites & Blocklist toggle detection rules
 document.querySelectorAll('.filter-pill').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    const nextMode = btn.dataset.domainMode;
-    await saveSettingsPatch({
-      scraper: {
-        ...getCurrentScraper(),
-        domainMode: nextMode,
-      },
-    });
-    showFeedback(
-      'scraperSaveMsg',
-      nextMode === 'all'
-        ? 'Filter set to All Sites'
-        : nextMode === 'allowlist'
-        ? 'Whitelist mode active'
-        : 'Blocklist mode active'
-    );
+  btn.addEventListener('click', () => {
+    state.siteFilter = btn.dataset.siteFilter || 'all';
+    renderDomainFilter(state.settings?.scraper);
   });
+});
+
+$('toggleDetectAllSitesBtn')?.addEventListener('click', async () => {
+  const current = getCurrentScraper();
+  const nextDetectAll = !isDetectAllSitesEnabled(current);
+  await saveSettingsPatch({
+    scraper: {
+      ...current,
+      detectAllSites: nextDetectAll,
+      domainMode: nextDetectAll ? 'all' : 'allowlist',
+    },
+  });
+  showFeedback(
+    'scraperSaveMsg',
+    nextDetectAll
+      ? 'Detect All Sites turned ON'
+      : 'Detect All Sites turned OFF (Whitelist only)'
+  );
+});
+
+$('scraperFilterBlocklist')?.addEventListener('change', async (e) => {
+  await saveSettingsPatch({
+    scraper: {
+      ...getCurrentScraper(),
+      filterBlocklist: e.target.checked,
+    },
+  });
+  showFeedback(
+    'scraperSaveMsg',
+    e.target.checked ? 'Blocklist filtering enabled' : 'Blocklist filtering disabled'
+  );
 });
 
 $('saveSelectorsBtn').addEventListener('click', async () => {
@@ -1707,27 +1929,45 @@ $('saveSelectorsBtn').addEventListener('click', async () => {
 
 $('addSiteRuleBtn').addEventListener('click', async () => {
   const domain = formatReadablePattern($('ruleDomain').value);
-  if (!domain) return;
+  if (!domain) {
+    showFeedback('scraperSaveMsg', 'Enter a valid site URL for the override', true);
+    return;
+  }
   const scraper = getCurrentScraper();
-  const newRule = {
+  const existingRules = Array.isArray(scraper.siteRules) ? [...scraper.siteRules] : [];
+  const nextRule = {
     domain,
     title: $('ruleTitle').value.trim(),
     episode: $('ruleEpisode').value.trim(),
-    episodeTitle: '',
+    episodeTitle: $('ruleEpTitle') ? $('ruleEpTitle').value.trim() : '',
     cover: $('ruleCover').value.trim(),
   };
-  const nextRules = [...(scraper.siteRules || []), newRule];
-  $('ruleDomain').value = '';
-  $('ruleTitle').value = '';
-  $('ruleEpisode').value = '';
-  $('ruleCover').value = '';
+
+  const editIdx = state.editingSiteRuleIndex;
+  const isEditing =
+    typeof editIdx === 'number' && editIdx >= 0 && editIdx < existingRules.length;
+  if (isEditing) {
+    existingRules[editIdx] = nextRule;
+  } else {
+    existingRules.push(nextRule);
+  }
+
+  resetSiteRuleForm();
   await saveSettingsPatch({
     scraper: {
       ...scraper,
-      siteRules: nextRules,
+      siteRules: existingRules,
     },
   });
-  showFeedback('scraperSaveMsg', `Added override for ${domain}`);
+  showFeedback(
+    'scraperSaveMsg',
+    isEditing ? `Updated override for ${domain}` : `Added override for ${domain}`
+  );
+});
+
+$('cancelSiteRuleEditBtn')?.addEventListener('click', () => {
+  resetSiteRuleForm();
+  renderSiteRulesList(getCurrentScraper().siteRules || []);
 });
 
 // Settings & Write-Only Token Controls
@@ -2298,13 +2538,330 @@ $('headerConnectBtn').addEventListener('click', async () => {
   await loadState();
 });
 
+const EXPORTABLE_SETTINGS_KEYS = [
+  'enabled',
+  'autoConnect',
+  'showProgressBar',
+  'clearOnPause',
+  'pausedTimestampMode',
+  'autoFetchCover',
+  'showBrowsingStatus',
+  'theme',
+  'mode',
+  'autoActivityName',
+  'autoActivityPlatform',
+  'autoActivityType',
+  'applicationId',
+  'watchLinkEnabled',
+  'watchButtonLabel',
+  'watchLinkUrl',
+  'showWatchButton',
+  'linkMediaTitle',
+  'linkCoverImage',
+  'customPresence',
+  'presets',
+  'scraper',
+];
+
+function sanitizeImportedAppId(rawAppId) {
+  const clean = typeof rawAppId === 'string' ? rawAppId.trim() : '';
+  if (clean === '1196088332978008164' || clean === '503557087041683458') {
+    return '';
+  }
+  return /^\d{15,24}$/.test(clean) ? clean : '';
+}
+
+function sanitizeImportedString(raw, maxLen = 128) {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().slice(0, maxLen);
+}
+
+function sanitizeImportedHttpUrl(raw, maxLen = 512) {
+  const clean = sanitizeImportedString(raw, maxLen);
+  if (!clean) return '';
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+function sanitizeImportedCustomPresence(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rawType = Number(raw.type);
+  const type = [0, 1, 2, 3, 5].includes(rawType) ? rawType : 3;
+  const platform =
+    typeof raw.platform === 'string' && PLATFORM_META[raw.platform] ? raw.platform : '';
+  const tsMode = ['elapsed', 'countdown', 'none'].includes(raw.timestampMode)
+    ? raw.timestampMode
+    : 'elapsed';
+  const rawMinutes = Number(raw.countdownMinutes);
+  const countdownMinutes =
+    Number.isFinite(rawMinutes) && rawMinutes >= 1 ? Math.min(1440, Math.round(rawMinutes)) : 24;
+  const rawStart = Number(raw.customStartTimestamp);
+  const customStartTimestamp =
+    Number.isFinite(rawStart) && rawStart > 0 ? rawStart : Date.now();
+
+  return {
+    type,
+    streamUrl: sanitizeImportedHttpUrl(raw.streamUrl),
+    name: platform ? '' : sanitizeImportedString(raw.name, 128),
+    platform,
+    details: sanitizeImportedString(raw.details, 128),
+    detailsUrl: sanitizeImportedHttpUrl(raw.detailsUrl),
+    state: sanitizeImportedString(raw.state, 128),
+    largeImageUrl: sanitizeImportedHttpUrl(raw.largeImageUrl),
+    largeImageText: sanitizeImportedString(raw.largeImageText, 128),
+    largeImageLinkUrl: sanitizeImportedHttpUrl(raw.largeImageLinkUrl),
+    smallImageUrl: sanitizeImportedHttpUrl(raw.smallImageUrl),
+    smallImageText: sanitizeImportedString(raw.smallImageText, 128),
+    timestampMode: tsMode,
+    customStartTimestamp,
+    countdownMinutes,
+    button1Label: sanitizeImportedString(raw.button1Label, 32),
+    button1Url: sanitizeImportedHttpUrl(raw.button1Url),
+    button2Label: sanitizeImportedString(raw.button2Label, 32),
+    button2Url: sanitizeImportedHttpUrl(raw.button2Url),
+  };
+}
+
+function sanitizeImportedPresets(rawList) {
+  if (!Array.isArray(rawList)) return null;
+  const out = [];
+  for (let i = 0; i < Math.min(rawList.length, 40); i += 1) {
+    const item = rawList[i];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const label = sanitizeImportedString(item.label, 64);
+    const data = sanitizeImportedCustomPresence(item.data);
+    if (!label || !data) continue;
+    const id = sanitizeImportedString(item.id, 64) || `preset-import-${Date.now()}-${i}`;
+    out.push({ id, label, data });
+  }
+  return out;
+}
+
+function sanitizeImportedDomainArray(rawArr) {
+  if (!Array.isArray(rawArr)) return [];
+  const seen = new Set();
+  for (let i = 0; i < Math.min(rawArr.length, 250); i += 1) {
+    if (typeof rawArr[i] !== 'string') continue;
+    const pat = formatReadablePattern(rawArr[i]);
+    if (pat) seen.add(pat);
+  }
+  return Array.from(seen);
+}
+
+function sanitizeImportedScraper(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const base = getCurrentScraper();
+  const detectAllSites =
+    typeof raw.detectAllSites === 'boolean'
+      ? raw.detectAllSites
+      : raw.domainMode === 'all' || raw.domainMode === 'blocklist'
+      ? true
+      : Boolean(base.detectAllSites);
+  const filterBlocklist =
+    typeof raw.filterBlocklist === 'boolean'
+      ? raw.filterBlocklist
+      : base.filterBlocklist !== false;
+  const domainMode = ['all', 'allowlist', 'blocklist'].includes(raw.domainMode)
+    ? raw.domainMode
+    : detectAllSites
+    ? 'all'
+    : 'allowlist';
+  const excludeHomeTabs =
+    typeof raw.excludeHomeTabs === 'boolean'
+      ? raw.excludeHomeTabs
+      : Boolean(base.excludeHomeTabs);
+
+  const allowlistDomains = Array.isArray(raw.allowlistDomains)
+    ? sanitizeImportedDomainArray(raw.allowlistDomains)
+    : base.allowlistDomains || [];
+  const blocklistDomains = Array.isArray(raw.blocklistDomains)
+    ? sanitizeImportedDomainArray(raw.blocklistDomains)
+    : base.blocklistDomains || [];
+  const excludeHomeDomains = Array.isArray(raw.excludeHomeDomains)
+    ? sanitizeImportedDomainArray(raw.excludeHomeDomains)
+    : base.excludeHomeDomains || [];
+
+  const gs =
+    raw.globalSelectors && typeof raw.globalSelectors === 'object' && !Array.isArray(raw.globalSelectors)
+      ? raw.globalSelectors
+      : base.globalSelectors || {};
+  const globalSelectors = {
+    title: sanitizeImportedString(gs.title, 256),
+    episode: sanitizeImportedString(gs.episode, 256),
+    episodeTitle: sanitizeImportedString(gs.episodeTitle, 256),
+    cover: sanitizeImportedString(gs.cover, 256),
+  };
+
+  const siteRules = [];
+  if (Array.isArray(raw.siteRules)) {
+    for (let i = 0; i < Math.min(raw.siteRules.length, 150); i += 1) {
+      const r = raw.siteRules[i];
+      if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+      const domain = formatReadablePattern(r.domain);
+      if (!domain) continue;
+      siteRules.push({
+        domain,
+        title: sanitizeImportedString(r.title, 256),
+        episode: sanitizeImportedString(r.episode, 256),
+        episodeTitle: sanitizeImportedString(r.episodeTitle, 256),
+        cover: sanitizeImportedString(r.cover, 256),
+      });
+    }
+  } else if (Array.isArray(base.siteRules)) {
+    siteRules.push(...base.siteRules);
+  }
+
+  return {
+    seeded: true,
+    patternFormatVersion: 3,
+    detectAllSites,
+    filterBlocklist,
+    domainMode,
+    allowlistDomains,
+    blocklistDomains,
+    excludeHomeTabs,
+    excludeHomeDomains,
+    domains: allowlistDomains,
+    globalSelectors,
+    siteRules,
+  };
+}
+
+$('exportSettingsBtn')?.addEventListener('click', async () => {
+  try {
+    const stored = await chrome.storage.local.get(EXPORTABLE_SETTINGS_KEYS);
+    const exportPayload = {
+      app: 'Represence',
+      version: chrome.runtime.getManifest().version,
+      exportedAt: new Date().toISOString(),
+      settings: {},
+    };
+    for (const key of EXPORTABLE_SETTINGS_KEYS) {
+      if (stored[key] !== undefined) {
+        exportPayload.settings[key] =
+          key === 'applicationId' ? sanitizeImportedAppId(stored[key]) : stored[key];
+      }
+    }
+    const blob = new Blob([JSON.stringify(exportPayload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `represence-settings-v${chrome.runtime.getManifest().version}.json`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showFeedback('backupStatusMsg', 'Exported settings JSON');
+  } catch {
+    showFeedback('backupStatusMsg', 'Could not export settings', true);
+  }
+});
+
+$('importSettingsBtn')?.addEventListener('click', () => {
+  if ($('importSettingsFile')) {
+    $('importSettingsFile').value = '';
+    $('importSettingsFile').click();
+  }
+});
+
+$('importSettingsFile')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const source =
+      parsed && typeof parsed === 'object' && parsed.settings && typeof parsed.settings === 'object'
+        ? parsed.settings
+        : parsed;
+    if (!source || typeof source !== 'object' || Array.isArray(source)) {
+      showFeedback('backupStatusMsg', 'Invalid JSON settings file', true);
+      return;
+    }
+
+    const patch = {};
+    const booleanKeys = new Set([
+      'enabled',
+      'autoConnect',
+      'showProgressBar',
+      'clearOnPause',
+      'autoFetchCover',
+      'showBrowsingStatus',
+      'watchLinkEnabled',
+      'showWatchButton',
+      'linkMediaTitle',
+      'linkCoverImage',
+    ]);
+
+    for (const key of EXPORTABLE_SETTINGS_KEYS) {
+      if (!(key in source)) continue;
+      const val = source[key];
+      if (booleanKeys.has(key)) {
+        if (typeof val === 'boolean') patch[key] = val;
+      } else if (key === 'applicationId') {
+        patch[key] = sanitizeImportedAppId(val);
+      } else if (key === 'theme') {
+        if (['system', 'light', 'dark'].includes(val)) patch[key] = val;
+      } else if (key === 'mode') {
+        if (['auto', 'custom'].includes(val)) patch[key] = val;
+      } else if (key === 'pausedTimestampMode') {
+        if (['hide', 'line2', 'discord'].includes(val)) patch[key] = val;
+      } else if (key === 'autoActivityType') {
+        if (['auto', 'watching', 'listening'].includes(val)) patch[key] = val;
+      } else if (key === 'autoActivityPlatform') {
+        const cleanPlat = typeof val === 'string' && PLATFORM_META[val] ? val : '';
+        patch[key] = cleanPlat;
+        if (cleanPlat) patch.autoActivityName = '';
+      } else if (key === 'autoActivityName') {
+        if (!patch.autoActivityPlatform) {
+          patch[key] = sanitizeImportedString(val, 128);
+        }
+      } else if (key === 'watchButtonLabel') {
+        patch[key] = sanitizeImportedString(val, 32) || 'Watch Together';
+      } else if (key === 'watchLinkUrl') {
+        patch[key] = sanitizeImportedHttpUrl(val);
+      } else if (key === 'customPresence') {
+        const sanitized = sanitizeImportedCustomPresence(val);
+        if (sanitized) patch[key] = sanitized;
+      } else if (key === 'presets') {
+        const sanitized = sanitizeImportedPresets(val);
+        if (sanitized) patch[key] = sanitized;
+      } else if (key === 'scraper') {
+        const sanitized = sanitizeImportedScraper(val);
+        if (sanitized) patch[key] = sanitized;
+      }
+    }
+
+    const importedKeys = Object.keys(patch);
+    if (importedKeys.length === 0) {
+      showFeedback('backupStatusMsg', 'No valid Represence settings found', true);
+      return;
+    }
+
+    await saveSettingsPatch(patch);
+    showFeedback('backupStatusMsg', `Imported ${importedKeys.length} validated settings`);
+  } catch {
+    showFeedback('backupStatusMsg', 'Failed to parse JSON settings file', true);
+  }
+});
+
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'STATUS_BROADCAST') {
     state.status = msg.status;
     $('connStatusText').dataset.state = msg.status.state || 'disconnected';
+    const activeVerb = getStatusVerbLabel(state.settings, msg.status?.activeMedia);
     $('connStatusText').textContent =
       msg.status?.state === 'connected' && msg.status?.activeMedia?.title && state.settings?.mode === 'auto'
-        ? `Watching: ${msg.status.activeMedia.title}`
+        ? `${activeVerb}: ${msg.status.activeMedia.title}`
         : msg.status?.state === 'connected' && msg.status?.activeMedia?.isBrowsing && state.settings?.mode === 'auto'
         ? 'Browsing catalog'
         : msg.status.message || 'Disconnected';
@@ -2326,6 +2883,84 @@ function statusUserHandle(st) {
   return st?.user?.username ? ` as @${st.user.username}` : '';
 }
 
+// ---------------------------------------------------------------------------
+// Terms of Service & Privacy Policy Consent Modal
+// ---------------------------------------------------------------------------
+
+function switchLegalDocTab(tab) {
+  const isPrivacy = tab === 'privacy';
+  $('legalTabTosBtn')?.classList.toggle('active', !isPrivacy);
+  $('legalTabPrivacyBtn')?.classList.toggle('active', isPrivacy);
+  $('legalTabTosBtn')?.setAttribute('aria-selected', !isPrivacy ? 'true' : 'false');
+  $('legalTabPrivacyBtn')?.setAttribute('aria-selected', isPrivacy ? 'true' : 'false');
+  if ($('legalDocTos')) $('legalDocTos').hidden = isPrivacy;
+  if ($('legalDocPrivacy')) $('legalDocPrivacy').hidden = !isPrivacy;
+}
+
+function openLegalConsentModal(initialDoc = 'tos') {
+  const modal = $('legalConsentModal');
+  if (!modal) return;
+  syncLegalConsentUI(state.settings);
+  switchLegalDocTab(initialDoc);
+  const checkbox = $('legalConsentCheckbox');
+  const acceptBtn = $('acceptLegalConsentBtn');
+  if (checkbox) checkbox.checked = false;
+  if (acceptBtn) acceptBtn.disabled = true;
+  modal.hidden = false;
+}
+
+function closeLegalConsentModal() {
+  const modal = $('legalConsentModal');
+  if (modal) modal.hidden = true;
+}
+
+$('legalTabTosBtn')?.addEventListener('click', () => switchLegalDocTab('tos'));
+$('legalTabPrivacyBtn')?.addEventListener('click', () => switchLegalDocTab('privacy'));
+$('openLegalConsentBtn')?.addEventListener('click', () => openLegalConsentModal('tos'));
+$('viewLegalDocsBtn')?.addEventListener('click', () => openLegalConsentModal('tos'));
+$('closeLegalModalBtn')?.addEventListener('click', closeLegalConsentModal);
+$('closeAcceptedLegalBtn')?.addEventListener('click', closeLegalConsentModal);
+$('declineLegalConsentBtn')?.addEventListener('click', closeLegalConsentModal);
+
+$('legalConsentModal')?.addEventListener('click', (e) => {
+  if (e.target === $('legalConsentModal')) {
+    closeLegalConsentModal();
+  }
+});
+
+$('legalConsentCheckbox')?.addEventListener('change', (e) => {
+  if ($('acceptLegalConsentBtn')) {
+    $('acceptLegalConsentBtn').disabled = !e.target.checked;
+  }
+});
+
+$('acceptLegalConsentBtn')?.addEventListener('click', async () => {
+  const btn = $('acceptLegalConsentBtn');
+  if (btn) btn.disabled = true;
+  try {
+    await chrome.runtime.sendMessage({ type: 'ACCEPT_LEGAL_CONSENT' });
+    closeLegalConsentModal();
+    await loadState();
+    chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => loadState()).catch(() => {});
+  } finally {
+    if (btn && $('legalConsentCheckbox')) {
+      btn.disabled = !$('legalConsentCheckbox').checked;
+    }
+  }
+});
+
+$('revokeLegalConsentBtn')?.addEventListener('click', async () => {
+  const btn = $('revokeLegalConsentBtn');
+  if (btn) btn.disabled = true;
+  try {
+    await chrome.runtime.sendMessage({ type: 'REVOKE_LEGAL_CONSENT' });
+    closeLegalConsentModal();
+    await loadState();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || savingLocalPatch) return;
   const relevantKeys = [
@@ -2343,6 +2978,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     'mode',
     'autoActivityName',
     'autoActivityPlatform',
+    'autoActivityType',
+    'legalConsentAccepted',
     'watchLinkEnabled',
     'watchButtonLabel',
     'watchLinkUrl',
@@ -2372,6 +3009,13 @@ refreshOpenTabs().catch(() => {});
 refreshUpdateFolderState().catch(() => {});
 
 loadState().then(() => {
+  const legalParam = initialParams.get('legal');
+  if (!state.settings?.legalConsentAccepted || initialParams.get('onboarding') === '1') {
+    openLegalConsentModal(legalParam === 'privacy' ? 'privacy' : 'tos');
+  } else if (legalParam === 'tos' || legalParam === 'privacy') {
+    openLegalConsentModal(legalParam);
+  }
+
   if (initialParams.get('update') === '1') {
     $('githubUpdaterCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     runUpdateCheck();

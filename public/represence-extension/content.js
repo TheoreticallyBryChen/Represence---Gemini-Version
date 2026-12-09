@@ -30,8 +30,11 @@
   ];
 
   let scraperConfig = {
+    legalConsentAccepted: false,
     enabled: true,
     showBrowsingStatus: false,
+    detectAllSites: false,
+    filterBlocklist: true,
     domainMode: 'allowlist',
     allowlistDomains: [...DEFAULT_ALLOWLIST_DOMAINS],
     blocklistDomains: [],
@@ -329,22 +332,35 @@
     if (!text) return '';
     const explicit = text.match(/(?:Episode|Ep\.?)\s*[-:#]?\s*(\d+(?:\.\d+)?)/i);
     if (explicit) return explicit[1];
+    const seasonEp = text.match(/\bS\d+\s*[-_.: ]?\s*E(\d{1,4})\b/i);
+    if (seasonEp) return seasonEp[1];
     const shortEp = text.match(/\bE(\d{1,4})\b/i);
     if (shortEp) return shortEp[1];
     const epQuery = text.match(/[?&](?:ep|episode)=(\d{1,4})\b/i);
     if (epQuery) return epQuery[1];
+    const epPath = text.match(/\/(?:episode|ep)[-_\/](\d{1,4})\b/i);
+    if (epPath) return epPath[1];
     return '';
   }
 
-  function cleanDocumentTitle(raw) {
+  function cleanDocumentTitle(raw, siteName = '') {
     if (!raw || typeof raw !== 'string') return '';
-    return raw
+    let cleaned = raw
       .replace(/^\s*\(\d+\+?\)\s*/g, '')
       .replace(/^\s*Watch\s+/i, '')
       .replace(/\s*[-–|]\s*(HiAnime\w*|AniWatch\w*|Crunchyroll|Reanime|Netflix|AnimeKai|Miruro|9anime\w*|Aniwave|Gogoanime|AnimePahe|KickAssAnime|Bilibili|YouTube|AllAnime).*$/i, '')
       .replace(/\s*(?:Episode|Ep\.?)\s*\d+.*$/i, '')
       .replace(/\s+online\s+free.*$/i, '')
-      .replace(/\s+English\s+(?:Sub|Dub).*$/i, '')
+      .replace(/\s+English\s+(?:Sub|Dub).*$/i, '');
+
+    if (siteName && siteName.length >= 2) {
+      const escapedSite = siteName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      cleaned = cleaned.replace(new RegExp(`\\s*[-–|•:]\\s*${escapedSite}(?:\\s*[-–|•:].*)?$`, 'i'), '');
+    }
+
+    return cleaned
+      .replace(/\s*[-–|•]\s*Watch\s+(?:Free|Online).*$/i, '')
+      .replace(/\s+/g, ' ')
       .trim();
   }
 
@@ -428,7 +444,7 @@
   function isDomainExplicitlyAllowlisted() {
     if (!isTopFrame) return false;
     const allowList = (scraperConfig.allowlistDomains || scraperConfig.domains || []).filter(Boolean);
-    return scraperConfig.domainMode === 'allowlist' && allowList.some((d) => matchesDomainPattern(location.href, d));
+    return allowList.some((d) => matchesDomainPattern(location.href, d));
   }
 
   function isDomainAllowed() {
@@ -437,7 +453,7 @@
     const blockList = (scraperConfig.blocklistDomains || []).filter(Boolean);
     const excludeHomeDomains = (scraperConfig.excludeHomeDomains || []).filter(Boolean);
 
-    if (blockList.some((d) => matchesDomainPattern(location.href, d))) {
+    if (scraperConfig.filterBlocklist && blockList.some((d) => matchesDomainPattern(location.href, d))) {
       return false;
     }
     if (isHomePageUrl(location.href)) {
@@ -448,10 +464,10 @@
         return false;
       }
     }
-    if (scraperConfig.domainMode === 'allowlist') {
-      return allowList.some((d) => matchesDomainPattern(location.href, d));
+    if (scraperConfig.detectAllSites) {
+      return true;
     }
-    return true;
+    return allowList.some((d) => matchesDomainPattern(location.href, d));
   }
 
   function getMatchingCustomRule() {
@@ -486,9 +502,192 @@
     if (/(kickassanime|kaa\.)/i.test(h)) return 'KickAssAnime';
     if (/allanime/i.test(h)) return 'AllAnime';
 
-    const ogSite = getMeta('og:site_name');
-    if (ogSite && ogSite.length <= 28 && !/^(anime|watch|stream|video)$/i.test(ogSite)) {
-      return ogSite;
+    const ogSite =
+      getMeta('og:site_name') ||
+      getMeta('application-name') ||
+      getMeta('apple-mobile-web-app-title');
+    if (ogSite) {
+      const cleanedSite = ogSite.split(/\s*[-–|•]\s*/)[0].trim();
+      if (
+        cleanedSite &&
+        cleanedSite.length <= 28 &&
+        !/^(anime|watch|stream|video|home|player)$/i.test(cleanedSite)
+      ) {
+        return cleanedSite;
+      }
+    }
+    return formatHostnameAsSiteName(h);
+  }
+
+  function formatHostnameAsSiteName(rawHost) {
+    let clean = String(rawHost || '')
+      .toLowerCase()
+      .replace(/^(?:www|m|tv|watch|play|stream|app|open|music|live|v\d+|ww\d+)\./i, '');
+    const parts = clean.split('.').filter(Boolean);
+    if (parts.length === 0) return '';
+    let main = parts[0];
+    if (
+      parts.length >= 3 &&
+      /^(?:co|com|org|net|ac|gov|edu)$/i.test(parts[parts.length - 2]) &&
+      parts[parts.length - 1].length === 2
+    ) {
+      main = parts[parts.length - 3];
+    } else if (parts.length >= 2) {
+      main = parts[parts.length - 2];
+    }
+    return main
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
+
+  function resolveHttpUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string' || /^data:/i.test(rawUrl)) return '';
+    try {
+      const resolved = new URL(rawUrl, location.href).toString();
+      return /^https?:\/\//i.test(resolved) ? resolved : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function extractJsonLdMedia() {
+    const empty = { title: '', episode: '', episodeTitle: '', coverUrl: '', isMediaEntity: false, isAudio: false };
+    const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+    if (!scripts.length) return empty;
+
+    const findEntity = (node) => {
+      if (!node || typeof node !== 'object') return null;
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const hit = findEntity(item);
+          if (hit) return hit;
+        }
+        return null;
+      }
+      if (Array.isArray(node['@graph'])) {
+        const hit = findEntity(node['@graph']);
+        if (hit) return hit;
+      }
+      const rawType = Array.isArray(node['@type']) ? node['@type'].join(' ') : String(node['@type'] || '');
+      if (/\b(?:VideoObject|TVEpisode|Episode|Movie|TVSeries|Clip|AudioObject|MusicRecording|MediaObject)\b/i.test(rawType)) {
+        return node;
+      }
+      return null;
+    };
+
+    for (const script of scripts) {
+      try {
+        const parsed = JSON.parse(script.textContent || '');
+        const entity = findEntity(parsed);
+        if (!entity) continue;
+        const rawEntityType = Array.isArray(entity['@type'])
+          ? entity['@type'].join(' ')
+          : String(entity['@type'] || '');
+        const isAudio = /\b(?:AudioObject|MusicRecording)\b/i.test(rawEntityType);
+        const seriesName =
+          typeof entity.partOfSeries?.name === 'string'
+            ? entity.partOfSeries.name.trim()
+            : typeof entity.partOfSeason?.partOfSeries?.name === 'string'
+            ? entity.partOfSeason.partOfSeries.name.trim()
+            : '';
+        const entityName = typeof entity.name === 'string' ? entity.name.trim() : '';
+        const title = seriesName || entityName || (typeof entity.headline === 'string' ? entity.headline.trim() : '');
+        const episode =
+          entity.episodeNumber !== undefined && entity.episodeNumber !== null
+            ? String(entity.episodeNumber).trim()
+            : '';
+        const episodeTitle =
+          seriesName && entityName && entityName.toLowerCase() !== seriesName.toLowerCase()
+            ? entityName
+            : typeof entity.byArtist?.name === 'string'
+            ? entity.byArtist.name.trim()
+            : '';
+        const rawImg = Array.isArray(entity.thumbnailUrl)
+          ? entity.thumbnailUrl[0]
+          : entity.thumbnailUrl ||
+            (typeof entity.image === 'string'
+              ? entity.image
+              : Array.isArray(entity.image)
+              ? entity.image[0]?.url || entity.image[0]
+              : entity.image?.url || '');
+        return {
+          title,
+          episode,
+          episodeTitle,
+          coverUrl: resolveHttpUrl(typeof rawImg === 'string' ? rawImg : ''),
+          isMediaEntity: true,
+          isAudio,
+        };
+      } catch {
+        // Ignore malformed JSON-LD blocks
+      }
+    }
+    return empty;
+  }
+
+  function getMediaSessionInfo() {
+    try {
+      const md = navigator.mediaSession?.metadata;
+      if (!md) return { title: '', subtitle: '', coverUrl: '' };
+      let coverUrl = '';
+      if (Array.isArray(md.artwork) && md.artwork.length > 0) {
+        const sorted = [...md.artwork].sort((a, b) => {
+          const aw = parseInt(String(a?.sizes || '').split('x')[0], 10) || 0;
+          const bw = parseInt(String(b?.sizes || '').split('x')[0], 10) || 0;
+          return bw - aw;
+        });
+        coverUrl = resolveHttpUrl(sorted[0]?.src || '');
+      }
+      return {
+        title: typeof md.title === 'string' ? md.title.trim() : '',
+        subtitle: [md.artist, md.album]
+          .filter((v) => typeof v === 'string' && v.trim())
+          .map((v) => v.trim())
+          .join(' · '),
+        coverUrl,
+      };
+    } catch {
+      return { title: '', subtitle: '', coverUrl: '' };
+    }
+  }
+
+  function findGenericDomEpisode() {
+    const activeEp = document.querySelector(
+      '[aria-current="true"], [aria-current="page"], .episode.active, .ep.active, .episodes .active, .ep-item.active, .episode-item.active, [data-episode].active, [data-ep].active'
+    );
+    if (!activeEp) return '';
+    return (
+      activeEp.getAttribute('data-episode') ||
+      activeEp.getAttribute('data-ep') ||
+      activeEp.getAttribute('data-number') ||
+      activeEp.getAttribute('data-num') ||
+      extractEpisodeNumber(activeEp.textContent || '') ||
+      ''
+    );
+  }
+
+  function findBestFallbackCover(jsonLd, mediaSessionInfo) {
+    const metaOrAttrCover =
+      mediaSessionInfo.coverUrl ||
+      jsonLd.coverUrl ||
+      getCoverMeta('og:image') ||
+      getCoverMeta('og:image:secure_url') ||
+      getCoverMeta('twitter:image') ||
+      getCoverMeta('twitter:image:src') ||
+      getAttr('link[rel="image_src"]', 'href') ||
+      getAttr('video[poster]', 'poster');
+    if (metaOrAttrCover) return metaOrAttrCover;
+
+    const candidateImgs = Array.from(document.querySelectorAll('img')).filter((img) => {
+      const hint = `${img.className || ''} ${img.id || ''} ${img.alt || ''} ${img.getAttribute('src') || ''}`;
+      if (!/(poster|cover|thumb|artwork|backdrop)/i.test(hint)) return false;
+      const rect = img.getBoundingClientRect();
+      return rect.width >= 100 && rect.height >= 100;
+    });
+    if (candidateImgs.length > 0) {
+      return resolveHttpUrl(candidateImgs[0].currentSrc || candidateImgs[0].getAttribute('src') || '');
     }
     return '';
   }
@@ -498,23 +697,30 @@
 
     const custom = getMatchingCustomRule() || {};
     const host = location.hostname;
+    const siteName = detectSiteName(host);
     const adapter = SITE_ADAPTERS.find((a) => a.match(host));
     const adapterResult = (adapter ? adapter.scrape() : {}) || {};
 
-    const fallbackTitle =
-      cleanDocumentTitle(getMeta('og:title')) ||
-      cleanDocumentTitle(getText('h1')) ||
-      cleanDocumentTitle(document.title);
+    const jsonLd = extractJsonLdMedia();
+    const mediaSessionInfo = getMediaSessionInfo();
+    const rawFallbackTitle =
+      mediaSessionInfo.title ||
+      jsonLd.title ||
+      getMeta('og:title') ||
+      getMeta('twitter:title') ||
+      getText('main h1') ||
+      getText('article h1') ||
+      getText('h1') ||
+      document.title;
+    const fallbackTitle = cleanDocumentTitle(rawFallbackTitle, siteName);
     const fallbackEpisode =
+      jsonLd.episode ||
+      findGenericDomEpisode() ||
       extractEpisodeNumber(getMeta('og:title')) ||
       extractEpisodeNumber(document.title) ||
       extractEpisodeNumber(location.pathname + location.search);
-    const fallbackCover =
-      getCoverMeta('og:image') ||
-      getCoverMeta('og:image:secure_url') ||
-      getCoverMeta('twitter:image') ||
-      getAttr('link[rel="image_src"]', 'href') ||
-      getAttr('video[poster]', 'poster');
+    const fallbackEpisodeTitle = jsonLd.episodeTitle || mediaSessionInfo.subtitle || '';
+    const fallbackCover = findBestFallbackCover(jsonLd, mediaSessionInfo);
 
     const customTitle = typeof custom?.title === 'string' && custom.title ? getText(custom.title) : '';
     const customEpisodeRaw = typeof custom?.episode === 'string' && custom.episode ? getText(custom.episode) : '';
@@ -528,33 +734,75 @@
     return {
       title: customTitle || adapterResult.title || fallbackTitle || '',
       episode: customEpisode || adapterResult.episode || fallbackEpisode || '',
-      episodeTitle: customEpisodeTitle || adapterResult.episodeTitle || '',
+      episodeTitle: customEpisodeTitle || adapterResult.episodeTitle || fallbackEpisodeTitle || '',
       coverUrl: customCover || adapterResult.coverUrl || fallbackCover || '',
-      siteName: detectSiteName(host),
+      siteName,
       pageUrl: location.href,
       isCatalogPage: Boolean(adapterResult.isCatalogPage),
+      hasJsonLdMedia: Boolean(jsonLd.isMediaEntity),
+      hasJsonLdAudio: Boolean(jsonLd.isAudio),
     };
   }
 
+  const AUDIO_DEDICATED_HOST_REGEX =
+    /(?:^|\.)(?:music\.youtube\.com|open\.spotify\.com|spotify\.com|soundcloud\.com|music\.apple\.com|bandcamp\.com|tidal\.com|deezer\.com|audiomack\.com|mixcloud\.com|pandora\.com|music\.amazon\.[a-z.]+|tunein\.com|iheart\.com)$/i;
+
+  function detectMediaType(video, meta) {
+    const host = location.hostname.toLowerCase();
+    if (AUDIO_DEDICATED_HOST_REGEX.test(host)) {
+      return 'audio';
+    }
+    if (video?.tagName === 'AUDIO') return 'audio';
+    const ogType = getMeta('og:type').toLowerCase();
+    if (/^(?:music|audio)/i.test(ogType) || meta?.hasJsonLdAudio) {
+      return 'audio';
+    }
+    if (video?.tagName === 'VIDEO') return 'video';
+    return 'video';
+  }
+
   // -------------------------------------------------------------------------
-  // HTML5 <video> Discovery & Listeners
+  // HTML5 <video> / <audio> Discovery & Listeners
   // -------------------------------------------------------------------------
 
   function findPrimaryVideo() {
     const videos = Array.from(document.querySelectorAll('video'));
-    if (videos.length === 0) return null;
+    if (videos.length > 0) {
+      const scored = videos
+        .map((v) => {
+          const rect = v.getBoundingClientRect();
+          const area = rect.width * rect.height;
+          const score = (v.paused ? 0 : 1000000) + (v.duration > 30 ? 10000 : 0) + area;
+          return { v, score, area };
+        })
+        .filter((item) => item.area > 0 || item.v.readyState > 0 || !item.v.paused)
+        .sort((a, b) => b.score - a.score);
 
-    const scored = videos
-      .map((v) => {
-        const rect = v.getBoundingClientRect();
-        const area = rect.width * rect.height;
-        const score = (v.paused ? 0 : 1000000) + (v.duration > 30 ? 10000 : 0) + area;
-        return { v, score, area };
-      })
-      .filter((item) => item.area > 0 || item.v.readyState > 0 || !item.v.paused)
-      .sort((a, b) => b.score - a.score);
+      if (scored[0]?.v || videos[0]) {
+        return scored[0]?.v || videos[0];
+      }
+    }
 
-    return scored[0]?.v || videos[0];
+    const audios = Array.from(document.querySelectorAll('audio'));
+    const activeAudio = audios.find(
+      (a) => !a.paused || a.currentTime > 0 || (Number.isFinite(a.duration) && a.duration > 5)
+    );
+    return activeAudio || null;
+  }
+
+  function hasKnownVideoEmbedIframe() {
+    const iframes = document.querySelectorAll('iframe[src], iframe[data-src]');
+    for (const iframe of iframes) {
+      const src = iframe.getAttribute('src') || iframe.getAttribute('data-src') || '';
+      if (
+        /(?:youtube|vimeo|dailymotion|twitch|vidstream|filemoon|streamtape|mp4upload|megacloud|vidcloud|mixdrop|voe\.|dood|jwplayer|cloudflarestream|bunnycdn|mediadelivery|embed)/i.test(
+          src
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function looksLikePlaybackPage(meta, video) {
@@ -564,9 +812,13 @@
     }
     const host = location.hostname.toLowerCase();
     const isKnownSite = isDomainExplicitlyAllowlisted() || SITE_ADAPTERS.some((a) => a.match(host));
-    const hasEmbedIframe = Boolean(document.querySelector('iframe[src], iframe[data-src]'));
+    const hasEmbedIframe = hasKnownVideoEmbedIframe();
     const pathAndQuery = `${location.pathname} ${location.search}`;
-    const looksLikeWatchUrl = /(?:\/watch|\/episode|\/ep[\-_]?\d+|\/v\/|\/video\/|\?v=|\/shorts\/|\/live\/)/i.test(pathAndQuery);
+    const looksLikeWatchUrl = /(?:\/watch|\/episode|\/ep[\-_]?\d+|\/v\/|\/video\/|\/player|\/stream|\?v=|\/shorts\/|\/live\/)/i.test(
+      pathAndQuery
+    );
+    const ogType = getMeta('og:type').toLowerCase();
+    const isMediaOg = /^(?:video|music|movie|tv_show|episode)/i.test(ogType);
 
     if (isKnownSite && meta.title && (meta.episode || hasEmbedIframe || looksLikeWatchUrl)) {
       return true;
@@ -574,6 +826,10 @@
 
     const rule = getMatchingCustomRule();
     if ((rule.title || rule.episode) && meta.title) return true;
+
+    if (meta.title && (meta.hasJsonLdMedia || (isMediaOg && (looksLikeWatchUrl || hasEmbedIframe || Boolean(meta.episode))))) {
+      return true;
+    }
 
     if (meta.title && (hasEmbedIframe || meta.episode) && /(episode|ep[\s\-_]*\d+|watch|stream|play)/i.test(`${document.title} ${pathAndQuery}`)) {
       return true;
@@ -585,7 +841,20 @@
     if (!isTopFrame) return false;
     if (meta.isCatalogPage) return true;
     const host = location.hostname.toLowerCase();
-    return isDomainExplicitlyAllowlisted() || SITE_ADAPTERS.some((a) => a.match(host));
+    if (isDomainExplicitlyAllowlisted() || SITE_ADAPTERS.some((a) => a.match(host))) {
+      return true;
+    }
+    if (scraperConfig.detectAllSites) {
+      const ogType = getMeta('og:type').toLowerCase();
+      if (/^(?:video|music|movie|tv_show)/i.test(ogType) || meta.hasJsonLdMedia) {
+        return true;
+      }
+      if (/\/(?:browse|catalog|directory|anime|series|movies|shows)\b/i.test(location.pathname)) {
+        const posterCards = document.querySelectorAll('a[href*="/watch"], a[href*="/episode"], [class*="poster"], [class*="card"] img').length;
+        return posterCards >= 4;
+      }
+    }
+    return false;
   }
 
   function safeSendMessage(msg) {
@@ -599,10 +868,11 @@
 
   function reportPresence({ force = false, seeked = false } = {}) {
     if (!chrome?.runtime?.id) return;
-    if (!scraperConfig.enabled || !isDomainAllowed()) return;
+    if (!scraperConfig.legalConsentAccepted || !scraperConfig.enabled || !isDomainAllowed()) return;
 
     const video = findPrimaryVideo();
     const meta = isTopFrame ? scrapeMetadata() : {};
+    const mediaType = detectMediaType(video, meta);
 
     if (!isTopFrame) {
       if (!video) return;
@@ -626,6 +896,7 @@
             type: 'ANIME_MEDIA_UPDATE',
             payload: {
               ...meta,
+              mediaType,
               isBrowsing: true,
               hasVideo: false,
               currentTime: 0,
@@ -652,7 +923,7 @@
 
     if (startupUnbufferedPaused && isTopFrame) {
       // Send metadata without falsely pinning isPaused: true before playback begins
-      const prePlayKey = `pre|${meta.title || ''}|${meta.episode || ''}`;
+      const prePlayKey = `pre|${meta.title || ''}|${meta.episode || ''}|${mediaType}`;
       if (force || prePlayKey !== lastSentKey) {
         lastReportTime = Date.now();
         lastSentKey = prePlayKey;
@@ -660,6 +931,7 @@
           type: 'ANIME_MEDIA_UPDATE',
           payload: {
             ...meta,
+            mediaType,
             hasVideo: false,
             currentTime: 0,
             duration: 0,
@@ -674,8 +946,8 @@
     const isPaused = video ? Boolean(video.paused || video.ended) : false;
     const durationVal = video && Number.isFinite(video.duration) ? Number(video.duration) : 0;
     const stateKey = isTopFrame
-      ? `${location.href}|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`
-      : `${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`;
+      ? `${location.href}|${mediaType}|${meta.title || ''}|${meta.episode || ''}|${meta.episodeTitle || ''}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`
+      : `${mediaType}|${isPaused}|${video ? 1 : 0}|${Math.round(durationVal)}`;
     const stateChanged = stateKey !== lastSentKey;
 
     const now = Date.now();
@@ -688,6 +960,7 @@
       type: 'ANIME_MEDIA_UPDATE',
       payload: {
         ...meta,
+        mediaType,
         hasVideo: Boolean(video),
         currentTime: video ? Number(video.currentTime || 0) : 0,
         duration: durationVal,
@@ -825,29 +1098,49 @@
 
   async function loadConfig() {
     try {
-      const data = await chrome.storage.local.get(['enabled', 'showBrowsingStatus', 'scraper']);
+      const data = await chrome.storage.local.get([
+        'legalConsentAccepted',
+        'enabled',
+        'showBrowsingStatus',
+        'scraper',
+      ]);
+      const rawScraper = data.scraper || {};
+      const domainMode = rawScraper.domainMode || 'allowlist';
       scraperConfig = {
+        legalConsentAccepted: Boolean(data.legalConsentAccepted),
         enabled: data.enabled !== false,
         showBrowsingStatus: Boolean(data.showBrowsingStatus),
-        domainMode: data.scraper?.domainMode || 'allowlist',
-        allowlistDomains: Array.isArray(data.scraper?.allowlistDomains)
-          ? data.scraper.allowlistDomains
-          : Array.isArray(data.scraper?.domains) && data.scraper.domains.length > 0 && data.scraper.domainMode !== 'blocklist'
-          ? data.scraper.domains
+        detectAllSites:
+          typeof rawScraper.detectAllSites === 'boolean'
+            ? rawScraper.detectAllSites
+            : domainMode === 'all' || domainMode === 'blocklist',
+        filterBlocklist: rawScraper.filterBlocklist !== false,
+        domainMode,
+        allowlistDomains: Array.isArray(rawScraper.allowlistDomains)
+          ? rawScraper.allowlistDomains
+          : Array.isArray(rawScraper.domains) && rawScraper.domains.length > 0 && domainMode !== 'blocklist'
+          ? rawScraper.domains
           : [...DEFAULT_ALLOWLIST_DOMAINS],
-        blocklistDomains: Array.isArray(data.scraper?.blocklistDomains)
-          ? data.scraper.blocklistDomains
-          : data.scraper?.domainMode === 'blocklist' && Array.isArray(data.scraper?.domains)
-          ? data.scraper.domains
+        blocklistDomains: Array.isArray(rawScraper.blocklistDomains)
+          ? rawScraper.blocklistDomains
+          : domainMode === 'blocklist' && Array.isArray(rawScraper.domains)
+          ? rawScraper.domains
           : [],
-        excludeHomeTabs: Boolean(data.scraper?.excludeHomeTabs),
-        excludeHomeDomains: Array.isArray(data.scraper?.excludeHomeDomains)
-          ? data.scraper.excludeHomeDomains
+        excludeHomeTabs: Boolean(rawScraper.excludeHomeTabs),
+        excludeHomeDomains: Array.isArray(rawScraper.excludeHomeDomains)
+          ? rawScraper.excludeHomeDomains
           : [],
-        domains: data.scraper?.domains || [],
-        globalSelectors: data.scraper?.globalSelectors || {},
-        siteRules: data.scraper?.siteRules || [],
+        domains: rawScraper.domains || [],
+        globalSelectors: rawScraper.globalSelectors || {},
+        siteRules: rawScraper.siteRules || [],
       };
+      if (!scraperConfig.legalConsentAccepted) {
+        if (lastSentKey) {
+          lastSentKey = '';
+          safeSendMessage({ type: 'ANIME_MEDIA_CLEARED' });
+        }
+        return;
+      }
       scanDom(true);
     } catch {
       // Ignore
@@ -855,7 +1148,10 @@
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && (changes.enabled || changes.showBrowsingStatus || changes.scraper)) {
+    if (
+      area === 'local' &&
+      (changes.legalConsentAccepted || changes.enabled || changes.showBrowsingStatus || changes.scraper)
+    ) {
       loadConfig();
     }
   });

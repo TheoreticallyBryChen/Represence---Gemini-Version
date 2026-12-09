@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to **Represence** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [Unreleased] - 2026-12-09
+
+### Added
+- **Theme-Adaptive Extension Icons**: Dynamically updates the Chrome toolbar icon (`chrome.action.setIcon`) and SVG favicon based on the active browser/Chrome light or dark color scheme via Offscreen/UI listeners.
+- **Audio vs. Video Auto-Detection (`Listening to` / `Watching`)**: `content.js` detects `<audio>` elements, audio JSON-LD (`AudioObject` / `MusicRecording`), and `music.*` / `audio.*` OpenGraph tags so `background.js`, `popup.js`, and `options.js` automatically use Discord `type: 2` (`Listening to`) instead of `Watching` for audio playback.
+- **Watch Together Linking**: Added deep linking options in Settings to open what you are watching (or a custom room URL) when clicking the Watch button, Line 1 media title (`details_url`), or cover artwork (`large_url`), with sensitive tracking query parameters stripped.
+- **Open Browser Tabs Picker in Add Sites**: Moved live browser tab selection into the Add Sites modal so you can pick open tabs directly into Whitelist, Blocklist, or Home-page exclusions.
+- **Global & Per-Site CSS Override Expansion**: Added **Episode Name CSS selector** input and list summary support for per-site overrides (`options.html`, `options.js`, and `RepresenceWorkbench.tsx`), alongside improved generic OpenGraph, JSON-LD, MediaSession, and DOM fallbacks for non-hardcoded sites.
+- **Settings Backup & Restore (JSON)**: Added non-secret JSON export/import in **Settings > Updates & Maintenance** (explicitly omitting Discord tokens, encryption keys, and asset caches).
+- **Always-Accessible Popup Version Switcher**: Added a version indicator and **Versions & Updates** toggle at the bottom of the popup so users can view installed versions, update, or switch/downgrade anytime.
+- **Project Documentation & Legal Files**: Added root `README.md`, `CHANGELOG.md`, `TOS.md`, `PRIVACY_POLICY.md`, and GNU Affero General Public License v3 (`LICENSE`), plus `icons/favicon.svg` in the Next.js workbench download bundle.
+
+### Changed
+- **Removed Third-Party PreMiD Application ID**: Removed the legacy third-party relay `application_id` fallback (`503557087041683458` / `1196088332978008164`) from `background.js` and `RepresenceWorkbench.tsx`, keeping automatic scrubbing of stored legacy IDs so no unintended PreMiD branding ever appears.
+- **AniList Cover Fallback Scoped to Anime**: Restricted AniList GraphQL cover lookups to anime hosts, anime keywords, or episode-numbered anime content so non-anime sites (e.g., general YouTube videos, music, Twitch) never receive unrelated anime posters.
+- **Smart Multi-Tab Fallback**: Extracted `selectBestFallbackTabId()` in `background.js` to prioritize actively playing tabs over paused or browsing tabs whenever the tracked tab closes, clears playback, or becomes filtered.
+- **Custom Presence & Platform Formatting**: Placed Activity Name inline after Activity Type, kept Line 1 strictly for Details (no fallback title leakage onto Line 2), limited activity platform badges to `PlayStation 5`, `PlayStation 4`, and `Xbox`, allowed blank Activity Name when preferred, and cleared/disabled Activity Name when a platform badge is selected.
+- **Site Access Rules Controls**: Kept **All Sites** strictly as a UI search filter pill and added dedicated toggles for **Detect All Sites** and **Enable Blocklist Filtering**.
+- **Scrollbars & Layout Stability**: Prevented extension Settings scrollbar layout shifts via `scrollbar-gutter: stable` and styled custom scrollbars to match Represence light/dark palettes.
+- **Release Versioning Workflows**: Fixed release version calculation in `.github/workflows/release-extension.yml` (using existing releases/tags instead of skipping versions) and added `Manual Release.yml`, `Version Removal.yml`, and `fix-extension-version.yml`.
+
+---
+
+## [1.0.0] - Initial Unpacked Release
+
+### Added
+- Manifest V3 Chrome Extension (`Represence`) connecting directly to Discord Gateway v10 (`wss://gateway.discord.gg`) through an Offscreen Document and `declarativeNetRequest` `Origin` header rules.
+- Automatic media scraping on popular anime & video sites with HTML5 playback progress synchronization, pause handling, and AniList cover lookup.
+- Custom Rich Presence editor, saved presets, Discord Web 1-click account linking, AES-GCM encrypted local token storage, and GitHub Releases in-place folder updater.
+- Companion Next.js Workbench for interactive Rich Presence previewing and `.zip` extension packaging.

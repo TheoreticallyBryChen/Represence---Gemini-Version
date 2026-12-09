@@ -82,10 +82,10 @@ const EXTENSION_FILE_SPECS: Array<{
     description: 'Full options controller managing presets, custom presence fields, per-site CSS rules, and Gateway diagnostics.',
   },
   {
-    path: 'icons/icon.svg',
-    name: 'icon.svg',
+    path: 'icons/favicon.svg',
+    name: 'favicon.svg',
     language: 'xml',
-    description: 'Custom vector app logo for Represence.',
+    description: 'Theme-adaptive vector favicon for popup and settings pages.',
   },
   {
     path: 'icons/generate-icons.html',

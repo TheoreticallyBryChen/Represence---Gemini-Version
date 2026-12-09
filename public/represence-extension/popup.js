@@ -22,10 +22,17 @@ const els = {
   statusLabel: document.getElementById('statusLabel'),
   popupThemeBtn: document.getElementById('popupThemeBtn'),
   openOptionsBtn: document.getElementById('openOptionsBtn'),
+  popupVersionLabel: document.getElementById('popupVersionLabel'),
+  popupVersionsToggleBtn: document.getElementById('popupVersionsToggleBtn'),
+  closeUpdateBannerBtn: document.getElementById('closeUpdateBannerBtn'),
   updateBanner: document.getElementById('updateBanner'),
   updateBannerText: document.getElementById('updateBannerText'),
   popupUpdateVersionSelect: document.getElementById('popupUpdateVersionSelect'),
   updateNowBtn: document.getElementById('updateNowBtn'),
+  popupConsentGate: document.getElementById('popupConsentGate'),
+  popupConsentCheck: document.getElementById('popupConsentCheck'),
+  popupReadLegalBtn: document.getElementById('popupReadLegalBtn'),
+  popupAcceptLegalBtn: document.getElementById('popupAcceptLegalBtn'),
   modeAutoBtn: document.getElementById('modeAutoBtn'),
   modeCustomBtn: document.getElementById('modeCustomBtn'),
   previewTypeLabel: document.getElementById('previewTypeLabel'),
@@ -90,6 +97,27 @@ function applyTheme(theme) {
   if (els.popupThemeBtn) {
     const labelMap = { system: 'System', light: 'Light', dark: 'Dark' };
     els.popupThemeBtn.textContent = labelMap[resolved];
+  }
+}
+
+const chromeThemeMedia =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : null;
+
+function reportChromeThemeToBackground() {
+  if (!chromeThemeMedia) return;
+  chrome.runtime
+    .sendMessage({ type: 'CHROME_THEME_CHANGED', isDark: Boolean(chromeThemeMedia.matches) })
+    .catch(() => {});
+}
+
+if (chromeThemeMedia) {
+  reportChromeThemeToBackground();
+  if (typeof chromeThemeMedia.addEventListener === 'function') {
+    chromeThemeMedia.addEventListener('change', reportChromeThemeToBackground);
+  } else if (typeof chromeThemeMedia.addListener === 'function') {
+    chromeThemeMedia.addListener(reportChromeThemeToBackground);
   }
 }
 
@@ -383,12 +411,25 @@ function setButtons(items) {
   els.previewButtons.hidden = false;
 }
 
+function resolvePopupAutoVerb(settings, media) {
+  const pref = ['auto', 'watching', 'listening'].includes(settings?.autoActivityType)
+    ? settings.autoActivityType
+    : 'auto';
+  if (pref === 'listening') return 'Listening to';
+  if (pref === 'watching') return 'Watching';
+  return media?.mediaType === 'audio' ? 'Listening to' : 'Watching';
+}
+
 function renderStatus(status, settings) {
   if (!status) return;
   els.statusLabel.dataset.state = status.state || 'disconnected';
 
+  const verb =
+    resolvePopupAutoVerb(settings, status.activeMedia) === 'Listening to'
+      ? 'Listening'
+      : 'Watching';
   if (status.state === 'connected' && status.activeMedia?.title && settings?.mode === 'auto') {
-    els.statusLabel.textContent = `Watching: ${status.activeMedia.title}`;
+    els.statusLabel.textContent = `${verb}: ${status.activeMedia.title}`;
   } else if (status.state === 'connected' && status.activeMedia?.isBrowsing && settings?.mode === 'auto') {
     els.statusLabel.textContent = 'Browsing catalog';
   } else {
@@ -403,8 +444,10 @@ function renderPreview(status, settings) {
   if (isCustom) {
     const c = settings.customPresence || {};
     const verb = ACTIVITY_TYPE_VERBS[Number(c.type ?? 3)] || 'Watching';
-    els.previewTypeLabel.textContent = `${verb} ${c.name || 'Represence'}`;
-    renderPlatformBadge(c.platform || '');
+    const customPlatform = c.platform || '';
+    const customName = customPlatform ? '' : (c.name || '').trim();
+    els.previewTypeLabel.textContent = customName ? `${verb} ${customName}` : verb;
+    renderPlatformBadge(customPlatform);
     const line1 = (c.details || '').trim();
     const line2 = (c.state || '').trim();
     setPopupTitle(line1, line1 ? c.detailsUrl : '');
@@ -444,8 +487,9 @@ function renderPreview(status, settings) {
 
   // Auto Presence preview
   const media = status?.activeMedia;
-  const headerTarget = (settings.autoActivityName || media?.siteName || '').trim();
-  renderPlatformBadge(settings.autoActivityPlatform || '');
+  const autoPlatform = settings.autoActivityPlatform || '';
+  const headerTarget = autoPlatform ? '' : (settings.autoActivityName || media?.siteName || '').trim();
+  renderPlatformBadge(autoPlatform);
 
   const watchLinkEnabled = settings.watchLinkEnabled !== false;
   const safeCustomWatchUrl = isSafeHttpUrl(settings.watchLinkUrl) ? settings.watchLinkUrl.trim() : '';
@@ -456,13 +500,16 @@ function renderPreview(status, settings) {
   const linkTitleSetting = settings.linkMediaTitle !== false;
   const linkCoverSetting = settings.linkCoverImage !== false;
 
+  const autoVerb = resolvePopupAutoVerb(settings, media);
+  const browseVerbText = autoVerb === 'Listening to' ? 'listen to' : 'watch';
+
   if (media?.isBrowsing && !media?.hasVideo) {
-    els.previewTypeLabel.textContent = headerTarget ? `Playing ${headerTarget}` : 'Playing Represence';
+    els.previewTypeLabel.textContent = headerTarget ? `Playing ${headerTarget}` : 'Playing';
     setPopupTitle('Browsing catalog', linkTitleSetting ? safeActiveMediaUrl : '');
     els.previewTitle.hidden = false;
     els.previewDetails.textContent = media.siteName
-      ? `Looking for something to watch on ${media.siteName}`
-      : 'Looking for something to watch';
+      ? `Looking for something to ${browseVerbText} on ${media.siteName}`
+      : `Looking for something to ${browseVerbText}`;
     els.previewDetails.hidden = false;
     els.previewState.textContent = 'Catalog';
     els.previewState.hidden = false;
@@ -480,7 +527,7 @@ function renderPreview(status, settings) {
   }
 
   if (!media || !media.title) {
-    els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
+    els.previewTypeLabel.textContent = headerTarget ? `${autoVerb} ${headerTarget}` : autoVerb;
     setPopupTitle('No active playback detected', '');
     els.previewTitle.hidden = false;
     els.previewDetails.textContent = 'Open a supported site or switch to Custom';
@@ -496,7 +543,7 @@ function renderPreview(status, settings) {
     return;
   }
 
-  els.previewTypeLabel.textContent = headerTarget ? `Watching ${headerTarget}` : 'Watching Represence';
+  els.previewTypeLabel.textContent = headerTarget ? `${autoVerb} ${headerTarget}` : autoVerb;
   setPopupTitle(media.title, linkTitleSetting ? resolvedWatchUrl : '');
   els.previewTitle.hidden = false;
   setPopupArtLink(
@@ -599,6 +646,22 @@ function renderAll(status, settings) {
 
   applyTheme(settings.theme || 'system');
 
+  const consentAccepted = Boolean(settings.legalConsentAccepted);
+  if (els.popupConsentGate) {
+    els.popupConsentGate.hidden = consentAccepted;
+  }
+  [
+    els.autoLinkBtn,
+    els.saveTokenBtn,
+    els.connectBtn,
+    els.toggleEnabled,
+    els.toggleProgress,
+    els.toggleClearPause,
+    els.toggleBrowsing,
+  ].forEach((control) => {
+    if (control) control.disabled = !consentAccepted;
+  });
+
   const isCustom = settings.mode === 'custom';
   els.modeAutoBtn.classList.toggle('active', !isCustom);
   els.modeCustomBtn.classList.toggle('active', isCustom);
@@ -655,6 +718,34 @@ async function updateSettings(patch) {
 els.openOptionsBtn.addEventListener('click', () => chrome.runtime.openOptionsPage());
 els.editInStudioBtn.addEventListener('click', () => chrome.runtime.openOptionsPage());
 
+els.popupConsentCheck?.addEventListener('change', (e) => {
+  if (els.popupAcceptLegalBtn) {
+    els.popupAcceptLegalBtn.disabled = !e.target.checked;
+  }
+});
+
+els.popupReadLegalBtn?.addEventListener('click', () => {
+  chrome.tabs.create({
+    url: chrome.runtime.getURL('options.html?legal=tos'),
+    active: true,
+  });
+});
+
+els.popupAcceptLegalBtn?.addEventListener('click', async () => {
+  if (!els.popupAcceptLegalBtn) return;
+  els.popupAcceptLegalBtn.disabled = true;
+  try {
+    await chrome.runtime.sendMessage({ type: 'ACCEPT_LEGAL_CONSENT' });
+    await refreshState();
+    await chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).catch(() => {});
+    await refreshState();
+  } finally {
+    if (els.popupConsentCheck) {
+      els.popupAcceptLegalBtn.disabled = !els.popupConsentCheck.checked;
+    }
+  }
+});
+
 els.popupThemeBtn?.addEventListener('click', () => {
   const order = ['system', 'light', 'dark'];
   const current = currentState.settings?.theme || 'system';
@@ -678,7 +769,9 @@ els.autoLinkBtn.addEventListener('click', async () => {
   els.autoLinkBtn.textContent = 'Opening Discord...';
   const res = await chrome.runtime.sendMessage({ type: 'AUTO_LINK_DISCORD' });
   els.autoLinkBtn.disabled = false;
-  if (res?.linked) {
+  if (res?.consentRequired) {
+    els.tokenHint.textContent = res.error || 'Accept Terms & Privacy first.';
+  } else if (res?.linked) {
     els.tokenHint.textContent = 'Discord account linked and ready.';
   } else if (res?.pendingLogin) {
     els.tokenHint.textContent = res.message;
@@ -696,7 +789,9 @@ els.saveTokenBtn.addEventListener('click', async () => {
     return;
   }
   const res = await chrome.runtime.sendMessage({ type: 'SAVE_TOKEN', token: raw });
-  els.tokenHint.textContent = res?.ok ? 'Token encrypted and saved locally.' : 'Could not save token.';
+  els.tokenHint.textContent = res?.ok
+    ? 'Token encrypted and saved locally.'
+    : res?.error || 'Could not save token.';
   await refreshState();
 });
 
@@ -854,6 +949,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     'mode',
     'autoActivityName',
     'autoActivityPlatform',
+    'autoActivityType',
+    'legalConsentAccepted',
     'watchLinkEnabled',
     'watchButtonLabel',
     'watchLinkUrl',
@@ -868,9 +965,44 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
 });
 
+els.popupVersionsToggleBtn?.addEventListener('click', async () => {
+  if (!els.updateBanner) return;
+  const nextHidden = !els.updateBanner.hidden;
+  els.updateBanner.hidden = nextHidden;
+  if (nextHidden) {
+    closePopupCustomSelect();
+    return;
+  }
+  if (popupAvailableVersions.length === 0) {
+    if (els.updateBannerText) els.updateBannerText.textContent = 'Loading versions...';
+    try {
+      const res = await chrome.runtime.sendMessage({ type: 'GET_AVAILABLE_VERSIONS' });
+      if (res?.ok) {
+        renderPopupVersionOptions(res);
+        if (els.updateBannerText) {
+          els.updateBannerText.textContent = res.updateAvailable
+            ? `Update v${res.latestVersion} available`
+            : `Extension Versions (v${chrome.runtime.getManifest().version})`;
+        }
+      }
+    } catch {
+      if (els.updateBannerText) els.updateBannerText.textContent = 'Could not load versions';
+    }
+  }
+});
+
+els.closeUpdateBannerBtn?.addEventListener('click', () => {
+  closePopupCustomSelect();
+  if (els.updateBanner) els.updateBanner.hidden = true;
+});
+
 upgradePopupCustomSelect(els.quickPresetSelect);
 if (els.popupUpdateVersionSelect) {
   upgradePopupCustomSelect(els.popupUpdateVersionSelect);
+}
+
+if (els.popupVersionLabel) {
+  els.popupVersionLabel.textContent = `v${chrome.runtime.getManifest().version}`;
 }
 
 refreshState();
@@ -878,10 +1010,16 @@ chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => refreshState(
 chrome.runtime
   .sendMessage({ type: 'GET_AVAILABLE_VERSIONS' })
   .then((res) => {
-    if (res?.ok && res.updateAvailable && els.updateBanner && els.updateBannerText) {
+    if (res?.ok) {
       renderPopupVersionOptions(res);
-      els.updateBannerText.textContent = `Update v${res.latestVersion} available`;
-      els.updateBanner.hidden = false;
+      if (els.updateBannerText) {
+        els.updateBannerText.textContent = res.updateAvailable
+          ? `Update v${res.latestVersion} available`
+          : `Extension Versions (v${chrome.runtime.getManifest().version})`;
+      }
+      if (res.updateAvailable && els.updateBanner) {
+        els.updateBanner.hidden = false;
+      }
     }
   })
   .catch(() => {});

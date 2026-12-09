@@ -8,6 +8,31 @@ function notifyBackground(payload) {
     });
 }
 
+const chromeThemeMq =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : null;
+
+function getChromePrefersDark() {
+  return Boolean(chromeThemeMq?.matches);
+}
+
+function reportChromeTheme() {
+  if (!chromeThemeMq) return;
+  notifyBackground({
+    type: 'CHROME_THEME_CHANGED',
+    isDark: Boolean(chromeThemeMq.matches),
+  });
+}
+
+if (chromeThemeMq) {
+  if (typeof chromeThemeMq.addEventListener === 'function') {
+    chromeThemeMq.addEventListener('change', reportChromeTheme);
+  } else if (typeof chromeThemeMq.addListener === 'function') {
+    chromeThemeMq.addListener(reportChromeTheme);
+  }
+}
+
 function closeCurrentSocket(code = 1000, reason = 'Reset') {
   if (!ws) return;
   const old = ws;
@@ -30,7 +55,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   switch (message.type) {
     case 'OFFSCREEN_PING': {
-      sendResponse({ ok: true, readyState: ws ? ws.readyState : WebSocket.CLOSED });
+      sendResponse({
+        ok: true,
+        readyState: ws ? ws.readyState : WebSocket.CLOSED,
+        isDark: getChromePrefersDark(),
+      });
+      return false;
+    }
+
+    case 'OFFSCREEN_GET_THEME': {
+      sendResponse({
+        ok: true,
+        isDark: getChromePrefersDark(),
+      });
       return false;
     }
 
@@ -190,4 +227,5 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 // Signal service worker immediately once listener is attached
-notifyBackground({ type: 'OFFSCREEN_READY' });
+notifyBackground({ type: 'OFFSCREEN_READY', isDark: getChromePrefersDark() });
+reportChromeTheme();
