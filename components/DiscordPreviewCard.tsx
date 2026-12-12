@@ -127,21 +127,21 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+      <div className="flex items-center justify-between px-1">
+        <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
           Live Discord Preview
         </span>
-        <span className="text-xs text-slate-500 dark:text-zinc-400">
+        <span className="text-xs font-semibold text-[#1A73E8] dark:text-[#8AB4F8]">
           {data.mode === 'auto' ? 'Auto Presence' : 'Custom Presence'}
         </span>
       </div>
 
       {/* Authentic Discord Dark Profile Popout Card */}
       <div
-        className="rounded-xl overflow-hidden text-[#F2F3F5] select-none"
+        className="rounded-[18px] overflow-hidden text-[#F2F3F5] select-none border border-white/10"
         style={{
           backgroundColor: '#111214',
-          boxShadow: '0 10px 30px rgba(15, 23, 42, 0.22)',
+          boxShadow: '0 14px 40px rgba(15, 23, 42, 0.28), 0 1px 4px rgba(15, 23, 42, 0.16)',
         }}
       >
         {/* Profile Banner */}
@@ -185,7 +185,7 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
 
         {/* Activity Block (#1E1F22) */}
         <div
-          className="m-4 mt-3 p-3 rounded-lg space-y-2.5"
+          className="m-4 mt-3 p-3 rounded-xl space-y-2.5"
           style={{ backgroundColor: '#1E1F22' }}
         >
           <div className="flex items-center justify-start gap-1.5 min-w-0">
@@ -375,14 +375,14 @@ export default function DiscordPreviewCard({ data }: { data: PresencePreviewData
                     target="_blank"
                     rel="noopener noreferrer"
                     title={safeBtnUrl}
-                    className="block w-full py-[7px] px-3 rounded-[4px] text-[12.5px] font-medium text-white text-center truncate transition-colors bg-[#4E5058] hover:bg-[#5C5E66]"
+                    className="block w-full py-[7px] px-3 rounded-lg text-[12.5px] font-medium text-white text-center truncate transition-colors bg-[#4E5058] hover:bg-[#5C5E66]"
                   >
                     {btn.label}
                   </a>
                 ) : (
                   <div
                     key={`${btn.label}-${i}`}
-                    className="w-full py-[7px] px-3 rounded-[4px] text-[12.5px] font-medium text-white text-center truncate transition-colors"
+                    className="w-full py-[7px] px-3 rounded-lg text-[12.5px] font-medium text-white text-center truncate transition-colors"
                     style={{ backgroundColor: '#4E5058' }}
                   >
                     {btn.label}

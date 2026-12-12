@@ -1007,13 +1007,14 @@ function doesPopupPresetMatchCustom(presetData, activeCustom) {
 }
 
 function renderPresets(presets, activeCustom) {
+  const list = Array.isArray(presets) ? presets : [];
   els.quickPresetSelect.replaceChildren();
   const placeholder = document.createElement('option');
   placeholder.value = '';
-  placeholder.textContent = 'Select a saved preset...';
+  placeholder.textContent = list.length === 0 ? 'No saved presets yet...' : 'Select a saved preset...';
   els.quickPresetSelect.appendChild(placeholder);
 
-  (presets || []).forEach((preset) => {
+  list.forEach((preset) => {
     const opt = document.createElement('option');
     opt.value = preset.id;
     opt.textContent = preset.label;

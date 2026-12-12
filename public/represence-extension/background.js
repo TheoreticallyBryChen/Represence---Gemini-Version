@@ -133,6 +133,7 @@ const DEFAULT_SETTINGS = {
   autoActivityName: '',
   autoActivityPlatform: '',
   autoNameMigrated: true,
+  defaultPresetsCleared: true,
   watchLinkEnabled: true,
   watchButtonLabel: 'Watch Together',
   watchLinkUrl: '',
@@ -140,54 +141,7 @@ const DEFAULT_SETTINGS = {
   linkMediaTitle: true,
   linkCoverImage: true,
   customPresence: DEFAULT_CUSTOM_PRESENCE,
-  presets: [
-    {
-      id: 'preset-chilling-watch',
-      label: 'Chilling / Watching',
-      data: {
-        ...DEFAULT_CUSTOM_PRESENCE,
-        type: 3,
-        name: '',
-        platform: '',
-        details: 'Late Night Marathon',
-        state: 'Chilling in browser',
-        timestampMode: 'elapsed',
-        button1Label: '',
-        button1Url: '',
-      },
-    },
-    {
-      id: 'preset-streaming-live',
-      label: 'Streaming Live',
-      data: {
-        ...DEFAULT_CUSTOM_PRESENCE,
-        type: 1,
-        streamUrl: 'https://www.twitch.tv/directory',
-        name: 'Twitch',
-        platform: '',
-        details: 'Streaming Live',
-        state: 'Hanging out with chat',
-        timestampMode: 'elapsed',
-        button1Label: 'Watch Stream',
-        button1Url: 'https://www.twitch.tv/directory',
-      },
-    },
-    {
-      id: 'preset-afk',
-      label: 'AFK',
-      data: {
-        ...DEFAULT_CUSTOM_PRESENCE,
-        type: 0,
-        name: 'Away From Keyboard',
-        platform: '',
-        details: 'Stepped away briefly',
-        state: 'Back soon',
-        timestampMode: 'elapsed',
-        button1Label: '',
-        button1Url: '',
-      },
-    },
-  ],
+  presets: [],
   scraper: {
     seeded: true,
     patternFormatVersion: 3,
@@ -692,6 +646,20 @@ async function getSettings() {
       ? stored.watchButtonLabel.trim().slice(0, 32)
       : 'Watch Together';
 
+  const defaultPresetsCleared = Boolean(stored.defaultPresetsCleared);
+  const LEGACY_DEFAULT_PRESET_IDS = new Set([
+    'preset-chilling-watch',
+    'preset-streaming-live',
+    'preset-afk',
+  ]);
+  let resolvedPresets = Array.isArray(stored.presets) ? stored.presets : [];
+  if (!defaultPresetsCleared) {
+    resolvedPresets = resolvedPresets.filter((p) => !LEGACY_DEFAULT_PRESET_IDS.has(p?.id));
+    chrome.storage.local
+      .set({ defaultPresetsCleared: true, presets: resolvedPresets })
+      .catch(() => {});
+  }
+
   return {
     ...DEFAULT_SETTINGS,
     ...stored,
@@ -702,6 +670,7 @@ async function getSettings() {
     token: resolvedToken,
     hasToken: Boolean(resolvedToken),
     autoNameMigrated: true,
+    defaultPresetsCleared: true,
     autoActivityType,
     autoActivityName: resolvedAutoActivityName,
     autoActivityPlatform,
@@ -720,7 +689,7 @@ async function getSettings() {
     linkMediaTitle: stored.linkMediaTitle !== false,
     linkCoverImage: stored.linkCoverImage !== false,
     customPresence: rawCustom,
-    presets: Array.isArray(stored.presets) ? stored.presets : DEFAULT_SETTINGS.presets,
+    presets: resolvedPresets,
     scraper: normalizedScraper,
   };
 }

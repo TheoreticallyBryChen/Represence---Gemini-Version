@@ -6,10 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.0.7] - 2026-12-11
+
+### Added
+- **Material You Spatial UI Revamp**: Redesigned extension Settings, Popup, and the companion Web Workbench with frosted topbars, tonal grouped surfaces (`#E9EEF6` / `#28292C`), custom non-native dropdowns, and adaptive Light/Dark/System theming.
+- **Inline Site Rule Switching & Editing**: Turned each **Whitelist / Blocklist** badge into a pressable pill with icons (using the theme-adaptive Represence logo for Whitelist and a block icon for Blocklist) to move addresses directly between lists, and added a hover-revealed **Edit** icon beside **Remove** for in-place address editing with no popups.
+
+### Changed & Fixed
+- **Empty Default Saved Presets**: Removed all built-in sample Custom Presence presets (`Chilling / Watching`, `Streaming Live`, `AFK`) so **Saved Presets** starts empty, with one-time cleanup of legacy built-in sample IDs while keeping user-created presets intact.
+- **Topbar & Studio Alignment**: Removed hover/click interactivity from the top-left header logo in extension Settings and kept Studio and Settings controls synchronized across the extension and web preview.
+
+---
+
 ## [1.0.6] - 2026-12-09
 
 ### Added
 - **Unified Update Upload (`.zip` & Folder)**: Combined folder and `.zip` archive imports into a single **Upload Update (.zip / Folder)** button (click chooser + drag-and-drop auto-detection) across extension Settings and the web Export Drawer.
+- **Support & Funding Links**: Added Buy Me a Coffee support links inside both the extension Popup and Settings pages.
 
 ### Changed & Fixed
 - **Blank & Platform-Locked Activity Name Fix**: Fixed Custom Presence Activity Name falling back to `"Represence"` on Discord when left blank or locked under `Playing` with an active Platform Badge (`PS5`/`PS4`/`Xbox`), sending invisible blank `\u2800` instead.

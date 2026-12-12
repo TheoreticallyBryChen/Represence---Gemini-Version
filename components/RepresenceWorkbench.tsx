@@ -22,6 +22,8 @@ import {
   RefreshCw,
   ShieldCheck,
   History,
+  Pencil,
+  Ban,
 } from 'lucide-react';
 import DiscordPreviewCard, {
   type ActivityPlatform,
@@ -84,74 +86,7 @@ const WORKBENCH_TYPE_VERBS: Record<number, string> = {
   5: 'Competing in',
 };
 
-const INITIAL_PRESETS: PresetItem[] = [
-  {
-    id: 'chilling-watching',
-    label: 'Chilling / Watching',
-    data: {
-      activityType: 3,
-      streamUrl: '',
-      activityName: '',
-      platform: '',
-      details: 'Late Night Marathon',
-      state: 'Browsing in browser',
-      largeImageUrl: '',
-      largeImageText: 'Watching',
-      smallImageUrl: '',
-      smallImageText: '',
-      timestampMode: 'elapsed',
-      countdownMinutes: 24,
-      button1Label: '',
-      button1Url: '',
-      button2Label: '',
-      button2Url: '',
-    },
-  },
-  {
-    id: 'streaming-live',
-    label: 'Streaming Live',
-    data: {
-      activityType: 1,
-      streamUrl: 'https://www.twitch.tv/directory',
-      activityName: 'Twitch',
-      platform: '',
-      details: 'Streaming Live',
-      state: 'Hanging out with chat',
-      largeImageUrl: '',
-      largeImageText: 'Live Broadcast',
-      smallImageUrl: '',
-      smallImageText: '',
-      timestampMode: 'elapsed',
-      countdownMinutes: 60,
-      button1Label: 'Watch Stream',
-      button1Url: 'https://www.twitch.tv/directory',
-      button2Label: '',
-      button2Url: '',
-    },
-  },
-  {
-    id: 'afk',
-    label: 'AFK',
-    data: {
-      activityType: 0,
-      streamUrl: '',
-      activityName: 'Away From Keyboard',
-      platform: '',
-      details: 'Stepped away briefly',
-      state: 'Back soon',
-      largeImageUrl: '',
-      largeImageText: 'AFK',
-      smallImageUrl: '',
-      smallImageText: '',
-      timestampMode: 'elapsed',
-      countdownMinutes: 15,
-      button1Label: '',
-      button1Url: '',
-      button2Label: '',
-      button2Url: '',
-    },
-  },
-];
+const INITIAL_PRESETS: PresetItem[] = [];
 
 const DEFAULT_ALLOWLIST_DOMAINS = [
   'https://reanime.cz*',
@@ -188,6 +123,9 @@ type ThemeSetting = 'system' | 'light' | 'dark';
 type IconThemeSetting = 'auto' | 'dark' | 'light' | 'badge';
 type AutoActivityType = 'auto' | 'watching' | 'listening';
 type AniListTitleLanguage = 'romaji' | 'english' | 'native';
+
+const WORKBENCH_LOGO_PATH =
+  'M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z';
 
 const WORKBENCH_PS_LOGO_PATH =
   'M8.984 2.596v17.547l3.915 1.261V6.688c0-.69.304-1.151.794-.991.636.18.76.814.76 1.505v5.875c2.441 1.193 4.362-.002 4.362-3.152 0-3.237-1.126-4.675-4.438-5.827-1.307-.448-3.728-1.186-5.39-1.502zm4.656 16.241l6.296-2.275c.715-.258.826-.625.246-.818-.586-.192-1.637-.139-2.357.123l-4.205 1.5V14.98l.24-.085s1.201-.42 2.913-.615c1.696-.18 3.785.03 5.437.661 1.848.601 2.04 1.472 1.576 2.072-.465.6-1.622 1.036-1.622 1.036l-8.544 3.107V18.86zM1.807 18.6c-1.9-.545-2.214-1.668-1.352-2.32.801-.586 2.16-1.052 2.16-1.052l5.615-2.013v2.313L4.205 17c-.705.271-.825.632-.239.826.586.195 1.637.15 2.343-.12L8.247 17v2.074c-.12.03-.256.044-.39.073-1.939.331-3.996.196-6.038-.479z';
@@ -456,14 +394,14 @@ function ToggleSwitch({
     <div className="flex items-center justify-between gap-4">
       <div className="min-w-0">
         <div
-          className={`font-medium text-slate-900 dark:text-zinc-100 ${
+          className={`font-medium text-[#1F1F1F] dark:text-[#E8EAED] ${
             compact ? 'text-xs' : 'text-xs'
           }`}
         >
           {label}
         </div>
         {description && (
-          <div className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">{description}</div>
+          <div className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">{description}</div>
         )}
       </div>
       <button
@@ -472,15 +410,15 @@ function ToggleSwitch({
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-          checked ? 'bg-zinc-900 dark:bg-zinc-100' : 'bg-slate-300 dark:bg-zinc-700'
+        className={`relative inline-flex h-[22px] w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1A73E8] dark:focus-visible:ring-[#8AB4F8] ${
+          checked ? 'bg-[#1A73E8] dark:bg-[#A8C7FA]' : 'bg-[#DDE3EA] dark:bg-[#3C4043]'
         }`}
       >
         <span
-          className={`pointer-events-none inline-block h-4 w-4 rounded-full shadow-sm transition-transform duration-200 ${
+          className={`pointer-events-none inline-block h-[18px] w-[18px] rounded-full shadow-sm transition-transform duration-200 ${
             checked
-              ? 'translate-x-4 bg-white dark:bg-zinc-900'
-              : 'translate-x-0 bg-white dark:bg-zinc-200'
+              ? 'translate-x-[18px] bg-white dark:bg-[#062E6F]'
+              : 'translate-x-0 bg-white dark:bg-[#E8EAED]'
           }`}
         />
       </button>
@@ -599,21 +537,21 @@ function CustomSelect({
         onClick={() => setOpen((prev) => !prev)}
         className={
           compact
-            ? `h-7 px-2.5 text-[11px] font-medium bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 border rounded-md inline-flex items-center justify-between gap-1.5 transition-colors hover:bg-slate-50 dark:hover:bg-zinc-800 whitespace-nowrap ${
+            ? `h-8 px-3 text-[11.5px] font-medium bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border rounded-full inline-flex items-center justify-between gap-1.5 transition-colors hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043] whitespace-nowrap ${
                 open
-                  ? 'border-indigo-500 ring-2 ring-indigo-500/15'
-                  : 'border-slate-200 dark:border-zinc-800'
+                  ? 'border-[#1A73E8] dark:border-[#8AB4F8] ring-2 ring-[#1A73E8]/15 dark:ring-[#8AB4F8]/20'
+                  : 'border-slate-900/15 dark:border-white/15'
               }`
-            : `w-full h-9 px-3 text-sm bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border rounded-lg inline-flex items-center justify-between gap-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-zinc-900 ${
+            : `w-full h-[38px] px-3.5 text-sm bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border rounded-xl inline-flex items-center justify-between gap-2 text-left transition-colors hover:bg-[#F8FAFD] dark:hover:bg-[#28292C] ${
                 open
-                  ? 'border-indigo-500 ring-2 ring-indigo-500/15'
-                  : 'border-slate-200 dark:border-zinc-800'
+                  ? 'border-[#1A73E8] dark:border-[#8AB4F8] ring-2 ring-[#1A73E8]/15 dark:ring-[#8AB4F8]/20'
+                  : 'border-slate-900/15 dark:border-white/15'
               }`
         }
       >
         <span className="truncate">{selectedOption?.label ?? ''}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-zinc-500 transition-transform duration-150 ${
+          className={`w-3.5 h-3.5 shrink-0 text-[#5F6368] dark:text-[#9AA0A6] transition-transform duration-150 ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -635,7 +573,7 @@ function CustomSelect({
               ...(coords.top !== undefined ? { top: `${coords.top}px` } : {}),
               ...(coords.bottom !== undefined ? { bottom: `${coords.bottom}px` } : {}),
             }}
-            className="z-[120] max-h-60 overflow-y-auto rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-1 shadow-xl space-y-0.5"
+            className="z-[120] max-h-60 overflow-y-auto rounded-2xl border border-slate-900/12 dark:border-white/12 bg-[#F8FAFD]/98 dark:bg-[#28292C]/98 backdrop-blur-[18px] p-1.5 shadow-[0_12px_36px_rgba(15,23,42,0.18)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.52)] space-y-0.5"
           >
             {options.map((opt) => {
               const selected = opt.value === value;
@@ -650,10 +588,10 @@ function CustomSelect({
                     setOpen(false);
                     triggerRef.current?.focus();
                   }}
-                  className={`w-full px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center justify-between gap-2 text-left transition-colors ${
+                  className={`w-full px-3 py-2 rounded-[10px] text-xs font-medium flex items-center justify-between gap-2 text-left transition-colors ${
                     selected
-                      ? 'bg-slate-100 dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 font-semibold'
-                      : 'text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                      ? 'bg-[#1A73E8]/12 dark:bg-[#8AB4F8]/16 text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
+                      : 'text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.08]'
                   }`}
                 >
                   <span className="truncate">{opt.label}</span>
@@ -859,7 +797,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [legalModalCheckbox, setLegalModalCheckbox] = useState(false);
   const [popupShowVersions, setPopupShowVersions] = useState(false);
   const [previewUpdateBadge, setPreviewUpdateBadge] = useState(false);
-  const [popupTargetVersion, setPopupTargetVersion] = useState('1.0.6');
+  const [popupTargetVersion, setPopupTargetVersion] = useState('1.0.7');
   const [popupUpdateFeedback, setPopupUpdateFeedback] = useState('');
   const [changelogModalOpen, setChangelogModalOpen] = useState(false);
 
@@ -873,7 +811,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     } catch {
       // Ignore parse error
     }
-    return '1.0.6';
+    return '1.0.7';
   }, [files]);
 
   const changelogReleases = useMemo<ChangelogRelease[]>(() => {
@@ -972,6 +910,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [openTabs, setOpenTabs] = useState<OpenTabSample[]>(INITIAL_OPEN_TABS);
   const [selectedModalTabIds, setSelectedModalTabIds] = useState<number[]>([]);
   const [domainSearch, setDomainSearch] = useState('');
+  const [editingSiteKey, setEditingSiteKey] = useState<string | null>(null);
+  const [editingSiteValue, setEditingSiteValue] = useState('');
+  const inlineSiteInputRef = useRef<HTMLInputElement | null>(null);
   const [addSiteModalOpen, setAddSiteModalOpen] = useState(false);
   const [modalSiteUrl, setModalSiteUrl] = useState('');
   const [modalSiteTarget, setModalSiteTarget] = useState<'allowlist' | 'blocklist'>('allowlist');
@@ -1632,6 +1573,68 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     );
   };
 
+  const handleSwitchSiteRuleList = (
+    domain: string,
+    fromList: 'allowlist' | 'blocklist'
+  ) => {
+    if (fromList === 'blocklist') {
+      setBlocklistDomains((prev) => prev.filter((d) => d !== domain));
+      setAllowlistDomains((prev) => Array.from(new Set([domain, ...prev])));
+    } else {
+      setAllowlistDomains((prev) => prev.filter((d) => d !== domain));
+      setBlocklistDomains((prev) => Array.from(new Set([domain, ...prev])));
+      setExcludeHomeDomains((prev) => prev.filter((d) => d !== domain));
+    }
+    if (editingSiteKey === `${fromList}-${domain}`) {
+      setEditingSiteKey(null);
+      setEditingSiteValue('');
+    }
+  };
+
+  const handleStartInlineSiteEdit = (
+    domain: string,
+    list: 'allowlist' | 'blocklist'
+  ) => {
+    setEditingSiteKey(`${list}-${domain}`);
+    setEditingSiteValue(domain);
+    requestAnimationFrame(() => {
+      inlineSiteInputRef.current?.focus();
+      inlineSiteInputRef.current?.select();
+    });
+  };
+
+  const handleCommitInlineSiteEdit = (
+    oldDomain: string,
+    list: 'allowlist' | 'blocklist'
+  ) => {
+    const nextDomain = formatReadableSitePattern(editingSiteValue);
+    if (!nextDomain) {
+      inlineSiteInputRef.current?.focus();
+      return;
+    }
+    setEditingSiteKey(null);
+    setEditingSiteValue('');
+    if (nextDomain === oldDomain) return;
+
+    if (list === 'blocklist') {
+      setBlocklistDomains((prev) =>
+        Array.from(new Set(prev.map((d) => (d === oldDomain ? nextDomain : d))))
+      );
+      setAllowlistDomains((prev) => prev.filter((d) => d !== nextDomain));
+      setExcludeHomeDomains((prev) => prev.filter((d) => d !== nextDomain));
+    } else {
+      setAllowlistDomains((prev) =>
+        Array.from(new Set(prev.map((d) => (d === oldDomain ? nextDomain : d))))
+      );
+      setBlocklistDomains((prev) => prev.filter((d) => d !== nextDomain));
+      setExcludeHomeDomains((prev) =>
+        prev.includes(oldDomain)
+          ? Array.from(new Set(prev.map((d) => (d === oldDomain ? nextDomain : d))))
+          : prev
+      );
+    }
+  };
+
   const filteredSiteItems = useMemo(() => {
     const q = domainSearch.trim().toLowerCase();
     const blockItems = blocklistDomains
@@ -1656,18 +1659,18 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     duration > 0 ? Number(Math.min(100, Math.max(0, (currentTime / duration) * 100)).toFixed(2)) : 0;
 
   const inputClass =
-    'w-full h-9 px-3 text-sm bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500';
+    'w-full h-[38px] px-3.5 text-sm bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8] focus:ring-2 focus:ring-[#1A73E8]/15 dark:focus:ring-[#8AB4F8]/20 transition-all';
 
   return (
-    <div className="min-h-screen bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 flex flex-col transition-colors">
+    <div className="min-h-screen bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] flex flex-col transition-colors">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 bg-white dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800">
+      <header className="sticky top-0 z-30 bg-[#F8FAFD]/92 dark:bg-[#242528]/92 backdrop-blur-[18px] border-b border-slate-900/10 dark:border-white/10">
         <div className="max-w-[1160px] mx-auto px-6 h-14 flex items-center justify-between gap-6">
           <button
             type="button"
             onClick={() => setActiveTab('studio')}
             aria-label="Home"
-            className="flex items-center justify-center shrink-0 p-1 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-900 transition-colors"
+            className="flex items-center justify-center shrink-0 p-1.5 rounded-full hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08] transition-colors"
           >
             <svg width="24" height="28" viewBox="0 0 267 308" fill="none" aria-hidden="true">
               <path
@@ -1683,14 +1686,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   y2="133.839"
                   gradientUnits="userSpaceOnUse"
                 >
-                  <stop stopColor={isDark ? '#F2F3F5' : '#2A2A2A'} />
-                  <stop offset="1" stopColor={isDark ? '#D4D4D8' : '#000000'} />
+                  <stop stopColor={isDark ? '#E8EAED' : '#1F1F1F'} />
+                  <stop offset="1" stopColor={isDark ? '#8AB4F8' : '#0B57D0'} />
                 </linearGradient>
               </defs>
             </svg>
           </button>
 
-          <nav className="flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-zinc-400 overflow-x-auto">
+          <nav className="inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 overflow-x-auto">
             {[
               { id: 'studio', label: 'Studio' },
               { id: 'popup', label: 'Popup View' },
@@ -1703,10 +1706,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as PluginTab)}
-                  className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-3.5 py-1.5 text-[12.5px] rounded-full transition-all whitespace-nowrap shrink-0 ${
                     active
-                      ? 'border-zinc-900 dark:border-zinc-100 text-slate-900 dark:text-zinc-100 font-semibold'
-                      : 'border-transparent hover:text-slate-900 dark:hover:text-zinc-100'
+                      ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                      : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                   }`}
                 >
                   {tab.label}
@@ -1721,7 +1724,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               onClick={cycleTheme}
               title={`Theme: ${theme}`}
               aria-label={`Cycle color theme (current: ${theme})`}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full hover:bg-slate-200/75 dark:hover:bg-[#494D51] transition-colors whitespace-nowrap"
             >
               {theme === 'light' ? (
                 <Sun className="w-3.5 h-3.5" />
@@ -1735,7 +1738,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] transition-colors whitespace-nowrap shrink-0 shadow-xs"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export Extension</span>
@@ -1747,19 +1750,19 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
       {/* Main Workspace */}
       <main className="flex-1 max-w-[1160px] w-full mx-auto px-6 py-6 space-y-5">
         {!legalConsentAccepted && (
-          <div className="bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-900/60 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-rose-500/8 dark:bg-rose-400/12 border border-[#D93025]/25 dark:border-[#F28B82]/30 rounded-[20px] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5 min-w-0 flex-1">
-              <div className="text-xs font-semibold text-red-700 dark:text-red-300">
+              <div className="text-xs font-semibold text-[#D93025] dark:text-[#F28B82]">
                 Agreement Required Before Enabling Represence
               </div>
-              <p className="text-[11.5px] text-slate-600 dark:text-zinc-300">
+              <p className="text-[11.5px] text-[#5F6368] dark:text-[#E8EAED]/85">
                 Review and accept the Represence Terms of Service and Privacy Policy to enable tab detection, Discord account linking, and Rich Presence updates.
               </p>
             </div>
             <button
               type="button"
               onClick={() => openLegalModal('tos')}
-              className="px-3 py-1.5 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors whitespace-nowrap"
+              className="px-4 py-1.5 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] transition-colors whitespace-nowrap"
             >
               Review &amp; Accept Terms
             </button>
@@ -1767,56 +1770,56 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         )}
 
         {/* Quick Status Bar — Mode switcher visible ONLY on Studio & Settings */}
-        <div className="bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 dark:text-zinc-300">
+        <div className="bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 rounded-[20px] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4 text-xs text-[#1F1F1F] dark:text-[#E8EAED]">
             <button
               type="button"
               onClick={() => setActiveTab('settings')}
-              className="inline-flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-zinc-100 font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 hover:text-[#1A73E8] dark:hover:text-[#8AB4F8] font-medium cursor-pointer transition-colors"
             >
               <Check
                 className={`w-3.5 h-3.5 ${
                   tokenSaved
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-slate-400 dark:text-zinc-500'
+                    ? 'text-[#137333] dark:text-[#81C995]'
+                    : 'text-[#5F6368] dark:text-[#9AA0A6]'
                 }`}
               />
-              <span className="underline underline-offset-4 decoration-slate-400 dark:decoration-zinc-600 hover:decoration-slate-900 dark:hover:decoration-zinc-200">
+              <span className="underline underline-offset-4 decoration-slate-900/20 dark:decoration-white/20 hover:decoration-[#1A73E8] dark:hover:decoration-[#8AB4F8]">
                 1. {tokenSaved ? 'Discord account linked' : 'Link Discord account'}
               </span>
             </button>
-            <span className="text-slate-300 dark:text-zinc-700" aria-hidden="true">·</span>
+            <span className="text-[#5F6368]/50 dark:text-[#9AA0A6]/50" aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => setActiveTab('studio')}
-              className="inline-flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-zinc-100 font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 hover:text-[#1A73E8] dark:hover:text-[#8AB4F8] font-medium cursor-pointer transition-colors"
             >
-              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span className="underline underline-offset-4 decoration-slate-400 dark:decoration-zinc-600 hover:decoration-slate-900 dark:hover:decoration-zinc-200">
+              <Check className="w-3.5 h-3.5 text-[#137333] dark:text-[#81C995]" />
+              <span className="underline underline-offset-4 decoration-slate-900/20 dark:decoration-white/20 hover:decoration-[#1A73E8] dark:hover:decoration-[#8AB4F8]">
                 2. Mode: {mode === 'auto' ? 'Auto Presence' : 'Custom Presence'}
               </span>
             </button>
-            <span className="text-slate-300 dark:text-zinc-700" aria-hidden="true">·</span>
+            <span className="text-[#5F6368]/50 dark:text-[#9AA0A6]/50" aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-zinc-100 font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 hover:text-[#1A73E8] dark:hover:text-[#8AB4F8] font-medium cursor-pointer transition-colors"
             >
-              <span className="underline underline-offset-4 decoration-slate-400 dark:decoration-zinc-600 hover:decoration-slate-900 dark:hover:decoration-zinc-200">
+              <span className="underline underline-offset-4 decoration-slate-900/20 dark:decoration-white/20 hover:decoration-[#1A73E8] dark:hover:decoration-[#8AB4F8]">
                 3. Install Chrome Extension
               </span>
             </button>
           </div>
 
           {showTopbarModeSwitcher && (
-            <div className="flex items-center gap-1 p-0.5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-white/80 dark:bg-[#202124] border border-slate-900/10 dark:border-white/10 rounded-full">
               <button
                 type="button"
                 onClick={() => setMode('auto')}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                   mode === 'auto'
-                    ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
+                    ? 'bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] shadow-xs'
+                    : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                 }`}
               >
                 Auto Presence
@@ -1824,10 +1827,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               <button
                 type="button"
                 onClick={() => setMode('custom')}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                   mode === 'custom'
-                    ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
+                    ? 'bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] shadow-xs'
+                    : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                 }`}
               >
                 Custom Presence
@@ -1850,13 +1853,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   className="space-y-5"
                 >
                   {mode === 'auto' ? (
-                    <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-6 bg-white dark:bg-zinc-900 space-y-5">
+                    <div className="border border-slate-900/12 dark:border-white/12 rounded-[22px] p-6 bg-white dark:bg-[#303134] shadow-[0_8px_28px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.36)] space-y-5">
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
-                          <h1 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+                          <h1 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1F1F1F] dark:text-[#E8EAED]">
                             Auto Presence
                           </h1>
-                          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                          <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
                             Automatically reflects supported media playback and browsing activity on Discord.
                           </p>
                         </div>
@@ -1865,10 +1868,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             type="button"
                             onClick={() => setIsBrowsingSim((b) => !b)}
                             disabled={!showBrowsingStatus}
-                            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-full border transition-colors whitespace-nowrap ${
                               isBrowsingSim && showBrowsingStatus
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                ? 'bg-[#1A73E8] dark:bg-[#8AB4F8] text-white dark:text-[#062E6F] border-transparent'
+                                : 'bg-[#F1F3F4] dark:bg-[#3C4043] text-[#1F1F1F] dark:text-[#E8EAED] border-slate-900/10 dark:border-white/12 hover:bg-slate-200/75 dark:hover:bg-[#494D51]'
                             } disabled:opacity-50`}
                           >
                             <Compass className="w-3.5 h-3.5" />
@@ -1881,7 +1884,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               setPausedElapsedSec(0);
                               setIsPaused((p) => !p);
                             }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] transition-colors whitespace-nowrap shadow-xs"
                           >
                             {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
                             <span>{isPaused ? 'Resume' : 'Pause'}</span>
@@ -1891,7 +1894,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Activity Name Override
                           </span>
                           <input
@@ -1903,7 +1906,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <div className="space-y-1.5">
-                          <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Activity Platform Badge
                           </span>
                           <CustomSelect
@@ -1920,7 +1923,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </div>
 
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Media Title
                           </span>
                           <input
@@ -1931,7 +1934,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Episode Number
                           </span>
                           <input
@@ -1942,7 +1945,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Episode Name (Optional)
                           </span>
                           <input
@@ -1953,7 +1956,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Cover Image Override
                           </span>
                           <input
@@ -1974,19 +1977,19 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="space-y-4">
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Watch Link
                           </span>
                           <input
                             type="url"
                             value={mediaPageUrl}
                             onChange={(e) => setMediaPageUrl(e.target.value)}
-                            className="w-full h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
+                            className="w-full h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8] focus:ring-2 focus:ring-[#1A73E8]/15 dark:focus:ring-[#8AB4F8]/20 transition-all"
                           />
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div className="space-y-1.5">
-                            <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                            <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                               Auto Activity Type
                             </span>
                             <CustomSelect
@@ -2001,7 +2004,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             />
                           </div>
                           <div className="space-y-1.5">
-                            <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                            <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                               When Video Is Paused
                             </span>
                             <CustomSelect
@@ -2020,7 +2023,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           </div>
                         </div>
                         <div className="space-y-1.5">
-                          <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             AniList Title Language (Anime)
                           </span>
                           <CustomSelect
@@ -2035,32 +2038,32 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               setAnilistTitleLanguage(nextVal as AniListTitleLanguage)
                             }
                           />
-                          <span className="block text-[11px] text-slate-500 dark:text-zinc-400">
+                          <span className="block text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
                             Automatically switches to an available language if your preferred title is missing.
                           </span>
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-200 dark:border-zinc-800 space-y-4">
+                      <div className="pt-3.5 border-t border-slate-900/10 dark:border-white/10 space-y-4">
                         <div className="space-y-2">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-slate-700 dark:text-zinc-300">
+                            <span className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                               Playback Position
                             </span>
-                            <span className="font-mono tabular-nums text-slate-500 dark:text-zinc-400">
+                            <span className="font-mono tabular-nums text-[#5F6368] dark:text-[#9AA0A6]">
                               {formatClock(currentTime)} / {formatClock(duration)}
                             </span>
                           </div>
                           <div className="relative h-5 flex items-center group">
-                            <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden pointer-events-none">
+                            <div className="w-full h-1.5 rounded-full bg-[#DDE3EA] dark:bg-[#3C4043] overflow-hidden pointer-events-none">
                               <div
-                                className="h-full bg-zinc-900 dark:bg-zinc-100 rounded-full"
+                                className="h-full bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full"
                                 style={{ width: `${playbackProgressPct}%` }}
                               />
                             </div>
                             <div
-                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-zinc-900 dark:bg-zinc-100 border-2 border-white dark:border-zinc-900 shadow-sm pointer-events-none transition-transform group-hover:scale-110"
-                              style={{ left: `clamp(7px, ${playbackProgressPct}%, calc(100% - 7px))` }}
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-[#0B57D0] dark:bg-[#A8C7FA] border-2 border-white dark:border-[#303134] shadow-sm pointer-events-none transition-transform group-hover:scale-110"
+                              style={{ left: `clamp(8px, ${playbackProgressPct}%, calc(100% - 8px))` }}
                             />
                             <input
                               type="range"
@@ -2107,21 +2110,88 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </div>
                       </div>
+
+                      <div className="pt-4 border-t border-slate-900/10 dark:border-white/10 space-y-4">
+                        <div>
+                          <h2 className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
+                            Watch Together Link
+                          </h2>
+                          <p className="text-[11.5px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
+                            Mirrors Settings — controls clickable Watch Together links on your Auto Presence preview and Discord card.
+                          </p>
+                        </div>
+
+                        <ToggleSwitch
+                          label="Enable Watch Together link"
+                          checked={watchLinkEnabled}
+                          onChange={setWatchLinkEnabled}
+                          compact
+                        />
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <label className="block space-y-1.5">
+                            <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
+                              Button Label
+                            </span>
+                            <input
+                              type="text"
+                              maxLength={32}
+                              value={watchButtonLabel}
+                              onChange={(e) => setWatchButtonLabel(e.target.value)}
+                              placeholder="Watch Together"
+                              className={inputClass}
+                            />
+                          </label>
+                          <label className="block space-y-1.5">
+                            <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
+                              Room URL (Optional)
+                            </span>
+                            <input
+                              type="url"
+                              value={watchLinkUrl}
+                              onChange={(e) => setWatchLinkUrl(e.target.value)}
+                              placeholder="Blank = active tab URL"
+                              className="w-full h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8] focus:ring-2 focus:ring-[#1A73E8]/15 dark:focus:ring-[#8AB4F8]/20 transition-all"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+                          <ToggleSwitch
+                            label="Show Watch button on presence"
+                            checked={showWatchButton}
+                            onChange={setShowWatchButton}
+                            compact
+                          />
+                          <ToggleSwitch
+                            label="Make media title clickable"
+                            checked={linkMediaTitle}
+                            onChange={setLinkMediaTitle}
+                            compact
+                          />
+                          <ToggleSwitch
+                            label="Make cover artwork clickable"
+                            checked={linkCoverImage}
+                            onChange={setLinkCoverImage}
+                            compact
+                          />
+                        </div>
+                      </div>
                     </div>
                   ) : (
-                    <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-6 bg-white dark:bg-zinc-900 space-y-5">
+                    <div className="border border-slate-900/12 dark:border-white/12 rounded-[22px] p-6 bg-white dark:bg-[#303134] shadow-[0_8px_28px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.36)] space-y-5">
                       <div>
-                        <h1 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+                        <h1 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1F1F1F] dark:text-[#E8EAED]">
                           Custom Presence
                         </h1>
-                        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                        <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
                           Configure a custom Discord Rich Presence status or load a saved preset.
                         </p>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                         <div className="space-y-1.5">
-                          <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Activity Type
                           </span>
                           <CustomSelect
@@ -2145,7 +2215,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </div>
 
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Activity Name
                           </span>
                           <input
@@ -2161,12 +2231,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                   })`
                                 : 'Optional (leave blank for none)'
                             }
-                            className={`${inputClass} disabled:opacity-55 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-zinc-900`}
+                            className={`${inputClass} disabled:opacity-55 disabled:cursor-not-allowed disabled:bg-[#F1F3F4] dark:disabled:bg-[#28292C]`}
                           />
                         </label>
 
                         <div className="space-y-1.5 col-span-2 sm:col-span-1">
-                          <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Platform Badge
                           </span>
                           <CustomSelect
@@ -2189,7 +2259,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       {activityType === 1 && (
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Stream URL
                           </span>
                           <input
@@ -2204,7 +2274,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Line 1 (Title / Details)
                           </span>
                           <input
@@ -2215,7 +2285,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Line 1 Click URL (Optional)
                           </span>
                           <input
@@ -2230,7 +2300,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Line 2 (Episode / State)
                           </span>
                           <input
@@ -2241,7 +2311,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Line 2 Click URL (Optional)
                           </span>
                           <input
@@ -2256,7 +2326,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Large Image URL
                           </span>
                           <input
@@ -2268,7 +2338,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Large Image Tooltip
                           </span>
                           <input
@@ -2282,7 +2352,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       </div>
 
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                        <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                           Cover Image Click URL (Optional)
                         </span>
                         <input
@@ -2296,7 +2366,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Small Icon URL
                           </span>
                           <input
@@ -2308,7 +2378,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Small Icon Tooltip
                           </span>
                           <input
@@ -2322,7 +2392,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
-                          <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Timer Mode
                           </span>
                           <CustomSelect
@@ -2340,7 +2410,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </div>
                         {timestampMode === 'countdown' && (
                           <label className="block space-y-1.5">
-                            <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                            <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                               Duration (Minutes)
                             </span>
                             <input
@@ -2357,7 +2427,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Button 1 Label
                           </span>
                           <input
@@ -2369,7 +2439,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Button 1 URL
                           </span>
                           <input
@@ -2383,7 +2453,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Button 2 Label
                           </span>
                           <input
@@ -2396,7 +2466,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           />
                         </label>
                         <label className="block space-y-1.5">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Button 2 URL
                           </span>
                           <input
@@ -2409,9 +2479,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </label>
                       </div>
 
-                      <div className="pt-4 border-t border-slate-200 dark:border-zinc-800 space-y-3">
+                      <div className="pt-4 border-t border-slate-900/10 dark:border-white/10 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Saved Presets
                           </span>
                           <div className="flex items-center gap-2">
@@ -2420,12 +2490,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               value={newPresetName}
                               onChange={(e) => setNewPresetName(e.target.value)}
                               placeholder="New preset name..."
-                              className="h-8 px-2.5 text-xs bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-md focus:outline-none focus:border-indigo-500"
+                              className="h-8 px-3 text-xs bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-full focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                             />
                             <button
                               type="button"
                               onClick={saveCurrentAsPreset}
-                              className="inline-flex items-center gap-1 h-8 px-3 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-700 whitespace-nowrap"
+                              className="inline-flex items-center gap-1 h-8 px-3.5 text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full hover:bg-slate-200/75 dark:hover:bg-[#494D51] whitespace-nowrap"
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>Save</span>
@@ -2433,64 +2503,70 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                          {presets.map((preset) => {
-                            const presetLocked =
-                              preset.data.activityType === 0 && Boolean(preset.data.platform);
-                            const presetNameNorm = presetLocked
-                              ? ''
-                              : preset.data.activityName.trim();
-                            const activeNameNorm = isCustomNameLocked ? '' : customName.trim();
-                            const isActive =
-                              mode === 'custom' &&
-                              preset.data.activityType === activityType &&
-                              presetNameNorm === activeNameNorm &&
-                              preset.data.platform === customPlatform &&
-                              preset.data.details.trim() === customDetails.trim() &&
-                              (preset.data.detailsUrl || '').trim() === customDetailsUrl.trim() &&
-                              preset.data.state.trim() === customState.trim() &&
-                              (preset.data.stateUrl || '').trim() === customStateUrl.trim() &&
-                              (preset.data.streamUrl || '').trim() === streamUrl.trim();
-                            return (
-                              <div
-                                key={preset.id}
-                                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition-colors ${
-                                  isActive
-                                    ? 'bg-white dark:bg-zinc-900 border-indigo-500 dark:border-indigo-400 ring-1 ring-indigo-500/40'
-                                    : 'bg-slate-50 dark:bg-zinc-950 border-slate-200 dark:border-zinc-800'
-                                }`}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => applyPreset(preset)}
-                                  className="text-left min-w-0 flex-1"
+                        {presets.length === 0 ? (
+                          <div className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
+                            No saved presets yet.
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            {presets.map((preset) => {
+                              const presetLocked =
+                                preset.data.activityType === 0 && Boolean(preset.data.platform);
+                              const presetNameNorm = presetLocked
+                                ? ''
+                                : preset.data.activityName.trim();
+                              const activeNameNorm = isCustomNameLocked ? '' : customName.trim();
+                              const isActive =
+                                mode === 'custom' &&
+                                preset.data.activityType === activityType &&
+                                presetNameNorm === activeNameNorm &&
+                                preset.data.platform === customPlatform &&
+                                preset.data.details.trim() === customDetails.trim() &&
+                                (preset.data.detailsUrl || '').trim() === customDetailsUrl.trim() &&
+                                preset.data.state.trim() === customState.trim() &&
+                                (preset.data.stateUrl || '').trim() === customStateUrl.trim() &&
+                                (preset.data.streamUrl || '').trim() === streamUrl.trim();
+                              return (
+                                <div
+                                  key={preset.id}
+                                  className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl border transition-colors ${
+                                    isActive
+                                      ? 'bg-[#1A73E8]/8 dark:bg-[#8AB4F8]/14 border-[#1A73E8] dark:border-[#8AB4F8] ring-1 ring-[#1A73E8]/25 dark:ring-[#8AB4F8]/25'
+                                      : 'bg-[#E9EEF6]/60 dark:bg-[#28292C] border-slate-900/10 dark:border-white/10'
+                                  }`}
                                 >
-                                  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate">
-                                    {preset.label}
-                                  </div>
-                                  <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
-                                    {presetNameNorm ||
-                                      PLATFORM_OPTIONS.find(
-                                        (opt) => opt.value === preset.data.platform
-                                      )?.label ||
-                                      WORKBENCH_TYPE_VERBS[preset.data.activityType] ||
-                                      'Custom'}
-                                  </div>
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Delete ${preset.label}`}
-                                  onClick={() =>
-                                    setPresets((prev) => prev.filter((p) => p.id !== preset.id))
-                                  }
-                                  className="p-1 text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => applyPreset(preset)}
+                                    className="text-left min-w-0 flex-1"
+                                  >
+                                    <div className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] truncate">
+                                      {preset.label}
+                                    </div>
+                                    <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] truncate">
+                                      {presetNameNorm ||
+                                        PLATFORM_OPTIONS.find(
+                                          (opt) => opt.value === preset.data.platform
+                                        )?.label ||
+                                        WORKBENCH_TYPE_VERBS[preset.data.activityType] ||
+                                        'Custom'}
+                                    </div>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete ${preset.label}`}
+                                    onClick={() =>
+                                      setPresets((prev) => prev.filter((p) => p.id !== preset.id))
+                                    }
+                                    className="p-1 text-[#5F6368] hover:text-[#D93025] dark:hover:text-[#F28B82] transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -2504,11 +2580,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.14 }}
-                  className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 bg-slate-50 dark:bg-zinc-900/50 flex flex-col items-center gap-4"
+                  className="border border-slate-900/12 dark:border-white/12 rounded-[22px] p-5 sm:p-6 bg-[#E9EEF6] dark:bg-[#28292C] flex flex-col items-center gap-4"
                 >
                   {/* Preview State Controls (Consent Gate & Version Drawer) */}
-                  <div className="w-full flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-zinc-800">
-                    <div className="text-xs text-slate-600 dark:text-zinc-400">
+                  <div className="w-full flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-900/10 dark:border-white/10">
+                    <div className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
                       Interactive replica of <code className="font-mono text-[11px]">popup.html</code> ({extensionVersion})
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -2519,8 +2595,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             const next = !prev;
                             setPopupShowVersions(next);
                             if (next) {
-                              setPopupTargetVersion('1.0.6');
-                              setPopupUpdateFeedback('Update v1.0.6 available');
+                              setPopupTargetVersion('1.0.7');
+                              setPopupUpdateFeedback('Update v1.0.7 available');
                             } else {
                               setPopupTargetVersion(extensionVersion);
                               setPopupUpdateFeedback('');
@@ -2528,10 +2604,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             return next;
                           });
                         }}
-                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                        className={`px-3 py-1 text-[11px] font-medium rounded-full border transition-colors ${
                           previewUpdateBadge
-                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300'
-                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                            ? 'bg-[#1A73E8]/12 dark:bg-[#8AB4F8]/16 border-[#1A73E8]/35 dark:border-[#8AB4F8]/35 text-[#1A73E8] dark:text-[#8AB4F8]'
+                            : 'bg-white dark:bg-[#303134] border-slate-900/10 dark:border-white/12 text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043]'
                         }`}
                       >
                         {previewUpdateBadge ? 'Hide Update Badge' : 'Preview Update Badge'}
@@ -2542,10 +2618,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           setLegalConsentAccepted((prev) => !prev);
                           setPopupConsentChecked(false);
                         }}
-                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                        className={`px-3 py-1 text-[11px] font-medium rounded-full border transition-colors ${
                           !legalConsentAccepted
-                            ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300'
-                            : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                            ? 'bg-rose-500/10 border-[#D93025]/35 dark:border-[#F28B82]/35 text-[#D93025] dark:text-[#F28B82]'
+                            : 'bg-white dark:bg-[#303134] border-slate-900/10 dark:border-white/12 text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043]'
                         }`}
                       >
                         {legalConsentAccepted ? 'Preview Consent Gate' : 'Restore Accepted State'}
@@ -2553,7 +2629,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       <button
                         type="button"
                         onClick={() => openLegalModal('tos')}
-                        className="px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                        className="px-3 py-1 text-[11px] font-medium rounded-full border border-slate-900/10 dark:border-white/12 bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043] transition-colors"
                       >
                         TOS &amp; Privacy
                       </button>
@@ -2561,14 +2637,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   </div>
 
                   {/* Chrome Extension Toolbar Icon + Badge Preview */}
-                  <div className="w-full max-w-[380px] flex items-center justify-between gap-3 px-3.5 py-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-xs">
+                  <div className="w-full max-w-[380px] flex items-center justify-between gap-3 px-4 py-2.5 bg-white dark:bg-[#303134] border border-slate-900/12 dark:border-white/12 rounded-[18px] shadow-xs">
                     <div className="min-w-0">
-                      <div className="text-[11px] font-semibold text-slate-800 dark:text-zinc-200">
+                      <div className="text-[11px] font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                         Chrome Extension Bar
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                      <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] truncate">
                         {previewUpdateBadge
-                          ? 'Update v1.0.6 available — UPD notification badge active'
+                          ? 'Update v1.0.7 available — UPD notification badge active'
                           : rpcEnabled && !manuallyDisconnected
                           ? 'Connected — ON status badge active'
                           : 'Disconnected — no badge'}
@@ -2577,23 +2653,23 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     <div
                       title={
                         previewUpdateBadge
-                          ? 'Represence — Update v1.0.6 available'
+                          ? 'Represence — Update v1.0.7 available'
                           : rpcEnabled && !manuallyDisconnected
                           ? 'Represence — Connected'
                           : 'Represence'
                       }
-                      className={`relative w-8 h-8 rounded-lg flex items-center justify-center border shrink-0 transition-colors ${
+                      className={`relative w-8 h-8 rounded-xl flex items-center justify-center border shrink-0 transition-colors ${
                         iconTheme === 'badge'
                           ? isDark
-                            ? 'bg-zinc-100 border-zinc-200'
-                            : 'bg-zinc-900 border-zinc-900'
+                            ? 'bg-[#E8EAED] border-[#E8EAED]'
+                            : 'bg-[#1F1F1F] border-[#1F1F1F]'
                           : iconTheme === 'light'
-                          ? 'bg-zinc-900 border-zinc-700'
+                          ? 'bg-[#202124] border-white/15'
                           : iconTheme === 'dark'
-                          ? 'bg-white border-slate-200'
+                          ? 'bg-white border-slate-900/15'
                           : isDark
-                          ? 'bg-zinc-900 border-zinc-700'
-                          : 'bg-white border-slate-200'
+                          ? 'bg-[#202124] border-white/15'
+                          : 'bg-white border-slate-900/15'
                       }`}
                     >
                       <svg width="16" height="18" viewBox="0 0 267 308" fill="none" aria-hidden="true">
@@ -2602,22 +2678,22 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           fill={
                             iconTheme === 'badge'
                               ? isDark
-                                ? '#18181B'
+                                ? '#202124'
                                 : '#FFFFFF'
                               : iconTheme === 'light'
-                              ? '#F4F4F5'
+                              ? '#E8EAED'
                               : iconTheme === 'dark'
-                              ? '#18181B'
+                              ? '#1F1F1F'
                               : isDark
-                              ? '#F4F4F5'
-                              : '#18181B'
+                              ? '#E8EAED'
+                              : '#1F1F1F'
                           }
                         />
                       </svg>
                       {(previewUpdateBadge || (rpcEnabled && !manuallyDisconnected)) && (
                         <span
-                          className={`absolute -bottom-1 -right-1 px-1 min-w-[20px] h-[14px] rounded-[4px] text-[8.5px] font-bold leading-[14px] text-center text-white shadow-xs ${
-                            previewUpdateBadge ? 'bg-[#4F46E5]' : 'bg-[#16A34A]'
+                          className={`absolute -bottom-1 -right-1 px-1 min-w-[20px] h-[14px] rounded-full text-[8.5px] font-bold leading-[14px] text-center text-white shadow-xs ${
+                            previewUpdateBadge ? 'bg-[#1A73E8]' : 'bg-[#137333]'
                           }`}
                         >
                           {previewUpdateBadge ? 'UPD' : 'ON'}
@@ -2627,8 +2703,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   </div>
 
                   {/* 380px Replica of Chrome Extension Popup */}
-                  <div className="w-full max-w-[380px] bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 space-y-3.5 shadow-sm">
-                    <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-zinc-800 gap-2">
+                  <div className="w-full max-w-[380px] bg-white dark:bg-[#202124] border border-slate-900/12 dark:border-white/12 rounded-[24px] p-4 space-y-3.5 shadow-[0_10px_36px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.52)]">
+                    <div className="flex items-center justify-between pb-3 border-b border-slate-900/10 dark:border-white/10 gap-2">
                       <svg width="20" height="23" viewBox="0 0 267 308" fill="none" aria-hidden="true" className="shrink-0">
                         <path
                           d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z"
@@ -2643,8 +2719,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             y2="133.839"
                             gradientUnits="userSpaceOnUse"
                           >
-                            <stop stopColor={isDark ? '#F4F4F5' : '#2A2A2A'} />
-                            <stop offset="1" stopColor={isDark ? '#D4D4D8' : '#000000'} />
+                            <stop stopColor={isDark ? '#E8EAED' : '#1F1F1F'} />
+                            <stop offset="1" stopColor={isDark ? '#8AB4F8' : '#0B57D0'} />
                           </linearGradient>
                         </defs>
                       </svg>
@@ -2652,10 +2728,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         <span
                           className={`text-[11.5px] font-medium truncate max-w-[125px] ${
                             !legalConsentAccepted
-                              ? 'text-slate-500 dark:text-zinc-400'
+                              ? 'text-[#5F6368] dark:text-[#9AA0A6]'
                               : rpcEnabled && !manuallyDisconnected
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-slate-500 dark:text-zinc-400'
+                              ? 'text-[#137333] dark:text-[#81C995]'
+                              : 'text-[#5F6368] dark:text-[#9AA0A6]'
                           }`}
                         >
                           {!legalConsentAccepted
@@ -2671,14 +2747,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         <button
                           type="button"
                           onClick={cycleTheme}
-                          className="h-[30px] px-2 rounded-[7px] border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 text-[11.5px] font-medium hover:bg-slate-100 dark:hover:bg-zinc-800 capitalize shrink-0"
+                          className="h-[30px] px-2.5 rounded-full border border-slate-900/10 dark:border-white/12 bg-[#F1F3F4] dark:bg-[#3C4043] text-[#1F1F1F] dark:text-[#E8EAED] text-[11.5px] font-medium hover:bg-slate-200/75 dark:hover:bg-[#494D51] capitalize shrink-0"
                         >
                           {theme}
                         </button>
                         <button
                           type="button"
                           onClick={() => setActiveTab('settings')}
-                          className="h-[30px] px-2.5 rounded-[7px] border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 text-[12px] font-medium hover:bg-slate-50 dark:hover:bg-zinc-900 shrink-0"
+                          className="h-[30px] px-3 rounded-full border border-slate-900/10 dark:border-white/12 bg-white dark:bg-[#303134] text-[#1F1F1F] dark:text-[#E8EAED] text-[12px] font-medium hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043] shrink-0"
                         >
                           Settings
                         </button>
@@ -2686,14 +2762,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     </div>
 
                     {!legalConsentAccepted && (
-                      <div className="p-3 rounded-[9px] border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 space-y-2">
-                        <div className="text-[12.5px] font-semibold text-red-700 dark:text-red-300">
+                      <div className="p-3 rounded-2xl border border-[#D93025]/25 dark:border-[#F28B82]/30 bg-rose-500/8 dark:bg-rose-400/12 space-y-2">
+                        <div className="text-[12.5px] font-semibold text-[#D93025] dark:text-[#F28B82]">
                           Accept Terms &amp; Privacy to Enable
                         </div>
-                        <p className="text-[11.5px] leading-snug text-slate-600 dark:text-zinc-300">
+                        <p className="text-[11.5px] leading-snug text-[#5F6368] dark:text-[#E8EAED]/85">
                           Represence runs locally with zero telemetry. Review and agree to the Terms of Service and Privacy Policy before scanning tabs or connecting Discord.
                         </p>
-                        <label className="flex items-center gap-2 text-[11.5px] font-medium text-slate-800 dark:text-zinc-200 cursor-pointer select-none">
+                        <label className="flex items-center gap-2 text-[11.5px] font-medium text-[#1F1F1F] dark:text-[#E8EAED] cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={popupConsentChecked}
@@ -2704,8 +2780,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             aria-hidden="true"
                             className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                               popupConsentChecked
-                                ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100 text-white dark:text-zinc-950'
-                                : 'bg-white dark:bg-zinc-900 border-slate-300 dark:border-zinc-700'
+                                ? 'bg-[#0B57D0] dark:bg-[#A8C7FA] border-[#0B57D0] dark:border-[#A8C7FA] text-white dark:text-[#062E6F]'
+                                : 'bg-white dark:bg-[#202124] border-slate-900/20 dark:border-white/25'
                             }`}
                           >
                             {popupConsentChecked && <Check className="w-3 h-3 stroke-[2.5]" />}
@@ -2716,7 +2792,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           <button
                             type="button"
                             onClick={() => openLegalModal('tos')}
-                            className="h-8 px-2.5 rounded-[7px] border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-[12px] font-medium text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                            className="h-8 px-2.5 rounded-full border border-slate-900/12 dark:border-white/12 bg-white dark:bg-[#303134] text-[12px] font-medium text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043]"
                           >
                             Read TOS &amp; Privacy
                           </button>
@@ -2727,7 +2803,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               setLegalConsentAccepted(true);
                               setPopupConsentChecked(false);
                             }}
-                            className="h-8 px-2.5 rounded-[7px] bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 text-[12px] font-medium hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-45 disabled:cursor-not-allowed"
+                            className="h-8 px-2.5 rounded-full bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] text-[12px] font-semibold hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] disabled:opacity-45 disabled:cursor-not-allowed"
                           >
                             Agree &amp; Enable
                           </button>
@@ -2735,14 +2811,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       </div>
                     )}
 
-                    <div className="grid grid-cols-2 gap-1 p-1 bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-[9px]">
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 rounded-full">
                       <button
                         type="button"
                         onClick={() => setMode('auto')}
-                        className={`py-1.5 text-[12.5px] rounded-[6px] transition-colors ${
+                        className={`py-1.5 text-[12.5px] rounded-full transition-colors ${
                           mode === 'auto'
-                            ? 'bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
-                            : 'text-slate-500 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100'
+                            ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                            : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                         }`}
                       >
                         Auto Presence
@@ -2750,20 +2826,20 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       <button
                         type="button"
                         onClick={() => setMode('custom')}
-                        className={`py-1.5 text-[12.5px] rounded-[6px] transition-colors ${
+                        className={`py-1.5 text-[12.5px] rounded-full transition-colors ${
                           mode === 'custom'
-                            ? 'bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
-                            : 'text-slate-500 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100'
+                            ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                            : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                         }`}
                       >
                         Custom Presence
                       </button>
                     </div>
 
-                    <div className="p-3 bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-[10px] space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
+                    <div className="p-3 bg-[#E9EEF6]/75 dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 rounded-2xl space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
                         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                          <span className="font-semibold text-slate-700 dark:text-zinc-200 truncate">
+                          <span className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED] truncate">
                             {(() => {
                               const verb = previewData.isBrowsing
                                 ? 'Playing'
@@ -2780,7 +2856,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               viewBox="0 0 24 24"
                               fill="currentColor"
                               aria-label={previewData.activityPlatform.toUpperCase()}
-                              className="shrink-0 text-slate-500 dark:text-zinc-400"
+                              className="shrink-0 text-[#5F6368] dark:text-[#9AA0A6]"
                             >
                               <path
                                 d={
@@ -2814,7 +2890,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       </div>
 
                       <div className="flex items-center gap-3">
-                        <div className="w-14 h-14 rounded-lg shrink-0 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 flex items-center justify-center overflow-hidden">
+                        <div className="w-14 h-14 rounded-xl shrink-0 bg-white dark:bg-[#202124] border border-slate-900/10 dark:border-white/10 flex items-center justify-center overflow-hidden">
                           {previewData.largeImageUrl &&
                           /^https?:\/\//i.test(previewData.largeImageUrl.trim()) &&
                           popupFailedArtUrl !== previewData.largeImageUrl.trim() ? (
@@ -2831,14 +2907,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             <svg width="24" height="28" viewBox="0 0 267 308" fill="none" aria-hidden="true">
                               <path
                                 d="M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z"
-                                fill={isDark ? '#F4F4F5' : '#18181B'}
+                                fill={isDark ? '#E8EAED' : '#1F1F1F'}
                               />
                             </svg>
                           )}
                         </div>
                         <div className="min-w-0 flex-1 space-y-0.5">
                           {previewData.details.trim() ? (
-                            <div className="text-[13.5px] font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                            <div className="text-[13.5px] font-semibold text-[#1F1F1F] dark:text-[#E8EAED] truncate">
                               {previewData.detailsUrl &&
                               /^https?:\/\//i.test(previewData.detailsUrl.trim()) ? (
                                 <a
@@ -2860,7 +2936,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             </div>
                           ) : null}
                           {previewData.state && (
-                            <div className="text-xs text-slate-600 dark:text-zinc-400 truncate">
+                            <div className="text-xs text-[#5F6368] dark:text-[#9AA0A6] truncate">
                               {previewData.stateUrl &&
                               /^https?:\/\//i.test(previewData.stateUrl.trim()) ? (
                                 <a
@@ -2882,9 +2958,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             previewData.showProgressBar &&
                             previewData.durationSeconds > 0 && (
                               <div className="pt-1">
-                                <div className="w-full h-1 bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+                                <div className="w-full h-1 bg-[#DDE3EA] dark:bg-[#3C4043] rounded-full overflow-hidden">
                                   <div
-                                    className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-300"
+                                    className="h-full bg-[#1A73E8] dark:bg-[#8AB4F8] transition-all duration-300"
                                     style={{
                                       width: `${Math.min(
                                         100,
@@ -2905,12 +2981,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       {(previewData.button1Label || previewData.button2Label) && (
                         <div className="flex gap-1.5">
                           {previewData.button1Label && (
-                            <div className="flex-1 text-center text-[11.5px] font-medium py-1.5 px-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-md text-slate-700 dark:text-zinc-300 truncate">
+                            <div className="flex-1 text-center text-[11.5px] font-medium py-1.5 px-2 bg-white dark:bg-[#303134] border border-slate-900/10 dark:border-white/10 rounded-full text-[#1F1F1F] dark:text-[#E8EAED] truncate">
                               {previewData.button1Label}
                             </div>
                           )}
                           {previewData.button2Label && (
-                            <div className="flex-1 text-center text-[11.5px] font-medium py-1.5 px-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-md text-slate-700 dark:text-zinc-300 truncate">
+                            <div className="flex-1 text-center text-[11.5px] font-medium py-1.5 px-2 bg-white dark:bg-[#303134] border border-slate-900/10 dark:border-white/10 rounded-full text-[#1F1F1F] dark:text-[#E8EAED] truncate">
                               {previewData.button2Label}
                             </div>
                           )}
@@ -2921,7 +2997,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     {mode === 'custom' && (
                       <div className="space-y-2">
                         <div className="space-y-1">
-                          <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Quick Preset
                           </span>
                           <CustomSelect
@@ -2938,7 +3014,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               )?.id || ''
                             }
                             options={[
-                              { value: '', label: 'Select a saved preset...' },
+                              {
+                                value: '',
+                                label:
+                                  presets.length === 0
+                                    ? 'No saved presets yet...'
+                                    : 'Select a saved preset...',
+                              },
                               ...presets.map((p) => ({ value: p.id, label: p.label })),
                             ]}
                             onChange={(id) => {
@@ -2950,7 +3032,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         <button
                           type="button"
                           onClick={() => setActiveTab('studio')}
-                          className="w-full h-[34px] text-[12.5px] font-medium bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-[7px] text-slate-900 dark:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                          className="w-full h-[36px] text-[12.5px] font-medium bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-slate-200/75 dark:hover:bg-[#494D51]"
                         >
                           Edit Custom Presence
                         </button>
@@ -2966,11 +3048,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           setManuallyDisconnected(false);
                           setRpcEnabled(true);
                         }}
-                        className="w-full h-[34px] text-[12.5px] font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-[7px] hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                        className="w-full h-[36px] text-[12.5px] font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] transition-colors disabled:opacity-45 disabled:cursor-not-allowed shadow-xs"
                       >
                         {tokenSaved ? 'Re-sync Discord Account' : 'Link Discord Account'}
                       </button>
-                      <div className="flex items-center justify-between text-[11.5px] text-slate-500 dark:text-zinc-400">
+                      <div className="flex items-center justify-between text-[11.5px] text-[#5F6368] dark:text-[#9AA0A6]">
                         <span className="truncate">
                           {tokenSaved
                             ? 'Encrypted token saved locally.'
@@ -2979,23 +3061,23 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         <button
                           type="button"
                           onClick={() => setShowManualToken((s) => !s)}
-                          className="font-medium text-indigo-600 dark:text-indigo-400 shrink-0 ml-2"
+                          className="font-medium text-[#1A73E8] dark:text-[#8AB4F8] shrink-0 ml-2 hover:underline"
                         >
                           {showManualToken ? 'Hide' : 'Manual'}
                         </button>
                       </div>
 
                       {showManualToken && (
-                        <div className="space-y-2 pt-1.5 border-t border-slate-200 dark:border-zinc-800">
+                        <div className="space-y-2 pt-2 border-t border-slate-900/10 dark:border-white/10">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                            <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                               Manual Token (Write-Only)
                             </span>
                             <span
-                              className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded border ${
+                              className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-full border ${
                                 tokenSaved
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
-                                  : 'bg-slate-50 dark:bg-zinc-900 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-zinc-800'
+                                  ? 'bg-emerald-500/12 text-[#137333] dark:text-[#81C995] border-[#137333]/25 dark:border-[#81C995]/30'
+                                  : 'bg-[#F1F3F4] dark:bg-[#3C4043] text-[#5F6368] dark:text-[#9AA0A6] border-slate-900/10 dark:border-white/10'
                               }`}
                             >
                               {tokenSaved ? 'Token saved (encrypted)' : 'No token saved'}
@@ -3014,20 +3096,20 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                 }
                               }}
                               placeholder="Enter token to save"
-                              className="flex-1 h-[34px] px-2.5 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-[7px]"
+                              className="flex-1 h-[36px] px-3 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl"
                             />
                             <button
                               type="button"
                               disabled={!legalConsentAccepted}
                               onClick={saveWriteOnlyToken}
-                              className="px-3 h-[34px] text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-[7px] disabled:opacity-45 disabled:cursor-not-allowed"
+                              className="px-3.5 h-[36px] text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full disabled:opacity-45 disabled:cursor-not-allowed"
                             >
                               Save
                             </button>
                             <button
                               type="button"
                               onClick={clearSavedToken}
-                              className="px-2.5 h-[34px] text-xs font-medium bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 rounded-[7px]"
+                              className="px-3 h-[36px] text-xs font-medium bg-[#F1F3F4] dark:bg-[#3C4043] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/10 dark:border-white/12 rounded-full"
                             >
                               Clear
                             </button>
@@ -3037,7 +3119,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     </div>
 
                     <div
-                      className={`pt-2.5 border-t border-slate-200 dark:border-zinc-800 space-y-2.5 ${
+                      className={`pt-2.5 border-t border-slate-900/10 dark:border-white/10 space-y-2.5 ${
                         !legalConsentAccepted ? 'opacity-50 pointer-events-none' : ''
                       }`}
                     >
@@ -3070,7 +3152,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-zinc-800">
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-900/10 dark:border-white/10">
                       <button
                         type="button"
                         disabled={!legalConsentAccepted}
@@ -3078,7 +3160,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           setManuallyDisconnected(false);
                           setRpcEnabled(true);
                         }}
-                        className="h-[34px] text-[12.5px] font-medium bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-[7px] text-slate-900 dark:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-45 disabled:cursor-not-allowed"
+                        className="h-[36px] text-[12.5px] font-medium bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-slate-200/75 dark:hover:bg-[#494D51] disabled:opacity-45 disabled:cursor-not-allowed"
                       >
                         Connect
                       </button>
@@ -3088,17 +3170,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           setManuallyDisconnected(true);
                           setRpcEnabled(false);
                         }}
-                        className="h-[34px] text-[12.5px] font-medium bg-white dark:bg-zinc-950 border border-red-200 dark:border-red-900/60 rounded-[7px] text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        className="h-[36px] text-[12.5px] font-medium bg-white dark:bg-[#303134] border border-[#D93025]/30 dark:border-[#F28B82]/35 rounded-full text-[#D93025] dark:text-[#F28B82] hover:bg-rose-500/10"
                       >
                         Disconnect / Clear
                       </button>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-0.5 text-[11.5px]">
-                      <span className="font-mono text-slate-500 dark:text-zinc-400">
+                      <span className="font-mono text-[#5F6368] dark:text-[#9AA0A6]">
                         v{extensionVersion}
                       </span>
-                      <div className="inline-flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 font-medium">
+                      <div className="inline-flex items-center gap-1.5 text-[#1A73E8] dark:text-[#8AB4F8] font-medium">
                         <a
                           href="https://buymeacoffee.com/theoreticallybrychen"
                           target="_blank"
@@ -3107,7 +3189,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         >
                           Support
                         </a>
-                        <span className="text-slate-400 dark:text-zinc-600" aria-hidden="true">
+                        <span className="text-[#5F6368]/50 dark:text-[#9AA0A6]/50" aria-hidden="true">
                           ·
                         </span>
                         <button
@@ -3117,7 +3199,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         >
                           TOS &amp; Privacy
                         </button>
-                        <span className="text-slate-400 dark:text-zinc-600" aria-hidden="true">
+                        <span className="text-[#5F6368]/50 dark:text-[#9AA0A6]/50" aria-hidden="true">
                           ·
                         </span>
                         <button
@@ -3125,33 +3207,33 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           onClick={() => setPopupShowVersions((s) => !s)}
                           className={
                             previewUpdateBadge
-                              ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-semibold'
+                              ? 'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#1A73E8]/12 dark:bg-[#8AB4F8]/16 text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
                               : 'hover:underline'
                           }
                         >
                           {previewUpdateBadge && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#1A73E8] dark:bg-[#8AB4F8]" />
                           )}
-                          <span>{previewUpdateBadge ? 'Update v1.0.6' : 'Versions & Updates'}</span>
+                          <span>{previewUpdateBadge ? 'Update v1.0.7' : 'Versions & Updates'}</span>
                         </button>
                       </div>
                     </div>
 
                     {popupShowVersions && (
-                      <div className="p-2.5 bg-slate-50 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-[9px] space-y-2 text-xs">
+                      <div className="p-3 bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/12 dark:border-white/12 rounded-2xl space-y-2 text-xs">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <div className="font-semibold text-slate-900 dark:text-zinc-100">
+                            <div className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                               {popupUpdateFeedback || `Extension Versions (v${extensionVersion})`}
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
                               Choose a version to install while keeping saved settings.
                             </div>
                           </div>
                           <button
                             type="button"
                             onClick={() => setPopupShowVersions(false)}
-                            className="text-[11.5px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+                            className="text-[11.5px] font-medium text-[#1A73E8] dark:text-[#8AB4F8] hover:underline shrink-0"
                           >
                             Hide
                           </button>
@@ -3163,14 +3245,16 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               value={popupTargetVersion}
                               options={[
                                 ...(previewUpdateBadge
-                                  ? [{ value: '1.0.6', label: 'v1.0.6 (Latest · Update)' }]
-                                  : []),
-                                {
-                                  value: extensionVersion,
-                                  label: previewUpdateBadge
-                                    ? `v${extensionVersion} (Installed)`
-                                    : `v${extensionVersion} (Latest · Installed)`,
-                                },
+                                  ? [
+                                      { value: '1.0.7', label: 'v1.0.7 (Latest · Update)' },
+                                      { value: '1.0.6', label: 'v1.0.6 (Installed)' },
+                                    ]
+                                  : [
+                                      {
+                                        value: extensionVersion,
+                                        label: `v${extensionVersion} (Latest · Installed)`,
+                                      },
+                                    ]),
                                 { value: '1.0.0', label: 'v1.0.0 (Downgrade)' },
                               ]}
                               onChange={setPopupTargetVersion}
@@ -3186,7 +3270,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                   : `Prepared v${popupTargetVersion} bundle`
                               )
                             }
-                            className="h-7 px-2.5 text-[11.5px] font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-[7px] hover:bg-zinc-800 dark:hover:bg-zinc-200 whitespace-nowrap shrink-0"
+                            className="h-8 px-3 text-[11.5px] font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] whitespace-nowrap shrink-0"
                           >
                             Update Now
                           </button>
@@ -3207,15 +3291,15 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   className="space-y-5"
                 >
                   {/* Site Filtering Card */}
-                  <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-6 bg-white dark:bg-zinc-900 space-y-5">
+                  <div className="border border-slate-900/12 dark:border-white/12 rounded-[22px] p-6 bg-white dark:bg-[#303134] shadow-[0_8px_28px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.36)] space-y-5">
                     <div className="space-y-4">
                       <div className="space-y-3">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
-                            <h1 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+                            <h1 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1F1F1F] dark:text-[#E8EAED]">
                               Site Access &amp; Filtering
                             </h1>
-                            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                            <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
                               {detectAllSites
                                 ? filterBlocklist
                                   ? 'Detect All Sites is ON — detection runs on every site except entries in Blocklist.'
@@ -3230,17 +3314,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             type="button"
                             aria-pressed={detectAllSites}
                             onClick={() => setDetectAllSites((v) => !v)}
-                            className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors shrink-0 ${
+                            className={`inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold rounded-full border transition-colors shrink-0 ${
                               detectAllSites
-                                ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 border-zinc-900 dark:border-zinc-100'
-                                : 'bg-white dark:bg-zinc-950 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                ? 'bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] border-transparent shadow-xs'
+                                : 'bg-[#F1F3F4] dark:bg-[#3C4043] text-[#1F1F1F] dark:text-[#E8EAED] border-slate-900/10 dark:border-white/12 hover:bg-slate-200/75 dark:hover:bg-[#494D51]'
                             }`}
                           >
                             <span
                               className={`w-2 h-2 rounded-full ${
                                 detectAllSites
-                                  ? 'bg-emerald-500'
-                                  : 'bg-slate-400 dark:bg-zinc-500'
+                                  ? 'bg-[#81C995] dark:bg-[#137333]'
+                                  : 'bg-[#5F6368] dark:bg-[#9AA0A6]'
                               }`}
                             />
                             <span>{detectAllSites ? 'All Sites: ON' : 'All Sites: OFF'}</span>
@@ -3248,7 +3332,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </div>
 
                         {/* List Filter Pills Only: All Sites | Whitelist | Blocklist */}
-                        <div className="flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10">
                           {(['all', 'allowlist', 'blocklist'] as const).map((sf) => (
                             <button
                               key={sf}
@@ -3259,10 +3343,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                   setModalSiteTarget(sf);
                                 }
                               }}
-                              className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                              className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-colors ${
                                 siteFilter === sf
-                                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 border-zinc-900 dark:border-zinc-100'
-                                  : 'bg-white dark:bg-zinc-950 text-slate-600 dark:text-zinc-400 border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800'
+                                  ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] shadow-xs'
+                                  : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                               }`}
                             >
                               {sf === 'all'
@@ -3278,13 +3362,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       {/* Search Bar + Add Site Modal Button */}
                       <div className="flex gap-2">
                         <div className="relative flex-1">
-                          <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Search className="w-3.5 h-3.5 text-[#5F6368] dark:text-[#9AA0A6] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             type="search"
                             value={domainSearch}
                             onChange={(e) => setDomainSearch(e.target.value)}
                             placeholder="Search configured sites..."
-                            className="w-full h-9 pl-8 pr-3 text-xs bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
+                            className="w-full h-[38px] pl-9 pr-3.5 text-xs bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-full focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8] focus:ring-2 focus:ring-[#1A73E8]/15 dark:focus:ring-[#8AB4F8]/20"
                           />
                         </div>
                         <button
@@ -3295,7 +3379,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             setSelectedModalTabIds([]);
                             setAddSiteModalOpen(true);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3.5 h-9 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-4 h-[38px] text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] whitespace-nowrap shadow-xs"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Add Site</span>
@@ -3318,7 +3402,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       </div>
 
                       {filteredSiteItems.length === 0 ? (
-                        <div className="p-4 text-center text-xs text-slate-500 dark:text-zinc-400 bg-slate-50 dark:bg-zinc-950/60 border border-dashed border-slate-300 dark:border-zinc-800 rounded-lg">
+                        <div className="p-4 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6] bg-[#E9EEF6]/60 dark:bg-[#28292C] border border-dashed border-slate-900/15 dark:border-white/15 rounded-2xl">
                           {domainSearch.trim()
                             ? 'No site rules match your search.'
                             : siteFilter === 'blocklist'
@@ -3332,69 +3416,163 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           {filteredSiteItems.map(({ domain, list }) => {
                             const isHomeExcluded =
                               list === 'allowlist' && excludeHomeDomains.includes(domain);
+                            const rowKey = `${list}-${domain}`;
+                            const isEditing = editingSiteKey === rowKey;
                             return (
                               <div
-                                key={`${list}-${domain}`}
-                                className="group flex items-center justify-between gap-3 px-3 py-2 bg-slate-50 dark:bg-zinc-950 hover:bg-white dark:hover:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg transition-colors"
+                                key={rowKey}
+                                className="group flex items-center justify-between gap-3 px-3.5 py-2.5 bg-[#E9EEF6]/65 dark:bg-[#28292C] hover:bg-[#E9EEF6] dark:hover:bg-[#35373B] border border-slate-900/10 dark:border-white/10 rounded-2xl transition-colors"
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <span className="text-xs font-mono font-semibold text-slate-900 dark:text-zinc-100 truncate">
-                                    {domain}
-                                  </span>
-                                  <span
-                                    className={`text-[11px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap ${
-                                      list === 'blocklist'
-                                        ? filterBlocklist
-                                          ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900'
-                                          : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-zinc-700'
-                                        : !detectAllSites
-                                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
-                                        : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700'
-                                    }`}
-                                  >
-                                    {list === 'blocklist'
-                                      ? filterBlocklist
-                                        ? 'Blocklist'
-                                        : 'Blocklist (Inactive)'
-                                      : 'Whitelist'}
-                                  </span>
-                                </div>
-
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  {list === 'allowlist' && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleRowHomeRule(domain)}
-                                      className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap ${
-                                        isHomeExcluded
-                                          ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/70'
-                                          : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800'
-                                      }`}
-                                      title={
-                                        isHomeExcluded
-                                          ? 'Click to include this site home tab'
-                                          : 'Click to exclude this site home tab'
-                                      }
-                                    >
-                                      {isHomeExcluded ? 'Home Excluded' : 'Home Included'}
-                                    </button>
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                  {isEditing ? (
+                                    <input
+                                      ref={inlineSiteInputRef}
+                                      type="text"
+                                      value={editingSiteValue}
+                                      onChange={(e) => setEditingSiteValue(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          e.preventDefault();
+                                          handleCommitInlineSiteEdit(domain, list);
+                                        } else if (e.key === 'Escape') {
+                                          e.preventDefault();
+                                          setEditingSiteKey(null);
+                                          setEditingSiteValue('');
+                                        }
+                                      }}
+                                      aria-label={`Edit address ${domain}`}
+                                      className="flex-1 min-w-[120px] h-[30px] px-2.5 text-xs font-mono font-semibold bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-[#1A73E8] dark:border-[#8AB4F8] rounded-[10px] focus:outline-none ring-2 ring-[#1A73E8]/20 dark:ring-[#8AB4F8]/25"
+                                    />
+                                  ) : (
+                                    <span className="text-xs font-mono font-semibold text-[#1F1F1F] dark:text-[#E8EAED] truncate">
+                                      {domain}
+                                    </span>
                                   )}
                                   <button
                                     type="button"
-                                    aria-label={`Remove ${domain}`}
-                                    title={`Remove ${domain}`}
-                                    onClick={() => {
-                                      if (list === 'blocklist') {
-                                        setBlocklistDomains((prev) => prev.filter((d) => d !== domain));
-                                      } else {
-                                        setAllowlistDomains((prev) => prev.filter((d) => d !== domain));
-                                        setExcludeHomeDomains((prev) => prev.filter((d) => d !== domain));
-                                      }
-                                    }}
-                                    className="p-1.5 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all"
+                                    onClick={() => handleSwitchSiteRuleList(domain, list)}
+                                    title={
+                                      list === 'blocklist'
+                                        ? `Switch ${domain} to Whitelist`
+                                        : `Switch ${domain} to Blocklist`
+                                    }
+                                    aria-label={
+                                      list === 'blocklist'
+                                        ? `Blocklist — click to switch ${domain} to Whitelist`
+                                        : `Whitelist — click to switch ${domain} to Blocklist`
+                                    }
+                                    className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 cursor-pointer transition-all hover:brightness-95 active:scale-[0.97] ${
+                                      list === 'blocklist'
+                                        ? filterBlocklist
+                                          ? 'bg-rose-500/10 text-[#D93025] dark:text-[#F28B82] border-[#D93025]/25 dark:border-[#F28B82]/30'
+                                          : 'bg-[#F1F3F4] dark:bg-[#3C4043] text-[#5F6368] dark:text-[#9AA0A6] border-slate-900/10 dark:border-white/10'
+                                        : !detectAllSites
+                                        ? 'bg-emerald-500/12 text-[#137333] dark:text-[#81C995] border-[#137333]/25 dark:border-[#81C995]/30'
+                                        : 'bg-[#F1F3F4] dark:bg-[#3C4043] text-[#5F6368] dark:text-[#E8EAED] border-slate-900/10 dark:border-white/10'
+                                    }`}
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    {list === 'blocklist' ? (
+                                      <Ban className="w-3 h-3 shrink-0" />
+                                    ) : (
+                                      <svg
+                                        width="11"
+                                        height="12"
+                                        viewBox="0 0 267 308"
+                                        fill="currentColor"
+                                        aria-hidden="true"
+                                        className="w-[11px] h-3 shrink-0"
+                                      >
+                                        <path d={WORKBENCH_LOGO_PATH} />
+                                      </svg>
+                                    )}
+                                    <span>
+                                      {list === 'blocklist'
+                                        ? filterBlocklist
+                                          ? 'Blocklist'
+                                          : 'Blocklist (Inactive)'
+                                        : 'Whitelist'}
+                                    </span>
                                   </button>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {isEditing ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        aria-label={`Save ${domain}`}
+                                        title="Save address"
+                                        onClick={() => handleCommitInlineSiteEdit(domain, list)}
+                                        className="p-1.5 rounded-full text-[#137333] dark:text-[#81C995] bg-emerald-500/12 hover:bg-emerald-500/20 transition-colors"
+                                      >
+                                        <Check className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label={`Cancel editing ${domain}`}
+                                        title="Cancel edit"
+                                        onClick={() => {
+                                          setEditingSiteKey(null);
+                                          setEditingSiteValue('');
+                                        }}
+                                        className="p-1.5 rounded-full text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED] hover:bg-slate-900/8 dark:hover:bg-white/10 transition-colors"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {list === 'allowlist' && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleToggleRowHomeRule(domain)}
+                                          className={`px-2.5 py-1 text-[11px] font-medium rounded-full border transition-colors whitespace-nowrap ${
+                                            isHomeExcluded
+                                              ? 'bg-amber-500/12 text-[#B06000] dark:text-[#FDD663] border-[#B06000]/25 dark:border-[#FDD663]/30'
+                                              : 'bg-white dark:bg-[#303134] text-[#1F1F1F] dark:text-[#E8EAED] border-slate-900/12 dark:border-white/12 hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043]'
+                                          }`}
+                                          title={
+                                            isHomeExcluded
+                                              ? 'Click to include this site home tab'
+                                              : 'Click to exclude this site home tab'
+                                          }
+                                        >
+                                          {isHomeExcluded ? 'Home Excluded' : 'Home Included'}
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        aria-label={`Edit ${domain}`}
+                                        title={`Edit ${domain}`}
+                                        onClick={() => handleStartInlineSiteEdit(domain, list)}
+                                        className="p-1.5 rounded-full text-[#5F6368] hover:text-[#1A73E8] dark:hover:text-[#8AB4F8] hover:bg-[#1A73E8]/12 dark:hover:bg-[#8AB4F8]/16 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label={`Remove ${domain}`}
+                                        title={`Remove ${domain}`}
+                                        onClick={() => {
+                                          if (list === 'blocklist') {
+                                            setBlocklistDomains((prev) =>
+                                              prev.filter((d) => d !== domain)
+                                            );
+                                          } else {
+                                            setAllowlistDomains((prev) =>
+                                              prev.filter((d) => d !== domain)
+                                            );
+                                            setExcludeHomeDomains((prev) =>
+                                              prev.filter((d) => d !== domain)
+                                            );
+                                          }
+                                        }}
+                                        className="p-1.5 rounded-full text-[#5F6368] hover:text-[#D93025] dark:hover:text-[#F28B82] hover:bg-rose-500/12 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             );
@@ -3403,8 +3581,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       )}
                     </div>
 
-                    <div className="pt-3 border-t border-slate-200 dark:border-zinc-800 space-y-3">
-                      <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                    <div className="pt-3.5 border-t border-slate-900/10 dark:border-white/10 space-y-3">
+                      <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                         Custom Element Selectors (Optional)
                       </span>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3413,33 +3591,33 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           value={customTitleSelector}
                           onChange={(e) => setCustomTitleSelector(e.target.value)}
                           placeholder="Title CSS selector"
-                          className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                          className="h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                         />
                         <input
                           type="text"
                           value={customEpSelector}
                           onChange={(e) => setCustomEpSelector(e.target.value)}
                           placeholder="Episode CSS selector"
-                          className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                          className="h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                         />
                         <input
                           type="text"
                           value={customEpTitleSelector}
                           onChange={(e) => setCustomEpTitleSelector(e.target.value)}
                           placeholder="Episode name CSS selector"
-                          className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                          className="h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                         />
                         <input
                           type="text"
                           value={customCoverSelector}
                           onChange={(e) => setCustomCoverSelector(e.target.value)}
                           placeholder="Cover CSS selector"
-                          className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                          className="h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                         />
                       </div>
 
-                      <div className="pt-3 border-t border-slate-200 dark:border-zinc-800 space-y-3">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                      <div className="pt-3.5 border-t border-slate-900/10 dark:border-white/10 space-y-3">
+                        <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                           Per-Site Selector Overrides
                         </span>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3448,35 +3626,35 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             value={ruleDomain}
                             onChange={(e) => setRuleDomain(e.target.value)}
                             placeholder="Site URL (e.g. https://example.com/*)"
-                            className="sm:col-span-2 h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                            className="sm:col-span-2 h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                           />
                           <input
                             type="text"
                             value={ruleTitle}
                             onChange={(e) => setRuleTitle(e.target.value)}
                             placeholder="Title selector (.media-title)"
-                            className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                            className="h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                           />
                           <input
                             type="text"
                             value={ruleEpisode}
                             onChange={(e) => setRuleEpisode(e.target.value)}
                             placeholder="Episode selector (.ep-active)"
-                            className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                            className="h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                           />
                           <input
                             type="text"
                             value={ruleEpTitle}
                             onChange={(e) => setRuleEpTitle(e.target.value)}
                             placeholder="Episode name selector (.ep-name)"
-                            className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                            className="h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                           />
                           <input
                             type="text"
                             value={ruleCover}
                             onChange={(e) => setRuleCover(e.target.value)}
                             placeholder="Artwork selector (.poster img)"
-                            className="h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                            className="h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                           />
                         </div>
                         <div className="flex items-center gap-2">
@@ -3504,7 +3682,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               setRuleEpTitle('');
                               setRuleCover('');
                             }}
-                            className="px-3.5 py-1.5 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-700"
+                            className="px-4 py-1.5 text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full hover:bg-slate-200/75 dark:hover:bg-[#494D51]"
                           >
                             {editingRuleIndex !== null ? 'Update Site Override' : 'Add Site Override'}
                           </button>
@@ -3519,14 +3697,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                 setRuleEpTitle('');
                                 setRuleCover('');
                               }}
-                              className="px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-zinc-300 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-md hover:bg-slate-50 dark:hover:bg-zinc-800"
+                              className="px-3.5 py-1.5 text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] bg-white dark:bg-[#202124] border border-slate-900/12 dark:border-white/12 rounded-full hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043]"
                             >
                               Cancel Edit
                             </button>
                           )}
                         </div>
                         {siteRules.length === 0 ? (
-                          <div className="text-xs text-slate-500 dark:text-zinc-400">
+                          <div className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
                             No per-site overrides configured.
                           </div>
                         ) : (
@@ -3534,13 +3712,13 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             {siteRules.map((rule, idx) => (
                               <div
                                 key={`${rule.domain}-${idx}`}
-                                className="flex items-center justify-between gap-3 px-3 py-2 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg"
+                                className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-[#E9EEF6]/65 dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 rounded-2xl"
                               >
                                 <div className="min-w-0 flex-1">
-                                  <div className="text-xs font-mono font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                                  <div className="text-xs font-mono font-semibold text-[#1F1F1F] dark:text-[#E8EAED] truncate">
                                     {rule.domain}
                                   </div>
-                                  <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+                                  <div className="text-[11px] font-mono text-[#5F6368] dark:text-[#9AA0A6] truncate">
                                     Title: {rule.title || '—'} · Ep: {rule.episode || '—'} · Ep Name: {rule.episodeTitle || '—'} · Artwork: {rule.cover || '—'}
                                   </div>
                                 </div>
@@ -3555,7 +3733,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                       setRuleEpTitle(rule.episodeTitle);
                                       setRuleCover(rule.cover);
                                     }}
-                                    className="px-2.5 py-1 text-[11px] font-medium bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-md text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800"
+                                    className="px-3 py-1 text-[11px] font-medium bg-white dark:bg-[#303134] border border-slate-900/12 dark:border-white/12 rounded-full text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043]"
                                   >
                                     {editingRuleIndex === idx ? 'Editing' : 'Edit'}
                                   </button>
@@ -3572,7 +3750,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                         setRuleCover('');
                                       }
                                     }}
-                                    className="px-2.5 py-1 text-[11px] font-medium bg-white dark:bg-zinc-950 border border-red-200 dark:border-red-900/60 rounded-md text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                                    className="px-3 py-1 text-[11px] font-medium bg-white dark:bg-[#303134] border border-[#D93025]/30 dark:border-[#F28B82]/35 rounded-full text-[#D93025] dark:text-[#F28B82] hover:bg-rose-500/10"
                                   >
                                     Remove
                                   </button>
@@ -3594,19 +3772,19 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.14 }}
-                  className="border border-slate-200 dark:border-zinc-800 rounded-xl p-6 bg-white dark:bg-zinc-900 space-y-5"
+                  className="border border-slate-900/12 dark:border-white/12 rounded-[22px] p-6 bg-white dark:bg-[#303134] shadow-[0_8px_28px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.36)] space-y-5"
                 >
                   <div>
-                    <h1 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+                    <h1 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1F1F1F] dark:text-[#E8EAED]">
                       Discord Connection &amp; Settings
                     </h1>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                    <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
                       Connect your Discord account securely and configure playback, startup, and appearance preferences.
                     </p>
                   </div>
 
                   {/* Account Linking Card */}
-                  <div className="p-4 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl space-y-3">
+                  <div className="p-4 bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 rounded-[20px] space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
                         <button
@@ -3616,15 +3794,15 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             setManuallyDisconnected(false);
                             setRpcEnabled(true);
                           }}
-                          className="px-4 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+                          className="px-4 py-2 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] transition-colors shadow-xs"
                         >
                           {tokenSaved ? 'Discord Account Linked' : 'Link via Discord Web'}
                         </button>
                         <span
-                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-md border ${
+                          className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
                             tokenSaved
-                              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
-                              : 'bg-white dark:bg-zinc-900 text-slate-500 dark:text-zinc-400 border-slate-200 dark:border-zinc-800'
+                              ? 'bg-emerald-500/12 text-[#137333] dark:text-[#81C995] border-[#137333]/25 dark:border-[#81C995]/30'
+                              : 'bg-white dark:bg-[#303134] text-[#5F6368] dark:text-[#9AA0A6] border-slate-900/10 dark:border-white/10'
                           }`}
                         >
                           {tokenSaved ? 'Token saved (encrypted)' : 'No token saved'}
@@ -3633,22 +3811,22 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       <button
                         type="button"
                         onClick={() => setShowManualToken((s) => !s)}
-                        className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                        className="text-xs font-medium text-[#1A73E8] dark:text-[#8AB4F8] hover:underline"
                       >
                         {showManualToken ? 'Hide manual input' : 'Enter token manually'}
                       </button>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] leading-relaxed">
                       Stored tokens are encrypted locally with AES-GCM via the Web Crypto API and are never displayed back in the interface.
                     </p>
                   </div>
 
                   {showManualToken && (
-                    <div className="space-y-3 p-4 border border-slate-200 dark:border-zinc-800 rounded-xl bg-white dark:bg-zinc-950">
+                    <div className="space-y-3 p-4 border border-slate-900/12 dark:border-white/12 rounded-[20px] bg-[#E9EEF6]/60 dark:bg-[#28292C]">
                       <div className="flex items-center justify-between">
                         <label
                           htmlFor="settingsToken"
-                          className="text-xs font-semibold text-slate-700 dark:text-zinc-300"
+                          className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]"
                         >
                           Manual Discord Token (Write-Only)
                         </label>
@@ -3656,7 +3834,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           <button
                             type="button"
                             onClick={clearSavedToken}
-                            className="text-xs font-medium text-red-600 dark:text-red-400 hover:underline"
+                            className="text-xs font-medium text-[#D93025] dark:text-[#F28B82] hover:underline"
                           >
                             Clear Saved Token
                           </button>
@@ -3680,30 +3858,30 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               ? 'Enter a new token to overwrite'
                               : 'Paste your Discord token'
                           }
-                          className="flex-1 h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-900 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
+                          className="flex-1 h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                         />
                         <button
                           type="button"
                           onClick={saveWriteOnlyToken}
-                          className="px-4 h-9 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 whitespace-nowrap"
+                          className="px-4 h-[38px] text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] whitespace-nowrap"
                         >
                           Save
                         </button>
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed space-y-1">
-                        <p className="font-medium text-slate-700 dark:text-zinc-300">
+                      <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] leading-relaxed space-y-1">
+                        <p className="font-medium text-[#1F1F1F] dark:text-[#E8EAED]">
                           How to get your Discord token manually:
                         </p>
                         <p>
                           Open Discord in your browser, press{' '}
-                          <kbd className="px-1 py-0.5 font-mono text-[10px] bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded">
+                          <kbd className="px-1.5 py-0.5 font-mono text-[10px] bg-white dark:bg-[#202124] border border-slate-900/12 dark:border-white/12 rounded">
                             Ctrl+Shift+I
                           </kbd>{' '}
                           (or{' '}
-                          <kbd className="px-1 py-0.5 font-mono text-[10px] bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded">
+                          <kbd className="px-1.5 py-0.5 font-mono text-[10px] bg-white dark:bg-[#202124] border border-slate-900/12 dark:border-white/12 rounded">
                             Cmd+Option+I
                           </kbd>{' '}
-                          on Mac), open the <span className="font-medium text-slate-700 dark:text-zinc-300">Network</span> tab, reload the page, click a request to{' '}
+                          on Mac), open the <span className="font-medium text-[#1F1F1F] dark:text-[#E8EAED]">Network</span> tab, reload the page, click a request to{' '}
                           <code className="font-mono text-[10.5px]">discord.com/api</code>, and copy the{' '}
                           <code className="font-mono text-[10.5px]">Authorization</code> request header.
                         </p>
@@ -3715,7 +3893,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     <div className="space-y-1.5">
                       <label
                         htmlFor="previewAppIdInput"
-                        className="block text-xs font-semibold text-slate-700 dark:text-zinc-300"
+                        className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]"
                       >
                         Discord Application ID (Optional)
                       </label>
@@ -3726,23 +3904,71 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           value={appIdInput}
                           onChange={(e) => setAppIdInput(e.target.value)}
                           placeholder="Discord App ID (for artwork & buttons)"
-                          className="flex-1 h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
+                          className="flex-1 h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                         />
                         <button
                           type="button"
                           onClick={() => setAppIdInput('1345120987654321000')}
-                          className="px-3 h-9 text-xs font-medium bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 whitespace-nowrap transition-colors"
+                          className="px-3.5 h-[38px] text-xs font-medium bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-slate-200/75 dark:hover:bg-[#494D51] whitespace-nowrap transition-colors"
                         >
                           Auto-Create
                         </button>
                       </div>
-                      <span className="block text-[11px] text-slate-500 dark:text-zinc-400">
+                      <span className="block text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
                         Auto-provisioned once on your Discord account when linked, enabling cover artwork (or fallback logo) and clickable Watch buttons.
                       </span>
                     </div>
 
+                    <label className="block space-y-1.5">
+                      <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
+                        Activity Name Override
+                      </span>
+                      <input
+                        type="text"
+                        value={autoActivityName}
+                        onChange={(e) => setAutoActivityName(e.target.value)}
+                        placeholder="Auto-detect site name (or leave blank)"
+                        className={inputClass}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
+                        Activity Platform Badge
+                      </span>
+                      <CustomSelect
+                        ariaLabel="Activity Platform Badge"
+                        value={autoActivityPlatform}
+                        options={PLATFORM_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: opt.label,
+                        }))}
+                        onChange={(nextVal) => setAutoActivityPlatform(nextVal as ActivityPlatform)}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
+                        Auto Activity Type
+                      </span>
+                      <CustomSelect
+                        ariaLabel="Auto Activity Type"
+                        value={autoActivityType}
+                        options={[
+                          { value: 'auto', label: 'Auto (Detect Video / Audio)' },
+                          { value: 'watching', label: 'Always Watching' },
+                          { value: 'listening', label: 'Always Listening to' },
+                        ]}
+                        onChange={(nextVal) => setAutoActivityType(nextVal as AutoActivityType)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                         When Video Is Paused
                       </span>
                       <CustomSelect
@@ -3759,11 +3985,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         }}
                       />
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                         AniList Title Language (Anime)
                       </span>
                       <CustomSelect
@@ -3779,9 +4003,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         }
                       />
                     </div>
+                  </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                         Theme Appearance
                       </span>
                       <CustomSelect
@@ -3795,41 +4021,38 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         onChange={(nextVal) => setTheme(nextVal as ThemeSetting)}
                       />
                     </div>
+
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
+                        Extension Icon Color (Toolbar &amp; Active Tab)
+                      </span>
+                      <CustomSelect
+                        ariaLabel="Extension Icon Color"
+                        value={iconTheme}
+                        options={[
+                          {
+                            value: 'auto',
+                            label: 'Auto-contrast (Adapts to Light / Dark & Custom Chrome Colors)',
+                          },
+                          {
+                            value: 'dark',
+                            label: 'Dark Logo + Light Halo (Best for White / Light Chrome)',
+                          },
+                          {
+                            value: 'light',
+                            label: 'Light Logo + Dark Halo (Best for Dark / Colored Chrome)',
+                          },
+                          {
+                            value: 'badge',
+                            label: 'High-Contrast Badge (Solid Tile for Any Wallpaper)',
+                          },
+                        ]}
+                        onChange={(nextVal) => setIconTheme(nextVal as IconThemeSetting)}
+                      />
+                    </div>
                   </div>
 
-                  <div className="space-y-1.5">
-                    <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                      Extension Icon Color (Toolbar &amp; Active Tab)
-                    </span>
-                    <CustomSelect
-                      ariaLabel="Extension Icon Color"
-                      value={iconTheme}
-                      options={[
-                        {
-                          value: 'auto',
-                          label: 'Auto-contrast (Adapts to Light / Dark & Custom Chrome Colors)',
-                        },
-                        {
-                          value: 'dark',
-                          label: 'Dark Logo + Light Halo (Best for White / Light Chrome)',
-                        },
-                        {
-                          value: 'light',
-                          label: 'Light Logo + Dark Halo (Best for Dark / Colored Chrome)',
-                        },
-                        {
-                          value: 'badge',
-                          label: 'High-Contrast Badge (Solid Tile for Any Wallpaper)',
-                        },
-                      ]}
-                      onChange={(nextVal) => setIconTheme(nextVal as IconThemeSetting)}
-                    />
-                    <span className="block text-[11px] text-slate-500 dark:text-zinc-400">
-                      Automatically adapts both the Chrome toolbar icon and active extension tab favicon for visibility across white, dark, and custom Chrome themes.
-                    </span>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-200 dark:border-zinc-800 space-y-3.5">
+                  <div className="pt-3.5 border-t border-slate-900/10 dark:border-white/10 space-y-3.5">
                     <ToggleSwitch
                       label="Enable Rich Presence"
                       description="Broadcast your active playback and custom presence on Discord."
@@ -3882,12 +4105,12 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   </div>
 
                   {/* Watch Together Link Settings */}
-                  <div className="pt-4 border-t border-slate-200 dark:border-zinc-800 space-y-4">
+                  <div className="pt-4 border-t border-slate-900/10 dark:border-white/10 space-y-4">
                     <div>
-                      <h2 className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                      <h2 className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                         Watch Together Link
                       </h2>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                      <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
                         Bring Discord visitors directly to what you are watching when they click the action button, media title, or cover artwork.
                       </p>
                     </div>
@@ -3901,7 +4124,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                        <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                           Button Label
                         </span>
                         <input
@@ -3914,7 +4137,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         />
                       </label>
                       <label className="block space-y-1.5">
-                        <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                        <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                           Watch Together Room URL (Optional)
                         </span>
                         <input
@@ -3922,7 +4145,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           value={watchLinkUrl}
                           onChange={(e) => setWatchLinkUrl(e.target.value)}
                           placeholder="Blank = active tab URL (e.g. youtube.com/watch?v=...)"
-                          className="w-full h-9 px-3 text-xs font-mono bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:border-indigo-500"
+                          className="w-full h-[38px] px-3.5 text-xs font-mono bg-white dark:bg-[#202124] text-[#1F1F1F] dark:text-[#E8EAED] border border-slate-900/15 dark:border-white/15 rounded-xl focus:outline-none focus:border-[#1A73E8] dark:focus:border-[#8AB4F8]"
                         />
                       </label>
                     </div>
@@ -3950,24 +4173,24 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   </div>
 
                   {/* Terms of Service & Privacy Policy Card */}
-                  <div className="pt-4 border-t border-slate-200 dark:border-zinc-800 space-y-3">
+                  <div className="pt-4 border-t border-slate-900/10 dark:border-white/10 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Terms of Service &amp; Privacy Policy
                           </span>
                           <span
-                            className={`text-[10.5px] font-semibold px-2 py-0.5 rounded border ${
+                            className={`text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full border ${
                               legalConsentAccepted
-                                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
-                                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900'
+                                ? 'bg-emerald-500/12 text-[#137333] dark:text-[#81C995] border-[#137333]/25 dark:border-[#81C995]/30'
+                                : 'bg-amber-500/12 text-[#B06000] dark:text-[#FDD663] border-[#B06000]/25 dark:border-[#FDD663]/30'
                             }`}
                           >
                             {legalConsentAccepted ? 'Consent Accepted' : 'Consent Pending'}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                        <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
                           Review Represence&apos;s local-first privacy guarantees, GNU AGPLv3 license, or manage consent.
                         </p>
                       </div>
@@ -3975,43 +4198,43 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         <button
                           type="button"
                           onClick={() => openLegalModal('tos')}
-                          className="px-3 py-1.5 text-xs font-medium bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                          className="px-3.5 py-1.5 text-xs font-medium bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-slate-200/75 dark:hover:bg-[#494D51] transition-colors"
                         >
                           Review Terms &amp; Privacy
                         </button>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70 dark:border-zinc-800/70">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-900/10 dark:border-white/10">
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             Release Changelog
                           </span>
-                          <span className="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded border bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700">
+                          <span className="text-[10.5px] font-mono font-semibold px-2.5 py-0.5 rounded-full border bg-[#E9EEF6] dark:bg-[#28292C] text-[#1A73E8] dark:text-[#8AB4F8] border-slate-900/10 dark:border-white/10">
                             v{extensionVersion}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                        <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
                           View what changed in each Represence extension update (also shown automatically after updates).
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setChangelogModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-slate-200/75 dark:hover:bg-[#494D51] transition-colors shrink-0"
                       >
                         <History className="w-3.5 h-3.5" />
                         <span>View Changelog</span>
                       </button>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200/70 dark:border-zinc-800/70">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-900/10 dark:border-white/10">
                       <div className="space-y-0.5 min-w-0 flex-1">
-                        <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                        <div className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                           Support Development
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                        <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
                           Represence is free &amp; open-source (GNU AGPLv3). Support ongoing updates via Buy Me a Coffee.
                         </p>
                       </div>
@@ -4019,7 +4242,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         href="https://buymeacoffee.com/theoreticallybrychen"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-1.5 text-xs font-medium bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg text-slate-800 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
+                        className="px-3.5 py-1.5 text-xs font-medium bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full text-[#1F1F1F] dark:text-[#E8EAED] hover:bg-slate-200/75 dark:hover:bg-[#494D51] transition-colors shrink-0"
                       >
                         Buy Me a Coffee
                       </a>
@@ -4027,11 +4250,11 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   </div>
 
                   {/* Gateway Op 3 Payload Inspector */}
-                  <div className="pt-2 border-t border-slate-200 dark:border-zinc-800">
+                  <div className="pt-2 border-t border-slate-900/10 dark:border-white/10">
                     <button
                       type="button"
                       onClick={() => setShowGatewayPacket((s) => !s)}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]"
                     >
                       {showGatewayPacket ? (
                         <ChevronDown className="w-3.5 h-3.5" />
@@ -4041,7 +4264,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       <span>Inspect Gateway Op 3 Payload</span>
                     </button>
                     {showGatewayPacket && (
-                      <pre className="mt-3 p-3.5 text-[11.5px] font-mono text-slate-800 dark:text-zinc-200 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg overflow-x-auto leading-relaxed">
+                      <pre className="mt-3 p-3.5 text-[11.5px] font-mono text-[#1F1F1F] dark:text-[#E8EAED] bg-[#E9EEF6]/60 dark:bg-[#202124] border border-slate-900/10 dark:border-white/10 rounded-2xl overflow-x-auto leading-relaxed">
                         <code>{op3PacketJson}</code>
                       </pre>
                     )}
@@ -4057,10 +4280,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
         </div>
       </main>
 
-      <footer className="border-t border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
-        <div className="max-w-[1160px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-zinc-400">
+      <footer className="border-t border-slate-900/10 dark:border-white/10 bg-[#F8FAFD] dark:bg-[#242528]">
+        <div className="max-w-[1160px] mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[#5F6368] dark:text-[#9AA0A6]">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#137333] dark:text-[#81C995] shrink-0" />
             <span>
               Represence v{extensionVersion} · GNU AGPLv3 · Client-side with zero telemetry
             </span>
@@ -4069,14 +4292,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
             <button
               type="button"
               onClick={() => openLegalModal('tos')}
-              className="hover:text-slate-900 dark:hover:text-zinc-100 underline underline-offset-4 decoration-slate-300 dark:decoration-zinc-700"
+              className="hover:text-[#1A73E8] dark:hover:text-[#8AB4F8] underline underline-offset-4 decoration-slate-900/20 dark:decoration-white/20"
             >
               Terms of Service
             </button>
             <button
               type="button"
               onClick={() => openLegalModal('privacy')}
-              className="hover:text-slate-900 dark:hover:text-zinc-100 underline underline-offset-4 decoration-slate-300 dark:decoration-zinc-700"
+              className="hover:text-[#1A73E8] dark:hover:text-[#8AB4F8] underline underline-offset-4 decoration-slate-900/20 dark:decoration-white/20"
             >
               Privacy Policy
             </button>
@@ -4084,7 +4307,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               href="https://buymeacoffee.com/theoreticallybrychen"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-slate-900 dark:hover:text-zinc-100 underline underline-offset-4 decoration-slate-300 dark:decoration-zinc-700"
+              className="hover:text-[#1A73E8] dark:hover:text-[#8AB4F8] underline underline-offset-4 decoration-slate-900/20 dark:decoration-white/20"
             >
               Support
             </a>
@@ -4102,7 +4325,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14 }}
               onClick={() => setAddSiteModalOpen(false)}
-              className="fixed inset-0 bg-slate-900/40 dark:bg-black/65 backdrop-blur-[1px]"
+              className="fixed inset-0 bg-slate-900/45 dark:bg-black/65 backdrop-blur-[4px]"
             />
             <motion.div
               role="dialog"
@@ -4112,17 +4335,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 6 }}
               transition={{ duration: 0.14 }}
-              className="relative z-10 w-full max-w-lg max-h-[calc(100vh-2rem)] flex flex-col bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 shadow-2xl space-y-4"
+              className="relative z-10 w-full max-w-lg max-h-[calc(100vh-2rem)] flex flex-col bg-[#F8FAFD]/98 dark:bg-[#28292C]/98 backdrop-blur-[18px] border border-slate-900/12 dark:border-white/12 rounded-[24px] p-6 shadow-[0_14px_40px_rgba(15,23,42,0.2)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.56)] space-y-4"
             >
               <div className="flex items-center justify-between shrink-0">
                 <div>
                   <h2
                     id="addSiteModalTitle"
-                    className="text-sm font-semibold text-slate-900 dark:text-zinc-100"
+                    className="text-[15px] font-semibold tracking-[-0.01em] text-[#1F1F1F] dark:text-[#E8EAED]"
                   >
                     Add Site Rule
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
                     Enter a website URL pattern or choose from currently open browser tabs.
                   </p>
                 </div>
@@ -4130,7 +4353,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   type="button"
                   onClick={() => setAddSiteModalOpen(false)}
                   aria-label="Close modal"
-                  className="p-1.5 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800"
+                  className="p-2 text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED] rounded-full hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -4138,7 +4361,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
               <div className="space-y-3.5 overflow-y-auto min-h-0 pr-0.5">
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                     Website URL or Pattern (Optional if choosing tabs)
                   </span>
                   <input
@@ -4159,7 +4382,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                       Add to List
                     </span>
                     <CustomSelect
@@ -4177,7 +4400,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                   {modalSiteTarget === 'allowlist' && (
                     <div className="space-y-1.5">
-                      <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      <span className="block text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                         Home Tab Option
                       </span>
                       <CustomSelect
@@ -4195,15 +4418,15 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   )}
                 </div>
 
-                <div className="pt-2 border-t border-slate-200 dark:border-zinc-800 space-y-2.5">
+                <div className="pt-2 border-t border-slate-900/10 dark:border-white/10 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                       Choose from Open Browser Tabs
                     </span>
                     <button
                       type="button"
                       onClick={() => setOpenTabs([...INITIAL_OPEN_TABS])}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-zinc-200 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full hover:bg-slate-200/75 dark:hover:bg-[#494D51] transition-colors whitespace-nowrap"
                     >
                       <RefreshCw className="w-3 h-3" />
                       <span>Refresh Tabs</span>
@@ -4227,10 +4450,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       return (
                         <label
                           key={tab.id}
-                          className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg border cursor-pointer transition-colors ${
+                          className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl border cursor-pointer transition-colors ${
                             isSelected
-                              ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-500/70'
-                              : 'bg-slate-50 dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 hover:bg-slate-100/70 dark:hover:bg-zinc-900'
+                              ? 'bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/14 border-[#1A73E8] dark:border-[#8AB4F8]'
+                              : 'bg-white dark:bg-[#303134] border-slate-900/10 dark:border-white/10 hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043]'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -4244,42 +4467,42 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               aria-hidden="true"
                               className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                                 isSelected
-                                  ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100 text-white dark:text-zinc-950'
-                                  : 'bg-white dark:bg-zinc-900 border-slate-300 dark:border-zinc-700'
+                                  ? 'bg-[#0B57D0] dark:bg-[#A8C7FA] border-[#0B57D0] dark:border-[#A8C7FA] text-white dark:text-[#062E6F]'
+                                  : 'bg-white dark:bg-[#202124] border-slate-900/20 dark:border-white/25'
                               }`}
                             >
                               {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
                             </span>
-                            <div className="w-6 h-6 rounded-md bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 text-[11px] font-bold flex items-center justify-center shrink-0">
+                            <div className="w-6 h-6 rounded-full bg-[#E9EEF6] dark:bg-[#3C4043] text-[#1F1F1F] dark:text-[#E8EAED] text-[11px] font-bold flex items-center justify-center shrink-0">
                               {(tab.title || 'W')[0].toUpperCase()}
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-xs font-semibold text-slate-900 dark:text-zinc-100 truncate max-w-[210px]">
+                                <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] truncate max-w-[210px]">
                                   {tab.title}
                                 </span>
                                 {tab.isHome && (
-                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 whitespace-nowrap">
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#F1F3F4] dark:bg-[#3C4043] text-[#5F6368] dark:text-[#E8EAED] border border-slate-900/10 dark:border-white/10 whitespace-nowrap">
                                     Home tab
                                   </span>
                                 )}
                                 {isBlocked ? (
-                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900 whitespace-nowrap">
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/10 text-[#D93025] dark:text-[#F28B82] border border-[#D93025]/25 dark:border-[#F28B82]/30 whitespace-nowrap">
                                     Blocked
                                   </span>
                                 ) : isAllowed ? (
-                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 whitespace-nowrap">
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/12 text-[#137333] dark:text-[#81C995] border border-[#137333]/25 dark:border-[#81C995]/30 whitespace-nowrap">
                                     {isHomeExcluded ? 'Whitelisted (No Home)' : 'Whitelisted'}
                                   </span>
                                 ) : null}
                               </div>
-                              <div className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 truncate">
+                              <div className="text-[11px] font-mono text-[#5F6368] dark:text-[#9AA0A6] truncate">
                                 {tab.url}
                               </div>
                             </div>
                           </div>
 
-                          <span className="text-[10.5px] font-mono text-slate-600 dark:text-zinc-300 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 px-2 py-0.5 rounded shrink-0 max-w-[140px] truncate">
+                          <span className="text-[10.5px] font-mono text-[#5F6368] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#202124] border border-slate-900/10 dark:border-white/10 px-2.5 py-0.5 rounded-full shrink-0 max-w-[140px] truncate">
                             {derivedPattern}
                           </span>
                         </label>
@@ -4293,7 +4516,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                 <button
                   type="button"
                   onClick={() => setAddSiteModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-slate-100 dark:bg-zinc-800 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors"
+                  className="px-4 py-2 text-xs font-medium text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] rounded-full hover:bg-slate-200/75 dark:hover:bg-[#494D51] transition-colors"
                 >
                   Cancel
                 </button>
@@ -4301,7 +4524,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   type="button"
                   disabled={!modalSiteUrl.trim() && selectedModalTabIds.length === 0}
                   onClick={handleModalAddSite}
-                  className="px-4 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="px-4 py-2 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] transition-colors disabled:opacity-45 disabled:cursor-not-allowed shadow-xs"
                 >
                   {selectedModalTabIds.length > 0 && !modalSiteUrl.trim()
                     ? `Add ${selectedModalTabIds.length} Selected`
@@ -4325,7 +4548,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14 }}
               onClick={() => setLegalModalOpen(false)}
-              className="fixed inset-0 bg-slate-900/45 dark:bg-black/70 backdrop-blur-[1px]"
+              className="fixed inset-0 bg-slate-900/45 dark:bg-black/65 backdrop-blur-[4px]"
             />
             <motion.div
               role="dialog"
@@ -4335,17 +4558,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 6 }}
               transition={{ duration: 0.14 }}
-              className="relative z-10 w-full max-w-2xl max-h-[calc(100vh-2rem)] flex flex-col bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 shadow-2xl space-y-4"
+              className="relative z-10 w-full max-w-2xl max-h-[calc(100vh-2rem)] flex flex-col bg-[#F8FAFD]/98 dark:bg-[#28292C]/98 backdrop-blur-[18px] border border-slate-900/12 dark:border-white/12 rounded-[24px] p-6 shadow-[0_14px_40px_rgba(15,23,42,0.2)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.56)] space-y-4"
             >
               <div className="flex items-start justify-between gap-4 shrink-0">
                 <div>
                   <h2
                     id="legalModalTitle"
-                    className="text-sm font-semibold text-slate-900 dark:text-zinc-100"
+                    className="text-[15px] font-semibold tracking-[-0.01em] text-[#1F1F1F] dark:text-[#E8EAED]"
                   >
                     Represence Terms of Service &amp; Privacy Policy
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
                     {legalConsentAccepted
                       ? 'Represence runs strictly locally inside your browser under GNU AGPLv3.'
                       : 'Please review and agree before enabling site detection or Discord Rich Presence.'}
@@ -4355,14 +4578,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   type="button"
                   onClick={() => setLegalModalOpen(false)}
                   aria-label="Close legal dialog"
-                  className="p-1.5 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800"
+                  className="p-2 text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED] rounded-full hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div
-                className="inline-flex items-center gap-1 p-1 bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-lg self-start shrink-0"
+                className="inline-flex items-center gap-1 p-1 bg-[#E9EEF6] dark:bg-[#202124] border border-slate-900/10 dark:border-white/10 rounded-full self-start shrink-0"
                 role="tablist"
                 aria-label="Legal Documents"
               >
@@ -4371,10 +4594,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   role="tab"
                   aria-selected={legalModalTab === 'tos'}
                   onClick={() => setLegalModalTab('tos')}
-                  className={`px-3 py-1.5 text-xs rounded-md transition-colors ${
+                  className={`px-3.5 py-1.5 text-xs rounded-full transition-colors ${
                     legalModalTab === 'tos'
-                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
-                      : 'text-slate-600 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100'
+                      ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                      : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                   }`}
                 >
                   Terms of Service
@@ -4384,17 +4607,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   role="tab"
                   aria-selected={legalModalTab === 'privacy'}
                   onClick={() => setLegalModalTab('privacy')}
-                  className={`px-3 py-1.5 text-xs rounded-md transition-colors ${
+                  className={`px-3.5 py-1.5 text-xs rounded-full transition-colors ${
                     legalModalTab === 'privacy'
-                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 font-semibold shadow-sm'
-                      : 'text-slate-600 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100'
+                      ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                      : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                   }`}
                 >
                   Privacy Policy
                 </button>
               </div>
 
-              <div className="overflow-y-auto min-h-0 flex-1 pr-1 space-y-3 text-xs leading-relaxed text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 rounded-lg p-4 bg-slate-50/70 dark:bg-zinc-950/60">
+              <div className="overflow-y-auto min-h-0 flex-1 pr-1 space-y-3 text-xs leading-relaxed text-[#5F6368] dark:text-[#E8EAED]/85 border border-slate-900/10 dark:border-white/10 rounded-2xl p-4 bg-white dark:bg-[#202124]">
                 {legalModalTab === 'tos' ? (
                   <>
                     <div className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
@@ -4498,7 +4721,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
               {!legalConsentAccepted ? (
                 <div className="space-y-3 shrink-0">
-                  <label className="flex items-center gap-2.5 text-xs font-medium text-slate-800 dark:text-zinc-200 cursor-pointer select-none">
+                  <label className="flex items-center gap-2.5 text-xs font-medium text-[#1F1F1F] dark:text-[#E8EAED] cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={legalModalCheckbox}
@@ -4509,8 +4732,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       aria-hidden="true"
                       className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                         legalModalCheckbox
-                          ? 'bg-zinc-900 dark:bg-zinc-100 border-zinc-900 dark:border-zinc-100 text-white dark:text-zinc-950'
-                          : 'bg-white dark:bg-zinc-950 border-slate-300 dark:border-zinc-700'
+                          ? 'bg-[#0B57D0] dark:bg-[#A8C7FA] border-[#0B57D0] dark:border-[#A8C7FA] text-white dark:text-[#062E6F]'
+                          : 'bg-white dark:bg-[#202124] border-slate-900/20 dark:border-white/25'
                       }`}
                     >
                       {legalModalCheckbox && <Check className="w-3 h-3 stroke-[2.5]" />}
@@ -4524,7 +4747,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     <button
                       type="button"
                       onClick={() => setLegalModalOpen(false)}
-                      className="px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-slate-100 dark:bg-zinc-800 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-700 transition-colors"
+                      className="px-4 py-2 text-xs font-medium text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] rounded-full hover:bg-slate-200/75 dark:hover:bg-[#494D51] transition-colors"
                     >
                       Decline (Keep Disabled)
                     </button>
@@ -4536,7 +4759,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         setPopupConsentChecked(false);
                         setLegalModalOpen(false);
                       }}
-                      className="px-4 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                      className="px-4 py-2 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] transition-colors disabled:opacity-45 disabled:cursor-not-allowed shadow-xs"
                     >
                       Accept &amp; Continue
                     </button>
@@ -4544,7 +4767,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                 </div>
               ) : (
                 <div className="flex items-center justify-between gap-3 shrink-0">
-                  <span className="text-xs text-slate-500 dark:text-zinc-400">
+                  <span className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
                     Consent accepted
                   </span>
                   <div className="flex items-center gap-2">
@@ -4555,14 +4778,14 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         setLegalModalCheckbox(false);
                         setPopupConsentChecked(false);
                       }}
-                      className="px-3.5 py-2 text-xs font-medium text-red-600 dark:text-red-400 bg-white dark:bg-zinc-950 border border-red-200 dark:border-red-900/60 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                      className="px-4 py-2 text-xs font-medium text-[#D93025] dark:text-[#F28B82] bg-white dark:bg-[#303134] border border-[#D93025]/30 dark:border-[#F28B82]/35 rounded-full hover:bg-rose-500/10 transition-colors"
                     >
                       Revoke Consent
                     </button>
                     <button
                       type="button"
                       onClick={() => setLegalModalOpen(false)}
-                      className="px-4 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+                      className="px-4 py-2 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] transition-colors shadow-xs"
                     >
                       Close
                     </button>
@@ -4583,7 +4806,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               exit={{ opacity: 0 }}
               transition={{ duration: 0.14 }}
               onClick={() => setChangelogModalOpen(false)}
-              className="fixed inset-0 bg-slate-900/45 dark:bg-black/70 backdrop-blur-[1px]"
+              className="fixed inset-0 bg-slate-900/45 dark:bg-black/65 backdrop-blur-[4px]"
             />
             <motion.div
               role="dialog"
@@ -4593,17 +4816,17 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 6 }}
               transition={{ duration: 0.14 }}
-              className="relative z-10 w-full max-w-2xl max-h-[calc(100vh-2rem)] flex flex-col bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 shadow-2xl space-y-4"
+              className="relative z-10 w-full max-w-2xl max-h-[calc(100vh-2rem)] flex flex-col bg-[#F8FAFD]/98 dark:bg-[#28292C]/98 backdrop-blur-[18px] border border-slate-900/12 dark:border-white/12 rounded-[24px] p-6 shadow-[0_14px_40px_rgba(15,23,42,0.2)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.56)] space-y-4"
             >
               <div className="flex items-start justify-between gap-4 shrink-0">
                 <div>
                   <h2
                     id="workbenchChangelogTitle"
-                    className="text-sm font-semibold text-slate-900 dark:text-zinc-100"
+                    className="text-[15px] font-semibold tracking-[-0.01em] text-[#1F1F1F] dark:text-[#E8EAED]"
                   >
                     Represence Release Changelog
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
                     Full history of extension updates and improvements.
                   </p>
                 </div>
@@ -4611,7 +4834,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   type="button"
                   onClick={() => setChangelogModalOpen(false)}
                   aria-label="Close changelog dialog"
-                  className="p-1.5 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800"
+                  className="p-2 text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED] rounded-full hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -4621,30 +4844,30 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                 {changelogReleases.map((release, idx) => (
                   <div
                     key={release.version}
-                    className={`rounded-lg border p-4 space-y-2.5 ${
+                    className={`rounded-2xl border p-4 space-y-2.5 ${
                       idx === 0
-                        ? 'border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20'
-                        : 'border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/60'
+                        ? 'border-[#1A73E8]/30 dark:border-[#8AB4F8]/35 bg-[#1A73E8]/6 dark:bg-[#8AB4F8]/10'
+                        : 'border-slate-900/10 dark:border-white/10 bg-white dark:bg-[#303134]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-mono font-semibold text-slate-900 dark:text-zinc-100">
+                        <span className="text-xs font-mono font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                           v{release.version}
                         </span>
                         {idx === 0 && (
-                          <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                          <span className="text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full bg-[#1A73E8]/14 dark:bg-[#8AB4F8]/18 text-[#1A73E8] dark:text-[#8AB4F8] border border-[#1A73E8]/25 dark:border-[#8AB4F8]/30">
                             Latest
                           </span>
                         )}
                         {release.title && (
-                          <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
+                          <span className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                             {release.title}
                           </span>
                         )}
                       </div>
                       {release.date && (
-                        <span className="text-[11px] font-mono text-slate-500 dark:text-zinc-400">
+                        <span className="text-[11px] font-mono text-[#5F6368] dark:text-[#9AA0A6]">
                           {release.date}
                         </span>
                       )}
@@ -4652,10 +4875,10 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
 
                     {release.sections.map((sec) => (
                       <div key={`${release.version}-${sec.heading}`} className="space-y-1">
-                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#5F6368] dark:text-[#9AA0A6]">
                           {sec.heading}
                         </div>
-                        <ul className="list-disc pl-4 space-y-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+                        <ul className="list-disc pl-4 space-y-1 text-xs leading-relaxed text-[#5F6368] dark:text-[#E8EAED]/85">
                           {sec.items.map((item, itemIdx) => (
                             <li key={itemIdx}>{item}</li>
                           ))}
@@ -4670,7 +4893,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                 <button
                   type="button"
                   onClick={() => setChangelogModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+                  className="px-4 py-2 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0947AD] dark:hover:bg-[#BED7FB] transition-colors shadow-xs"
                 >
                   Close
                 </button>

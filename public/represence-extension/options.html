@@ -199,6 +199,75 @@
                 </label>
               </div>
 
+              <div class="sub-divider">
+                <div class="sub-title">Watch Together Link</div>
+                <p class="toggle-desc" style="margin: 3px 0 12px;">
+                  Bring Discord visitors directly to what you are watching when they click the action button, media title, or cover artwork.
+                </p>
+
+                <div class="toggles-stack" style="border-top: none; padding-top: 0;">
+                  <label class="toggle-row">
+                    <div>
+                      <div class="toggle-title">Enable Watch Together link</div>
+                      <div class="toggle-desc">Uses your active playback URL automatically (such as YouTube videos) unless a custom room link is set below.</div>
+                    </div>
+                    <input id="studioWatchLinkEnabled" type="checkbox" class="switch-input" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+
+                <div class="form-grid two-col" style="margin-top: 14px;">
+                  <div class="field">
+                    <label for="studioWatchButtonLabel">Button Label</label>
+                    <input
+                      id="studioWatchButtonLabel"
+                      type="text"
+                      class="input"
+                      maxlength="32"
+                      placeholder="Watch Together"
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="studioWatchLinkUrl">Watch Together Room URL (Optional)</label>
+                    <input
+                      id="studioWatchLinkUrl"
+                      type="url"
+                      class="input mono"
+                      placeholder="Blank = active tab URL (e.g. youtube.com/watch?v=...)"
+                    />
+                  </div>
+                </div>
+
+                <div class="toggles-stack" style="margin-top: 14px;">
+                  <label class="toggle-row">
+                    <div>
+                      <div class="toggle-title">Show Watch button on presence</div>
+                      <div class="toggle-desc">Display a clickable Watch button underneath your Discord activity.</div>
+                    </div>
+                    <input id="studioShowWatchButton" type="checkbox" class="switch-input" />
+                    <span class="switch-track"></span>
+                  </label>
+
+                  <label class="toggle-row">
+                    <div>
+                      <div class="toggle-title">Make media title clickable</div>
+                      <div class="toggle-desc">Clicking Line 1 (media title) opens what you are watching.</div>
+                    </div>
+                    <input id="studioLinkMediaTitle" type="checkbox" class="switch-input" />
+                    <span class="switch-track"></span>
+                  </label>
+
+                  <label class="toggle-row">
+                    <div>
+                      <div class="toggle-title">Make cover artwork clickable</div>
+                      <div class="toggle-desc">Clicking the cover artwork opens what you are watching.</div>
+                    </div>
+                    <input id="studioLinkCoverImage" type="checkbox" class="switch-input" />
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+              </div>
+
               <div class="actions-bar">
                 <button id="saveAutoSettingsBtn" class="btn-primary" type="button">Save Changes</button>
                 <span id="autoSaveMsg" class="feedback-msg"></span>
@@ -525,6 +594,35 @@
 
               <div class="form-grid two-col" style="margin-top: 14px;">
                 <div class="field">
+                  <label for="connAutoActivityName">Activity Name Override</label>
+                  <input
+                    id="connAutoActivityName"
+                    type="text"
+                    class="input"
+                    placeholder="Auto-detect site name (or leave blank)"
+                  />
+                </div>
+                <div class="field">
+                  <label for="connAutoActivityPlatform">Activity Platform Badge</label>
+                  <select id="connAutoActivityPlatform" class="input">
+                    <option value="">None (Default)</option>
+                    <option value="ps5">PlayStation 5</option>
+                    <option value="ps4">PlayStation 4</option>
+                    <option value="xbox">Xbox</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 14px;">
+                <div class="field">
+                  <label for="connAutoActivityType">Auto Activity Type</label>
+                  <select id="connAutoActivityType" class="input">
+                    <option value="auto">Auto (Detect Video / Audio)</option>
+                    <option value="watching">Always Watching</option>
+                    <option value="listening">Always Listening to</option>
+                  </select>
+                </div>
+                <div class="field">
                   <label for="connPausedTsMode">When Video Is Paused</label>
                   <select id="connPausedTsMode" class="input">
                     <option value="hide">Hide timestamps completely</option>
@@ -532,6 +630,9 @@
                     <option value="discord">Show Discord timestamp</option>
                   </select>
                 </div>
+              </div>
+
+              <div class="form-grid two-col" style="margin-top: 14px;">
                 <div class="field">
                   <label for="connAniListLang">AniList Title Language (Anime)</label>
                   <select id="connAniListLang" class="input">
@@ -540,17 +641,16 @@
                     <option value="native">Native (Japanese)</option>
                   </select>
                 </div>
-              </div>
-
-              <div class="field" style="margin-top: 14px;">
-                <label for="connIconThemeSelect">Extension Icon Color (Toolbar &amp; Active Tab)</label>
-                <select id="connIconThemeSelect" class="input">
-                  <option value="auto">Auto-contrast (Adapts to Light / Dark &amp; Custom Chrome Colors)</option>
-                  <option value="dark">Dark Logo + Light Halo (Best for White / Light Chrome)</option>
-                  <option value="light">Light Logo + Dark Halo (Best for Dark / Colored Chrome)</option>
-                  <option value="badge">High-Contrast Badge (Solid Tile for Any Wallpaper)</option>
-                </select>
-                <p class="toggle-desc" style="margin-top: 4px;">Automatically adapts for visibility across Light, Dark, and custom Chrome toolbar/tab themes.</p>
+                <div class="field">
+                  <label for="connIconThemeSelect">Extension Icon Color (Toolbar &amp; Active Tab)</label>
+                  <select id="connIconThemeSelect" class="input">
+                    <option value="auto">Auto-contrast (Adapts to Light / Dark &amp; Custom Chrome Colors)</option>
+                    <option value="dark">Dark Logo + Light Halo (Best for White / Light Chrome)</option>
+                    <option value="light">Light Logo + Dark Halo (Best for Dark / Colored Chrome)</option>
+                    <option value="badge">High-Contrast Badge (Solid Tile for Any Wallpaper)</option>
+                  </select>
+                  <p class="toggle-desc" style="margin-top: 4px;">Automatically adapts for visibility across Light, Dark, and custom Chrome toolbar/tab themes.</p>
+                </div>
               </div>
 
               <div class="toggles-stack" style="margin-top: 18px;">
@@ -700,7 +800,7 @@
                   <h2>Updates &amp; Maintenance</h2>
                   <p>Link your unpacked extension folder once for automatic in-place updates (no signing or manual downloads required), jump to any version, or reload the extension.</p>
                 </div>
-                <span id="extVersionBadge" class="domain-badge idle mono">v1.0.6</span>
+                <span id="extVersionBadge" class="domain-badge idle mono">v1.0.7</span>
               </div>
 
               <div class="folder-sync-row" style="margin-top: 14px;">
@@ -1022,7 +1122,7 @@
         <div>
           <div class="changelog-head-title-row">
             <h3 id="changelogModalTitle">Release Changelog</h3>
-            <span id="changelogModalVersionBadge" class="domain-badge allow mono">v1.0.6</span>
+            <span id="changelogModalVersionBadge" class="domain-badge allow mono">v1.0.7</span>
           </div>
           <p id="changelogModalSubtitle">What changed in Represence updates.</p>
         </div>

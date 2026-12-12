@@ -2,6 +2,27 @@
   "app": "Represence",
   "releases": [
     {
+      "version": "1.0.7",
+      "date": "2026-12-11",
+      "title": "Material You UI Revamp, Inline Site Controls & Clean Presets",
+      "sections": [
+        {
+          "heading": "Added",
+          "items": [
+            "Material You Spatial UI Revamp: Redesigned extension Settings, Popup, and the companion Web Workbench with frosted topbars, tonal grouped surfaces, custom non-native dropdowns, and adaptive Light/Dark/System theming.",
+            "Inline Site Rule Switching & Editing: Turned each Whitelist/Blocklist badge into a pressable pill with icons (Represence logo for Whitelist, block icon for Blocklist) to switch lists directly, plus a hover-revealed Edit icon beside Remove for in-place address editing with no popups."
+          ]
+        },
+        {
+          "heading": "Changed & Fixed",
+          "items": [
+            "Empty Default Saved Presets: Removed all built-in sample Custom Presence presets so Saved Presets starts clean while preserving any presets you create yourself.",
+            "Topbar & Studio Polish: Made the top-left header logo non-interactive with no hover background and aligned Studio/Settings controls and bidirectional state synchronization."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.0.6",
       "date": "2026-12-09",
       "title": "Blank Activity Name Fix & Unified Update Upload",
@@ -9,7 +30,8 @@
         {
           "heading": "Added",
           "items": [
-            "Unified Update Upload (.zip & Folder): Combined folder and .zip archive imports into a single Upload Update (.zip / Folder) button with click selection and drag-and-drop auto-detection in extension Settings and the web Export Drawer."
+            "Unified Update Upload (.zip & Folder): Combined folder and .zip archive imports into a single Upload Update (.zip / Folder) button with click selection and drag-and-drop auto-detection in extension Settings and the web Export Drawer.",
+            "Support & Funding Links: Added Buy Me a Coffee support links inside both the extension Popup and Settings pages."
           ]
         },
         {

@@ -258,23 +258,23 @@ export default function ExportDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 bg-slate-900/35 dark:bg-black/60 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-900/40 dark:bg-black/65 backdrop-blur-sm"
           />
 
           <motion.aside
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-3xl bg-white dark:bg-zinc-900 border-l border-slate-200 dark:border-zinc-800 h-full flex flex-col shadow-xl"
+            transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
+            className="relative z-10 w-full max-w-3xl bg-white dark:bg-[#202124] border-l border-[rgba(15,23,42,0.11)] dark:border-white/12 h-full flex flex-col shadow-[0_14px_40px_rgba(0,0,0,0.45)]"
             aria-label="Export Chrome Extension"
           >
-            <div className="px-6 py-4 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-4">
+            <div className="px-6 py-4 bg-[#F8FAFD]/92 dark:bg-[#242528]/92 backdrop-blur-[18px] border-b border-[rgba(15,23,42,0.11)] dark:border-white/12 flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-zinc-100">
+                <h2 className="text-base font-semibold tracking-tight text-[#1F1F1F] dark:text-[#E8EAED]">
                   Install &amp; Update Extension
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
                   Sync updates directly into your local extension folder or download the release package.
                 </p>
               </div>
@@ -290,7 +290,7 @@ export default function ExportDrawer({
                       ? 'Download unpacked Represence extension bundle'
                       : 'Agree to the Terms of Service & Privacy Policy below first'
                   }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0842A0] dark:hover:bg-[#D3E3FD] disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{downloadingZip ? 'Packaging...' : 'Download .zip'}</span>
@@ -299,37 +299,39 @@ export default function ExportDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label="Close drawer"
-                  className="p-2 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                  className="p-2 text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED] rounded-full hover:bg-[#E8EAED] dark:hover:bg-white/10 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="px-6 pt-3 pb-2 border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950/60 flex items-center gap-2">
-              {[
-                { id: 'install', label: 'Install & Update' },
-                { id: 'files', label: 'Extension Files' },
-                { id: 'icons', label: 'Icon Exporter' },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setSection(tab.id as 'install' | 'files' | 'icons')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                    section === tab.id
-                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 border border-slate-200 dark:border-zinc-700'
-                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+            <div className="px-6 pt-3 pb-2.5 border-b border-[rgba(15,23,42,0.11)] dark:border-white/12 bg-[#F8FAFD] dark:bg-[#242528] flex items-center">
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-[rgba(15,23,42,0.11)] dark:border-white/12">
+                {[
+                  { id: 'install', label: 'Install & Update' },
+                  { id: 'files', label: 'Extension Files' },
+                  { id: 'icons', label: 'Icon Exporter' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSection(tab.id as 'install' | 'files' | 'icons')}
+                    className={`px-3.5 py-1.5 text-xs rounded-full transition-colors whitespace-nowrap ${
+                      section === tab.id
+                        ? 'bg-white dark:bg-[#3C4043] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                        : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="px-6 py-3 border-b border-slate-200 dark:border-zinc-800 bg-slate-50/80 dark:bg-zinc-950/80 space-y-3">
+            <div className="px-6 py-3 border-b border-[rgba(15,23,42,0.11)] dark:border-white/12 bg-[#E9EEF6]/65 dark:bg-[#28292C] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2.5 text-xs font-medium text-slate-800 dark:text-zinc-200 cursor-pointer select-none">
+                <label className="flex items-center gap-2.5 text-xs font-medium text-[#1F1F1F] dark:text-[#E8EAED] cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={legalAgreed}
@@ -339,7 +341,7 @@ export default function ExportDrawer({
                         setSyncError('');
                       }
                     }}
-                    className="w-4 h-4 rounded border-slate-300 dark:border-zinc-600 accent-zinc-900 dark:accent-zinc-100 cursor-pointer"
+                    className="w-4 h-4 rounded border-[rgba(15,23,42,0.22)] dark:border-white/25 accent-[#0B57D0] dark:accent-[#A8C7FA] cursor-pointer"
                   />
                   <span>
                     I have read and agree to the Represence{' '}
@@ -349,7 +351,7 @@ export default function ExportDrawer({
                         setLegalDocTab('tos');
                         setLegalDocOpen(true);
                       }}
-                      className="underline font-semibold text-indigo-600 dark:text-indigo-400"
+                      className="underline font-semibold text-[#1A73E8] dark:text-[#8AB4F8]"
                     >
                       Terms of Service
                     </button>{' '}
@@ -360,7 +362,7 @@ export default function ExportDrawer({
                         setLegalDocTab('privacy');
                         setLegalDocOpen(true);
                       }}
-                      className="underline font-semibold text-indigo-600 dark:text-indigo-400"
+                      className="underline font-semibold text-[#1A73E8] dark:text-[#8AB4F8]"
                     >
                       Privacy Policy
                     </button>
@@ -371,22 +373,22 @@ export default function ExportDrawer({
                 <button
                   type="button"
                   onClick={() => setLegalDocOpen((prev) => !prev)}
-                  className="text-xs font-medium text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 underline"
+                  className="text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED] underline"
                 >
                   {legalDocOpen ? 'Hide Terms & Privacy' : 'Read Terms & Privacy'}
                 </button>
               </div>
 
               {legalDocOpen && (
-                <div className="border border-slate-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-900 p-3.5 space-y-2.5 text-xs text-slate-600 dark:text-zinc-300">
-                  <div className="flex items-center gap-1.5 border-b border-slate-200 dark:border-zinc-800 pb-2">
+                <div className="border border-[rgba(15,23,42,0.11)] dark:border-white/12 rounded-2xl bg-white dark:bg-[#303134] p-4 space-y-2.5 text-xs text-[#444746] dark:text-[#C4C7C5]">
+                  <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-[rgba(15,23,42,0.11)] dark:border-white/12">
                     <button
                       type="button"
                       onClick={() => setLegalDocTab('tos')}
-                      className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                         legalDocTab === 'tos'
-                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950'
-                          : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                          ? 'bg-white dark:bg-[#3C4043] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
+                          : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                       }`}
                     >
                       Terms of Service
@@ -394,10 +396,10 @@ export default function ExportDrawer({
                     <button
                       type="button"
                       onClick={() => setLegalDocTab('privacy')}
-                      className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                         legalDocTab === 'privacy'
-                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950'
-                          : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                          ? 'bg-white dark:bg-[#3C4043] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
+                          : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                       }`}
                     >
                       Privacy Policy
@@ -406,7 +408,7 @@ export default function ExportDrawer({
 
                   {legalDocTab === 'tos' ? (
                     <div className="space-y-1.5 leading-relaxed max-h-40 overflow-y-auto pr-1">
-                      <p className="font-semibold text-slate-900 dark:text-zinc-100">
+                      <p className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                         GNU AGPLv3 Open-Source Software · Provided &ldquo;AS IS&rdquo;
                       </p>
                       <p>
@@ -414,7 +416,7 @@ export default function ExportDrawer({
                       </p>
                       <p>
                         Do not distribute modified copies without honoring GNU AGPLv3 source-disclosure terms. Questions:{' '}
-                        <a href="mailto:contact.brcsh@gmail.com" className="underline text-indigo-600 dark:text-indigo-400">
+                        <a href="mailto:contact.brcsh@gmail.com" className="underline text-[#1A73E8] dark:text-[#8AB4F8]">
                           contact.brcsh@gmail.com
                         </a>
                         .
@@ -422,7 +424,7 @@ export default function ExportDrawer({
                     </div>
                   ) : (
                     <div className="space-y-1.5 leading-relaxed max-h-40 overflow-y-auto pr-1">
-                      <p className="font-semibold text-slate-900 dark:text-zinc-100">
+                      <p className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                         Zero Telemetry · Local 256-bit AES-GCM Encryption
                       </p>
                       <p>
@@ -430,7 +432,7 @@ export default function ExportDrawer({
                       </p>
                       <p>
                         Direct browser requests go only to Discord Gateway/API (strip-cleaned Watch URLs), AniList GraphQL (anime artwork lookup), and GitHub Releases (updates). Contact:{' '}
-                        <a href="mailto:contact.brcsh@gmail.com" className="underline text-indigo-600 dark:text-indigo-400">
+                        <a href="mailto:contact.brcsh@gmail.com" className="underline text-[#1A73E8] dark:text-[#8AB4F8]">
                           contact.brcsh@gmail.com
                         </a>
                         .
@@ -441,7 +443,7 @@ export default function ExportDrawer({
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
               {section === 'install' && (
                 <div className="space-y-5">
                   <div
@@ -457,20 +459,20 @@ export default function ExportDrawer({
                       }
                     }}
                     onDrop={handleUnifiedDrop}
-                    className={`border rounded-xl p-5 bg-slate-50 dark:bg-zinc-950/60 space-y-3 transition-colors ${
+                    className={`border rounded-[22px] p-5 bg-[#E9EEF6] dark:bg-[#28292C] space-y-3 transition-colors ${
                       dropActive
-                        ? 'border-indigo-500 ring-2 ring-indigo-500/20'
-                        : 'border-slate-200 dark:border-zinc-800'
+                        ? 'border-[#1A73E8] dark:border-[#8AB4F8] ring-2 ring-[#1A73E8]/25'
+                        : 'border-[rgba(15,23,42,0.11)] dark:border-white/12'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                        <h3 className="text-sm font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                           Direct Folder Sync
                         </h3>
-                        <p className="text-xs text-slate-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                        <p className="text-xs text-[#444746] dark:text-[#C4C7C5] mt-0.5 leading-relaxed">
                           Select your unpacked{' '}
-                          <code className="font-mono bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 px-1 py-0.5 rounded">
+                          <code className="font-mono bg-white dark:bg-[#303134] border border-[rgba(15,23,42,0.11)] dark:border-white/12 px-1.5 py-0.5 rounded-md">
                             represence-extension
                           </code>{' '}
                           folder once. Updates overwrite extension files in-place while preserving your encrypted token and settings.
@@ -490,7 +492,7 @@ export default function ExportDrawer({
                                 ? 'Sync bundle to your local folder'
                                 : 'Agree to the Terms of Service & Privacy Policy above first'
                             }
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white dark:text-zinc-950 bg-zinc-900 dark:bg-zinc-100 rounded-lg hover:bg-zinc-800 dark:hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white dark:text-[#062E6F] bg-[#0B57D0] dark:bg-[#A8C7FA] rounded-full hover:bg-[#0842A0] dark:hover:bg-[#D3E3FD] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                           >
                             {syncing ? (
                               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -512,7 +514,7 @@ export default function ExportDrawer({
                                 type="button"
                                 onClick={() => handleSyncToFolder(true)}
                                 disabled={syncing || !legalAgreed}
-                                className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="px-3.5 py-2 text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] bg-white dark:bg-[#3C4043] border border-[rgba(15,23,42,0.11)] dark:border-white/12 rounded-full hover:bg-[#E8EAED] dark:hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                               >
                                 Change Folder
                               </button>
@@ -520,7 +522,7 @@ export default function ExportDrawer({
                                 type="button"
                                 onClick={handleUnlinkFolder}
                                 disabled={syncing}
-                                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 bg-white dark:bg-zinc-900 border border-red-200 dark:border-red-900/70 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="inline-flex items-center gap-1 px-3.5 py-2 text-xs font-semibold text-[#D93025] dark:text-[#F28B82] bg-white dark:bg-[#303134] border border-[rgba(217,48,37,0.28)] dark:border-[rgba(242,139,130,0.35)] rounded-full hover:bg-[rgba(217,48,37,0.08)] dark:hover:bg-[rgba(242,139,130,0.14)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                               >
                                 <Unlink className="w-3.5 h-3.5" />
                                 <span>Unlink</span>
@@ -540,7 +542,7 @@ export default function ExportDrawer({
                                   ? 'Upload a .zip archive or unpacked folder (click to choose, or drop either here)'
                                   : 'Agree to the Terms of Service & Privacy Policy above first'
                               }
-                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] bg-white dark:bg-[#3C4043] border border-[rgba(15,23,42,0.11)] dark:border-white/12 rounded-full hover:bg-[#E8EAED] dark:hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                             >
                               <Upload className="w-3.5 h-3.5" />
                               <span>Upload Update (.zip / Folder)</span>
@@ -549,7 +551,7 @@ export default function ExportDrawer({
                             {uploadMenuOpen && (
                               <div
                                 role="menu"
-                                className="absolute left-0 top-[calc(100%+6px)] z-30 w-60 p-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 shadow-xl space-y-0.5"
+                                className="absolute left-0 top-[calc(100%+6px)] z-30 w-64 p-1.5 rounded-2xl bg-[#F8FAFD]/98 dark:bg-[#28292C]/98 backdrop-blur-[18px] border border-[rgba(15,23,42,0.11)] dark:border-white/12 shadow-[0_14px_40px_rgba(0,0,0,0.35)] space-y-0.5"
                               >
                                 <button
                                   type="button"
@@ -558,12 +560,12 @@ export default function ExportDrawer({
                                     setUploadMenuOpen(false);
                                     uploadZipInputRef.current?.click();
                                   }}
-                                  className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#E8EAED] dark:hover:bg-white/10 transition-colors"
                                 >
-                                  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                  <div className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                                     Choose .zip File
                                   </div>
-                                  <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                                  <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
                                     Auto-extracts a packaged .zip release
                                   </div>
                                 </button>
@@ -574,12 +576,12 @@ export default function ExportDrawer({
                                     setUploadMenuOpen(false);
                                     uploadFolderInputRef.current?.click();
                                   }}
-                                  className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors"
+                                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#E8EAED] dark:hover:bg-white/10 transition-colors"
                                 >
-                                  <div className="text-xs font-semibold text-slate-900 dark:text-zinc-100">
+                                  <div className="text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                                     Choose Folder
                                   </div>
-                                  <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                                  <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
                                     Select an unpacked extension directory
                                   </div>
                                 </button>
@@ -604,25 +606,25 @@ export default function ExportDrawer({
                           />
                         </>
                       ) : (
-                        <span className="text-xs text-slate-600 dark:text-zinc-400">
+                        <span className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
                           Direct folder sync requires Chrome or Edge on desktop. Use Download .zip above instead.
                         </span>
                       )}
                     </div>
 
                     {syncMsg && (
-                      <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-lg px-3 py-2">
+                      <div className="text-xs font-medium text-[#137333] dark:text-[#81C995] bg-[rgba(19,115,51,0.1)] dark:bg-[rgba(129,201,149,0.14)] border border-[rgba(19,115,51,0.26)] dark:border-[rgba(129,201,149,0.32)] rounded-2xl px-3.5 py-2.5">
                         {syncMsg}
                       </div>
                     )}
                     {syncError && (
-                      <div className="text-xs font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2 space-y-1.5">
+                      <div className="text-xs font-medium text-[#D93025] dark:text-[#F28B82] bg-[rgba(217,48,37,0.1)] dark:bg-[rgba(242,139,130,0.14)] border border-[rgba(217,48,37,0.28)] dark:border-[rgba(242,139,130,0.35)] rounded-2xl px-3.5 py-2.5 space-y-1.5">
                         <div>{syncError}</div>
                         <a
                           href="?export=1"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-block underline font-semibold text-red-800 dark:text-red-200"
+                          className="inline-block underline font-semibold"
                         >
                           Open updater in a standalone tab
                         </a>
@@ -630,13 +632,13 @@ export default function ExportDrawer({
                     )}
                   </div>
 
-                  <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-3">
+                  <div className="border border-[rgba(15,23,42,0.11)] dark:border-white/12 rounded-[22px] p-5 bg-white dark:bg-[#303134] space-y-3 shadow-xs">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                        <h3 className="text-sm font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                           Automatic Releases &amp; Chrome Web Store
                         </h3>
-                        <p className="text-xs text-slate-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                        <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5 leading-relaxed">
                           Download packaged releases directly from GitHub or use the Chrome Web Store archive for automatic browser updates.
                         </p>
                       </div>
@@ -645,7 +647,7 @@ export default function ExportDrawer({
                           href="https://github.com/TheoreticallyBryChen/Represence---Gemini-Version/releases/latest"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-100 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] border border-[rgba(15,23,42,0.11)] dark:border-white/12 rounded-full hover:bg-[#E8EAED] dark:hover:bg-white/15 transition-colors whitespace-nowrap"
                         >
                           <span>GitHub Releases</span>
                         </a>
@@ -658,7 +660,7 @@ export default function ExportDrawer({
                               ? 'Download Chrome Web Store archive'
                               : 'Agree to the Terms of Service & Privacy Policy above first'
                           }
-                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-zinc-100 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] border border-[rgba(15,23,42,0.11)] dark:border-white/12 rounded-full hover:bg-[#E8EAED] dark:hover:bg-white/15 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
                         >
                           <Package className="w-3.5 h-3.5" />
                           <span>{packagingCws ? 'Packaging...' : 'Download Web Store .zip'}</span>
@@ -667,40 +669,40 @@ export default function ExportDrawer({
                     </div>
                   </div>
 
-                  <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 bg-white dark:bg-zinc-900 space-y-3">
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+                  <div className="border border-[rgba(15,23,42,0.11)] dark:border-white/12 rounded-[22px] p-5 bg-white dark:bg-[#303134] space-y-3 shadow-xs">
+                    <h3 className="text-sm font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
                       First-Time Installation in Chrome
                     </h3>
-                    <ol className="space-y-2 text-sm text-slate-700 dark:text-zinc-300 list-decimal list-inside">
+                    <ol className="space-y-2 text-sm text-[#444746] dark:text-[#C4C7C5] list-decimal list-inside">
                       <li>
-                        Download the <strong className="font-semibold text-slate-900 dark:text-zinc-100">.zip</strong> bundle and extract the{' '}
-                        <code className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">represence-extension</code> folder.
+                        Download the <strong className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">.zip</strong> bundle and extract the{' '}
+                        <code className="font-mono text-xs bg-[#F1F3F4] dark:bg-[#3C4043] px-1.5 py-0.5 rounded-md">represence-extension</code> folder.
                       </li>
                       <li>
                         Open{' '}
-                        <code className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded">chrome://extensions</code> and enable <strong className="font-semibold text-slate-900 dark:text-zinc-100">Developer mode</strong>.
+                        <code className="font-mono text-xs bg-[#F1F3F4] dark:bg-[#3C4043] px-1.5 py-0.5 rounded-md">chrome://extensions</code> and enable <strong className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">Developer mode</strong>.
                       </li>
                       <li>
-                        Click <strong className="font-semibold text-slate-900 dark:text-zinc-100">Load unpacked</strong> and select the extracted folder.
+                        Click <strong className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">Load unpacked</strong> and select the extracted folder.
                       </li>
                     </ol>
                   </div>
 
-                  <div className="border border-slate-200 dark:border-zinc-800 rounded-xl p-5 bg-slate-50 dark:bg-zinc-950/60 space-y-2.5">
-                    <div className="flex items-center gap-2 text-slate-900 dark:text-zinc-100">
-                      <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <div className="border border-[rgba(15,23,42,0.11)] dark:border-white/12 rounded-[22px] p-5 bg-[#E9EEF6] dark:bg-[#28292C] space-y-2.5">
+                    <div className="flex items-center gap-2 text-[#1F1F1F] dark:text-[#E8EAED]">
+                      <Shield className="w-4 h-4 text-[#1A73E8] dark:text-[#8AB4F8]" />
                       <h3 className="text-sm font-semibold">Privacy &amp; Security</h3>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-[#444746] dark:text-[#C4C7C5] leading-relaxed">
                       Credentials are encrypted locally with AES-GCM via the Web Crypto API before storage and transmitted only over direct Discord Gateway v10 WebSockets.
                     </p>
-                    <ul className="space-y-1 text-xs text-slate-600 dark:text-zinc-400 pt-1">
+                    <ul className="space-y-1 text-xs text-[#444746] dark:text-[#C4C7C5] pt-1">
                       <li className="flex items-center gap-2">
-                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-[#137333] dark:text-[#81C995] shrink-0" />
                         <span>Write-only token input with encrypted browser storage</span>
                       </li>
                       <li className="flex items-center gap-2">
-                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <Check className="w-3.5 h-3.5 text-[#137333] dark:text-[#81C995] shrink-0" />
                         <span>Sensitive query parameters stripped from shared watch links</span>
                       </li>
                     </ul>

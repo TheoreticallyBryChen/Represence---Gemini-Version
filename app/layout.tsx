@@ -38,7 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body
-        className="bg-white text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 font-sans antialiased selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-900/50 dark:selection:text-indigo-100"
+        className="bg-white text-[#1F1F1F] dark:bg-[#202124] dark:text-[#E8EAED] font-sans antialiased selection:bg-[#1A73E8]/15 selection:text-[#0B57D0] dark:selection:bg-[#8AB4F8]/25 dark:selection:text-[#E8EAED]"
         suppressHydrationWarning
       >
         {children}
