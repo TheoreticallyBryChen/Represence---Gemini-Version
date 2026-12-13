@@ -340,6 +340,7 @@ body {
 }
 
 .segmented {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
@@ -349,7 +350,46 @@ body {
   border-radius: 9999px;
 }
 
+.popup-mode-slider {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: calc(100% - 8px);
+  border-radius: 9999px;
+  background: var(--bg-page);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width;
+}
+
+:root[data-theme="dark"] .popup-mode-slider {
+  background: var(--bg-subtle);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .popup-mode-slider {
+    background: var(--bg-subtle);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  }
+}
+
+.segmented.has-slider .popup-mode-slider {
+  opacity: 1;
+}
+
+.segmented.slider-animated .popup-mode-slider {
+  transition:
+    transform 260ms cubic-bezier(0.2, 0, 0, 1),
+    width 260ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 160ms ease;
+}
+
 .seg-btn {
+  position: relative;
+  z-index: 1;
   appearance: none;
   border: none;
   background: transparent;
@@ -373,10 +413,22 @@ body {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
 }
 
+.segmented.has-slider .seg-btn.active,
+.segmented.has-slider .seg-btn.active:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
 :root[data-theme="dark"] .seg-btn.active {
   background: var(--bg-subtle);
   color: var(--accent);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme="dark"] .segmented.has-slider .seg-btn.active,
+:root[data-theme="dark"] .segmented.has-slider .seg-btn.active:hover {
+  background: transparent;
+  box-shadow: none;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -384,6 +436,12 @@ body {
     background: var(--bg-subtle);
     color: var(--accent);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  }
+
+  :root:not([data-theme="light"]) .segmented.has-slider .seg-btn.active,
+  :root:not([data-theme="light"]) .segmented.has-slider .seg-btn.active:hover {
+    background: transparent;
+    box-shadow: none;
   }
 }
 

@@ -1,50 +1,59 @@
 # Privacy Policy
 
-**Effective Date:** December 9, 2026
-
-**Represence** is built with a local-first, zero-telemetry architecture. This Privacy Policy explains precisely what data the Represence Chrome Extension and companion web workbench access, how it is stored, and when it leaves your browser.
+**Effective Date:** December 12, 2026  
+**Architecture:** Local-First · Zero Telemetry
 
 ---
 
-## 1. No Developer Servers or Telemetry
+## 1. Scope & Data Controller Notice
 
-- Represence does **not** operate any developer-owned backend, analytics service, crash reporter, ad tracker, or telemetry collector.
-- We never collect, sell, rent, or receive your browsing history, Discord token, Discord profile, or Rich Presence status.
+This Privacy Policy describes how the **Represence** Chrome/Chromium browser extension and its companion web workbench ("**Represence**") access, process, store, and transmit information. Represence is an independent open-source software project maintained at **contact.brcsh@gmail.com** ("**Maintainer**").
 
-## 2. Local Browser Storage & Encryption
+Represence is engineered on a strict **local-first, zero-telemetry** architecture:
 
-All configuration and session data stays on your device inside browser storage:
+- Represence operates **no** developer-owned backend servers, cloud databases, telemetry collectors, analytics services, crash reporters, or advertising trackers.
+- The Maintainer never collects, accesses, receives, logs, rents, or sells your browsing history, media activity, Discord account token, Discord profile, or Rich Presence status.
 
-- **Discord Token Encryption**: When you link your Discord account or save a token manually, Represence generates a local **AES-GCM (256-bit)** encryption key via the Web Crypto API stored in IndexedDB (`represence-keystore`) and saves only the encrypted ciphertext in `chrome.storage.local`.
-- **Write-Only Input & Safe Backups**: Saved tokens are never displayed back in the popup or settings inputs, and the **Export Settings JSON** backup feature strictly excludes your Discord token, encryption keys, and asset caches.
-- **Preferences & Site Rules**: Your appearance theme, custom presence presets, Site Access Rules (Whitelist, Blocklist, Home-page exclusions, and CSS selector overrides), and Watch Together preferences are stored locally in `chrome.storage.local`.
-- **Update Folder Permission**: If you link an unpacked extension directory for silent updates, Chrome stores the `FileSystemDirectoryHandle` locally in IndexedDB so updates write directly to that folder on your disk.
+## 2. Information Processed Locally on Your Device
 
-## 3. Direct Third-Party Network Connections
+All configuration data, rules, and credentials remain strictly inside your browser's local storage:
 
-Represence communicates **only** with the following endpoints directly from your browser when the corresponding feature is enabled:
+- **Authentication Credentials (Encrypted & Write-Only)**: When you link your Discord account or paste a token manually, Represence generates a local **256-bit AES-GCM** cryptographic key via the browser Web Crypto API stored in IndexedDB (`represence-keystore`) and saves only the encrypted ciphertext in `chrome.storage.local`. Saved token inputs remain strictly write-only (never displayed back in UI fields) and are excluded from JSON Settings Backups. Any optional Discord Application ID you configure is stored locally in `chrome.storage.local`.
+- **Active Tab URLs & Media Playback Metadata**: When legal consent is active and a tab matches your **Site Access Rules**, `content.js` reads playback telemetry (`<video>` / `<audio>` timestamps, duration, play/pause status) and page metadata (title, OpenGraph, JSON-LD, MediaSession metadata, or user-defined CSS selectors). Represence never logs or archives your browsing history; extracted metadata exists transiently in memory solely to format your active Rich Presence status.
+- **Preferences, Site Rules & File Handles**: Your theme, activity type formatting, Custom Presence drafts and saved presets, Site Access Rules (Whitelist, Blocklist, Home-page exclusions, custom CSS selectors), and Watch Together preferences are stored locally in `chrome.storage.local`. If you attach a local unpacked directory for updates, Chrome persists your approved `FileSystemDirectoryHandle` locally inside IndexedDB so updates write directly to disk at your instruction.
+- **Companion Web Workbench**: Preview customizations, `.zip` archive generation, and optional local folder sync operate entirely client-side inside your browser without transmitting tokens or site rules to any developer server.
 
-| Service | Endpoint(s) | Data Sent | Purpose |
+## 3. Direct Third-Party Network Transmissions
+
+Represence initiates outbound network connections **only** from your browser directly to the third-party services below when the corresponding feature is enabled. Once transmitted, data is governed by each third-party provider's own privacy policy:
+
+| Service | Endpoint(s) | Data Transmitted | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Discord Gateway & API** | `wss://gateway.discord.gg`, `https://discord.com/api/v9/*` | Encrypted session token (decrypted in memory on send), Rich Presence payload (media title, episode info, playback timestamps, optional Watch Together URL, optional Application ID & cover URL) | Broadcast your active Rich Presence status and optionally proxy external artwork via your configured Discord App ID. Sensitive tracking query parameters are stripped from shared Watch Together URLs. |
-| **AniList GraphQL API** | `https://graphql.anilist.co` | Cleaned anime media title only | Optional fallback cover poster search when **Auto-fetch cover artwork** is enabled on anime content lacking high-resolution artwork. |
-| **GitHub API & Raw Content** | `https://api.github.com`, `https://raw.githubusercontent.com` | Public extension version requests to `TheoreticallyBryChen/Represence---Gemini-Version` | Check for extension updates, list available releases/tags, and fetch updated extension bundle files during user-initiated or linked auto-updates. |
+| **Discord Gateway & REST API** | `wss://gateway.discord.gg`, `https://discord.com/api/v9/*` | Encrypted session token (decrypted transiently in memory upon send), Rich Presence payload (title, episode/state, playback timestamps, optional Watch Together URL, optional Application ID & cover URL) | Authenticate your Discord session, broadcast active Rich Presence status, and optionally proxy external cover artwork through your configured Application ID. Sensitive auth and tracking query parameters (such as `token`, `auth`, `utm_*`, `fbclid`) are stripped from shared Watch Together URLs before transmission. |
+| **AniList GraphQL API** | `https://graphql.anilist.co` | Cleaned anime media title query only | Optional cover artwork and official title lookup when **Auto-fetch cover artwork** or **Auto-fetch official title** is enabled on anime-matching content. |
+| **GitHub API & Raw Content** | `https://api.github.com`, `https://raw.githubusercontent.com` | Public repository version/tag queries and file downloads for `TheoreticallyBryChen/Represence---Gemini-Version` | Check for extension updates, display available releases/changelogs, and download extension bundle files during user-initiated or linked auto-updates. |
+| **Buy Me a Coffee (External Links)** | `https://buymeacoffee.com/theoreticallybrychen` | Standard browser navigation only when clicked | Voluntary external support page. Represence has no access to payment details, donor identities, or transaction records. |
 
-## 4. Website Content Access (`content.js`)
+## 4. No Sale, Sharing, Profiling, or Behavioral Advertising
 
-To detect playback state (`<video>` / `<audio>` timers, pause/play events) and media metadata (page title, OpenGraph/JSON-LD/MediaSession metadata, or configured CSS selectors), Represence runs a content script on web pages **only when permitted by your Site Access Rules**:
+Represence does **not** sell, rent, lease, or share personal information with data brokers, marketing partners, or advertisers; embeds zero third-party ad SDKs or tracking cookies; and performs no cross-site tracking or automated profiling producing legal or similarly significant effects.
 
-- By default, detection is limited to your **Whitelist** (unless you explicitly toggle **Detect All Sites** on) and skips entries in your **Blocklist** (such as `chrome://extensions*` or user-blocked domains).
-- No page DOM contents are logged or uploaded anywhere; only the extracted playback metadata for the active tracked tab is formatted into your Discord Rich Presence activity when Rich Presence is enabled and connected.
+## 5. Security Safeguards & Storage Limitations
 
-## 5. Your Controls & Data Deletion
+Represence implements local 256-bit AES-GCM Web Crypto token encryption, write-only credential inputs, `declarativeNetRequest` origin scoping, strict DOM text-node rendering, and secret stripping in JSON exports. However, client-side storage security ultimately depends on the integrity of your operating system, browser profile, and installed extensions; you remain responsible for securing physical and software access to your device.
 
-You remain in complete control of all local data:
+## 6. Data Retention & Your Deletion Controls
 
-- **Clear Token**: Remove your encrypted Discord token anytime from the Popup or Settings (**Clear saved token**).
-- **Disable or Restrict Detection**: Toggle **Enable Rich Presence** off, click **Disconnect / Clear**, disable **Detect All Sites**, or add domains to your **Blocklist**.
-- **Uninstall**: Removing the Represence extension from `chrome://extensions` permanently deletes all extension `chrome.storage.local` and IndexedDB data from your browser.
+Local data persists only until you clear it, revoke consent, or uninstall the extension. You retain complete control over your data:
 
-## 6. Contact
+- **Clear Credentials**: Erase your encrypted Discord token anytime from the Popup or Settings (**Clear** / **Clear Saved Token**).
+- **Revoke Consent & Restrict Detection**: Open **TOS & Privacy** in Settings and click **Revoke Consent** to immediately halt all tab scraping and Gateway activity, toggle **Enable Rich Presence** off, click **Disconnect / Clear**, disable **All Sites**, or add domains to your **Blocklist**.
+- **Complete Erasure**: Uninstalling Represence from `chrome://extensions` permanently deletes all extension `chrome.storage.local` preferences, presets, site rules, and IndexedDB encryption keys and directory handles from your browser.
 
-If you have questions about this Privacy Policy, please open an issue on [GitHub](https://github.com/TheoreticallyBryChen/Represence---Gemini-Version) or email **contact.brcsh@gmail.com**.
+## 7. Children's Privacy
+
+Represence is not directed to individuals under **13 years of age** (or the applicable minimum digital consent age in your jurisdiction, consistent with Discord's age requirements) and does not knowingly collect personal information from children.
+
+## 8. Changes to This Privacy Policy & Contact
+
+Updates to this Privacy Policy are published in the repository alongside updated Effective Dates. For privacy questions, security disclosures, or data inquiries, open an issue on [GitHub](https://github.com/TheoreticallyBryChen/Represence---Gemini-Version) or email **contact.brcsh@gmail.com**.

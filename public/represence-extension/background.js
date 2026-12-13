@@ -26,7 +26,7 @@ const ALLOWED_PAUSED_TS_MODES = new Set(['hide', 'line2', 'discord']);
 const ALLOWED_ANILIST_TITLE_LANGS = new Set(['romaji', 'english', 'native']);
 const ALLOWED_THEMES = new Set(['system', 'light', 'dark']);
 const ALLOWED_ICON_THEMES = new Set(['auto', 'dark', 'light', 'badge']);
-const LEGAL_CONSENT_VERSION = '2026-12-09';
+const LEGAL_CONSENT_VERSION = '2026-12-12';
 
 const ACTION_LOGO_PATH =
   'M225.811 0H246.339V20.5282H225.811V0ZM82.113 41.0565H41.0565V20.5282H20.5282V0H61.5847V20.5282H82.113V41.0565ZM164.226 123.169H184.754V143.698H164.226V184.754H123.169V41.0565H143.698V20.5282H164.226V0H205.282V20.5282H225.811V41.0565H164.226V123.169ZM82.113 0H102.641V20.5282H82.113V0ZM102.641 20.5282H123.169V41.0565H102.641V20.5282ZM0 20.5282H20.5282V41.0565H0V20.5282ZM41.0565 123.169H82.113V102.641H41.0565V82.113H82.113V41.0565H102.641V184.754H82.113V143.698H41.0565V123.169ZM184.754 82.113H246.339V102.641H266.867V205.282H246.339V246.339H225.811V102.641H205.282V123.169H184.754V82.113ZM184.754 184.754H205.282V205.282H184.754V184.754ZM61.5847 205.282H184.754V225.811H164.226V246.339H123.169V225.811H61.5847V205.282ZM41.0565 225.811H61.5847V246.339H41.0565V225.811ZM205.282 246.339H225.811V266.867H205.282V246.339ZM184.754 266.867H205.282V287.395H184.754V266.867ZM143.698 266.867H164.226V287.395H143.698V266.867ZM164.226 287.395H184.754V307.924H164.226V287.395Z';
@@ -44,26 +44,29 @@ const DEFAULT_READABLE_BLOCKLIST = [
 
 const DEFAULT_READABLE_ALLOWLIST = [
   'https://reanime.cz*',
-  'https://hianime.*',
-  'https://hianimez.*',
   'https://aniwatch.*',
-  'https://zoro.*',
-  'https://kaido.*',
   'https://crunchyroll.com/*',
   'https://netflix.com/*',
-  'https://animekai.*',
-  'https://anikai.*',
-  'https://miruro.*',
-  'https://9anime.*',
-  'https://aniwave.*',
-  'https://gogoanime.*',
   'https://animepahe.*',
-  'https://kickassanime.*',
-  'https://allanime.*',
   'https://bilibili.*',
   'https://youtube.com/*',
   'https://music.youtube.com/*',
 ];
+
+const REMOVED_LEGACY_ALLOWLIST_PATTERNS = new Set([
+  'https://gogoanime.*',
+  'https://kickassanime.*',
+  'https://allanime.*',
+  'https://9anime.*',
+  'https://anikai.*',
+  'https://animekai.*',
+  'https://kaido.*',
+  'https://zoro.*',
+  'https://hianimez.*',
+  'https://hianime.*',
+  'https://miruro.*',
+  'https://aniwave.*',
+]);
 
 const LEGACY_TO_READABLE_MAP = {
   'reanime.*': 'https://reanime.cz*',
@@ -144,7 +147,7 @@ const DEFAULT_SETTINGS = {
   presets: [],
   scraper: {
     seeded: true,
-    patternFormatVersion: 3,
+    patternFormatVersion: 4,
     detectAllSites: false,
     filterBlocklist: true,
     domainMode: 'allowlist', // synced for backward compatibility: 'all' | 'allowlist'
@@ -529,6 +532,7 @@ async function getSettings() {
   const currentVersion = Number(storedScraper.patternFormatVersion || 0);
   const needsPatternUpgrade = currentVersion < 2;
   const needsDefaultBlocklistUpgrade = currentVersion < 3;
+  const needsAllowlistTrimUpgrade = currentVersion < 4;
 
   let allowlistDomains = Array.isArray(storedScraper.allowlistDomains)
     ? storedScraper.allowlistDomains
@@ -546,7 +550,14 @@ async function getSettings() {
     } else {
       allowlistDomains =
         legacyDomains.length > 0
-          ? Array.from(new Set([...DEFAULT_READABLE_ALLOWLIST, ...legacyDomains.map(normalizeReadablePattern)]))
+          ? Array.from(
+              new Set([
+                ...DEFAULT_READABLE_ALLOWLIST,
+                ...legacyDomains
+                  .map(normalizeReadablePattern)
+                  .filter((d) => !REMOVED_LEGACY_ALLOWLIST_PATTERNS.has(d)),
+              ])
+            )
           : [...DEFAULT_READABLE_ALLOWLIST];
       blocklistDomains = [...DEFAULT_READABLE_BLOCKLIST];
       if (!storedScraper.domainMode || storedScraper.domainMode === 'all') {
@@ -554,10 +565,19 @@ async function getSettings() {
       }
     }
   } else if (needsPatternUpgrade) {
-    allowlistDomains = (allowlistDomains || DEFAULT_READABLE_ALLOWLIST).map(normalizeReadablePattern);
+    allowlistDomains = (allowlistDomains || DEFAULT_READABLE_ALLOWLIST)
+      .map(normalizeReadablePattern)
+      .filter((d) => !REMOVED_LEGACY_ALLOWLIST_PATTERNS.has(d));
     blocklistDomains = [...DEFAULT_READABLE_BLOCKLIST, ...(blocklistDomains || []).map(normalizeReadablePattern)];
   } else if (needsDefaultBlocklistUpgrade) {
+    allowlistDomains = (allowlistDomains || DEFAULT_READABLE_ALLOWLIST)
+      .map(normalizeReadablePattern)
+      .filter((d) => !REMOVED_LEGACY_ALLOWLIST_PATTERNS.has(d));
     blocklistDomains = [...DEFAULT_READABLE_BLOCKLIST, ...(blocklistDomains || []).map(normalizeReadablePattern)];
+  } else if (needsAllowlistTrimUpgrade) {
+    allowlistDomains = (allowlistDomains || DEFAULT_READABLE_ALLOWLIST)
+      .map(normalizeReadablePattern)
+      .filter((d) => !REMOVED_LEGACY_ALLOWLIST_PATTERNS.has(d));
   }
 
   const excludeHomeDomains = Array.isArray(storedScraper.excludeHomeDomains)
@@ -572,11 +592,17 @@ async function getSettings() {
   const filterBlocklist = hasFilterBlocklistBool ? storedScraper.filterBlocklist : true;
   domainMode = detectAllSites ? 'all' : 'allowlist';
 
+  const normalizedDomains = Array.isArray(storedScraper.domains)
+    ? storedScraper.domains.filter(
+        (d) => !REMOVED_LEGACY_ALLOWLIST_PATTERNS.has(normalizeReadablePattern(d))
+      )
+    : [];
+
   const normalizedScraper = {
     ...DEFAULT_SETTINGS.scraper,
     ...storedScraper,
     seeded: true,
-    patternFormatVersion: 3,
+    patternFormatVersion: 4,
     detectAllSites,
     filterBlocklist,
     domainMode,
@@ -589,13 +615,14 @@ async function getSettings() {
       ...(storedScraper.globalSelectors || {}),
     },
     siteRules: Array.isArray(storedScraper.siteRules) ? storedScraper.siteRules : [],
-    domains: Array.isArray(storedScraper.domains) ? storedScraper.domains : [],
+    domains: normalizedDomains,
   };
 
   if (
     needsSeed ||
     needsPatternUpgrade ||
     needsDefaultBlocklistUpgrade ||
+    needsAllowlistTrimUpgrade ||
     !hasDetectAllBool ||
     !hasFilterBlocklistBool
   ) {

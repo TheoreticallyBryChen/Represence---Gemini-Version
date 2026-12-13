@@ -5,6 +5,7 @@ import { X, Download, Check, Shield, FolderSync, RefreshCw, Package, Upload, Unl
 import { motion, AnimatePresence } from 'motion/react';
 import CodeExplorer from '@/components/CodeExplorer';
 import IconExporter from '@/components/IconExporter';
+import { PrivacyPolicyContent, TermsOfServiceContent } from '@/components/LegalDocuments';
 import {
   clearSavedDirectoryHandle,
   downloadChromeWebStoreZip,
@@ -307,25 +308,35 @@ export default function ExportDrawer({
             </div>
 
             <div className="px-6 pt-3 pb-2.5 border-b border-[rgba(15,23,42,0.11)] dark:border-white/12 bg-[#F8FAFD] dark:bg-[#242528] flex items-center">
-              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-[rgba(15,23,42,0.11)] dark:border-white/12">
+              <div className="relative inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-[rgba(15,23,42,0.11)] dark:border-white/12">
                 {[
                   { id: 'install', label: 'Install & Update' },
                   { id: 'files', label: 'Extension Files' },
                   { id: 'icons', label: 'Icon Exporter' },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setSection(tab.id as 'install' | 'files' | 'icons')}
-                    className={`px-3.5 py-1.5 text-xs rounded-full transition-colors whitespace-nowrap ${
-                      section === tab.id
-                        ? 'bg-white dark:bg-[#3C4043] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
-                        : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+                ].map((tab) => {
+                  const active = section === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSection(tab.id as 'install' | 'files' | 'icons')}
+                      className={`relative px-3.5 py-1.5 text-xs rounded-full transition-colors whitespace-nowrap ${
+                        active
+                          ? 'text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
+                          : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="drawerSectionTabPill"
+                          transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                          className="absolute inset-0 rounded-full bg-white dark:bg-[#3C4043] shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{tab.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -381,64 +392,48 @@ export default function ExportDrawer({
 
               {legalDocOpen && (
                 <div className="border border-[rgba(15,23,42,0.11)] dark:border-white/12 rounded-2xl bg-white dark:bg-[#303134] p-4 space-y-2.5 text-xs text-[#444746] dark:text-[#C4C7C5]">
-                  <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-[rgba(15,23,42,0.11)] dark:border-white/12">
+                  <div className="relative inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-[rgba(15,23,42,0.11)] dark:border-white/12">
                     <button
                       type="button"
                       onClick={() => setLegalDocTab('tos')}
-                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                      className={`relative px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                         legalDocTab === 'tos'
-                          ? 'bg-white dark:bg-[#3C4043] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
+                          ? 'text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
                           : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                       }`}
                     >
-                      Terms of Service
+                      {legalDocTab === 'tos' && (
+                        <motion.span
+                          layoutId="drawerLegalTabPill"
+                          transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                          className="absolute inset-0 rounded-full bg-white dark:bg-[#3C4043] shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">Terms of Service</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setLegalDocTab('privacy')}
-                      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+                      className={`relative px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                         legalDocTab === 'privacy'
-                          ? 'bg-white dark:bg-[#3C4043] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
+                          ? 'text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
                           : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                       }`}
                     >
-                      Privacy Policy
+                      {legalDocTab === 'privacy' && (
+                        <motion.span
+                          layoutId="drawerLegalTabPill"
+                          transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                          className="absolute inset-0 rounded-full bg-white dark:bg-[#3C4043] shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">Privacy Policy</span>
                     </button>
                   </div>
 
-                  {legalDocTab === 'tos' ? (
-                    <div className="space-y-1.5 leading-relaxed max-h-40 overflow-y-auto pr-1">
-                      <p className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
-                        GNU AGPLv3 Open-Source Software · Provided &ldquo;AS IS&rdquo;
-                      </p>
-                      <p>
-                        Represence runs strictly inside your browser under the GNU Affero General Public License v3 (GNU AGPLv3) with no warranty or SLA. Connecting your Discord session over Gateway v10 or visiting third-party streaming sites is at your direction and subject to those services&apos; terms.
-                      </p>
-                      <p>
-                        Do not distribute modified copies without honoring GNU AGPLv3 source-disclosure terms. Questions:{' '}
-                        <a href="mailto:contact.brcsh@gmail.com" className="underline text-[#1A73E8] dark:text-[#8AB4F8]">
-                          contact.brcsh@gmail.com
-                        </a>
-                        .
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 leading-relaxed max-h-40 overflow-y-auto pr-1">
-                      <p className="font-semibold text-[#1F1F1F] dark:text-[#E8EAED]">
-                        Zero Telemetry · Local 256-bit AES-GCM Encryption
-                      </p>
-                      <p>
-                        Represence operates no developer servers, analytics, or telemetry. Your optional Discord session token is encrypted locally with Web Crypto AES-GCM and stored in IndexedDB/Chrome storage alongside your Site Access Rules and Watch Together settings.
-                      </p>
-                      <p>
-                        Direct browser requests go only to Discord Gateway/API (strip-cleaned Watch URLs), AniList GraphQL (anime artwork lookup), and GitHub Releases (updates). Contact:{' '}
-                        <a href="mailto:contact.brcsh@gmail.com" className="underline text-[#1A73E8] dark:text-[#8AB4F8]">
-                          contact.brcsh@gmail.com
-                        </a>
-                        .
-                      </p>
-                    </div>
-                  )}
+                  <div className="max-h-72 overflow-y-auto pr-2">
+                    {legalDocTab === 'tos' ? <TermsOfServiceContent /> : <PrivacyPolicyContent />}
+                  </div>
                 </div>
               )}
             </div>

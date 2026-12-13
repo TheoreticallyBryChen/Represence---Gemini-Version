@@ -35,7 +35,7 @@ function getCurrentScraper() {
   return (
     state.settings?.scraper || {
       seeded: true,
-      patternFormatVersion: 3,
+      patternFormatVersion: 4,
       detectAllSites: false,
       filterBlocklist: true,
       domainMode: 'allowlist',
@@ -731,12 +731,59 @@ $('connThemeSelect').addEventListener('change', (e) => {
 // Tab & Topbar Mode Switcher Visibility
 // ---------------------------------------------------------------------------
 
+function syncSlidingIndicator(container, slider, activeSelector, animate = true) {
+  if (!container || !slider || container.hidden) return;
+  const activeEl = container.querySelector(activeSelector);
+  if (!activeEl) return;
+  const width = activeEl.offsetWidth;
+  const left = activeEl.offsetLeft;
+  if (width <= 0) return;
+  const wasPositioned = container.classList.contains('has-slider');
+  if (!animate || !wasPositioned) {
+    container.classList.remove('slider-animated');
+  } else {
+    container.classList.add('slider-animated');
+  }
+  slider.style.width = `${width}px`;
+  slider.style.transform = `translate3d(${left}px, 0, 0)`;
+  container.classList.add('has-slider');
+  if (!wasPositioned) {
+    requestAnimationFrame(() => {
+      container.classList.add('slider-animated');
+    });
+  }
+}
+
+function syncTabsSlider(animate = true) {
+  const nav = document.querySelector('.tabs');
+  syncSlidingIndicator(nav, $('tabsSlider'), '.tab-btn.active', animate);
+}
+
+function syncModeSwitcherSlider(animate = true) {
+  const switcher = $('topbarModeSwitcher');
+  syncSlidingIndicator(switcher, $('modeSwitcherSlider'), '.mode-pill.active', animate);
+}
+
+function syncFilterPillsSlider(animate = true) {
+  const container = document.querySelector('.filter-pills');
+  syncSlidingIndicator(container, $('filterPillsSlider'), '.filter-pill.active', animate);
+}
+
+function syncLegalTabsSlider(animate = true) {
+  const container = document.querySelector('.legal-doc-tabs');
+  syncSlidingIndicator(container, $('legalTabsSlider'), '.legal-tab-btn.active', animate);
+}
+
 function updateModeSwitcherVisibility(tabId) {
   const switcher = $('topbarModeSwitcher');
   if (!switcher) return;
   // Only display Auto Presence / Custom Presence mode switcher on Studio and Settings
+  const wasHidden = switcher.hidden;
   const visible = tabId === 'studio' || tabId === 'connection';
   switcher.hidden = !visible;
+  if (visible) {
+    syncModeSwitcherSlider(!wasHidden);
+  }
 }
 
 function switchTab(tabId) {
@@ -747,6 +794,7 @@ function switchTab(tabId) {
     b.classList.toggle('active', active);
     b.setAttribute('aria-selected', active ? 'true' : 'false');
   });
+  syncTabsSlider(true);
   document.querySelectorAll('.tab-panel').forEach((panel) => {
     const active = panel.id === `tab-${tabId}`;
     panel.hidden = !active;
@@ -754,6 +802,7 @@ function switchTab(tabId) {
   });
   updateModeSwitcherVisibility(tabId);
   if (tabId === 'scraper') {
+    syncFilterPillsSlider(false);
     refreshOpenTabs();
   } else if (tabId === 'connection') {
     loadAvailableVersions();
@@ -1535,6 +1584,7 @@ function renderDomainFilter(scraper) {
   document.querySelectorAll('.filter-pill').forEach((btn) => {
     btn.classList.toggle('active', (btn.dataset.siteFilter || 'all') === activeFilter);
   });
+  syncFilterPillsSlider(true);
 
   if (detectAllSites) {
     $('domainModeDesc').textContent = filterBlocklist
@@ -1917,7 +1967,7 @@ async function submitAddSiteModal() {
   const nextScraper = {
     ...scraper,
     seeded: true,
-    patternFormatVersion: 3,
+    patternFormatVersion: 4,
     domainMode: scraper.domainMode || 'allowlist',
     allowlistDomains:
       targetType === 'allowlist'
@@ -2042,6 +2092,7 @@ function populateForms(status, settings) {
 
   $('studioModeAuto').classList.toggle('active', !isCustom);
   $('studioModeCustom').classList.toggle('active', isCustom);
+  syncModeSwitcherSlider(true);
 
   $('studioAutoCard').hidden = isCustom;
   $('studioCustomCard').hidden = !isCustom;
@@ -2390,11 +2441,17 @@ async function saveSettingsPatch(patch) {
 // ---------------------------------------------------------------------------
 
 $('studioModeAuto').addEventListener('click', () => {
+  $('studioModeAuto').classList.add('active');
+  $('studioModeCustom').classList.remove('active');
   switchTab('studio');
+  syncModeSwitcherSlider(true);
   saveSettingsPatch({ mode: 'auto' });
 });
 $('studioModeCustom').addEventListener('click', () => {
+  $('studioModeAuto').classList.remove('active');
+  $('studioModeCustom').classList.add('active');
   switchTab('studio');
+  syncModeSwitcherSlider(true);
   saveSettingsPatch({ mode: 'custom' });
 });
 
@@ -2600,6 +2657,15 @@ $('resetTimerBtn').addEventListener('click', async () => {
   showFeedback('studioSaveMsg', 'Timer reset');
 });
 
+$('clearCustomPresenceBtn')?.addEventListener('click', async () => {
+  const cleared = {
+    ...EMPTY_CUSTOM_PRESENCE,
+    customStartTimestamp: Date.now(),
+  };
+  await saveSettingsPatch({ customPresence: cleared });
+  showFeedback('studioSaveMsg', 'Custom presence cleared');
+});
+
 $('saveCustomPresenceBtn').addEventListener('click', async () => {
   const draft = getStudioCustomDraft();
   await saveSettingsPatch({
@@ -2630,6 +2696,10 @@ $('savePresetBtn').addEventListener('click', async () => {
 document.querySelectorAll('.filter-pill').forEach((btn) => {
   btn.addEventListener('click', () => {
     state.siteFilter = btn.dataset.siteFilter || 'all';
+    document.querySelectorAll('.filter-pill').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    syncFilterPillsSlider(true);
     renderDomainFilter(state.settings?.scraper);
   });
 });
@@ -4175,7 +4245,7 @@ function sanitizeImportedScraper(raw) {
 
   return {
     seeded: true,
-    patternFormatVersion: 3,
+    patternFormatVersion: 4,
     detectAllSites,
     filterBlocklist,
     domainMode,
@@ -4348,7 +4418,7 @@ function statusUserHandle(st) {
 // Terms of Service & Privacy Policy Consent Modal
 // ---------------------------------------------------------------------------
 
-function switchLegalDocTab(tab) {
+function switchLegalDocTab(tab, animate = true) {
   const isPrivacy = tab === 'privacy';
   $('legalTabTosBtn')?.classList.toggle('active', !isPrivacy);
   $('legalTabPrivacyBtn')?.classList.toggle('active', isPrivacy);
@@ -4356,18 +4426,19 @@ function switchLegalDocTab(tab) {
   $('legalTabPrivacyBtn')?.setAttribute('aria-selected', isPrivacy ? 'true' : 'false');
   if ($('legalDocTos')) $('legalDocTos').hidden = isPrivacy;
   if ($('legalDocPrivacy')) $('legalDocPrivacy').hidden = !isPrivacy;
+  syncLegalTabsSlider(animate);
 }
 
 function openLegalConsentModal(initialDoc = 'tos') {
   const modal = $('legalConsentModal');
   if (!modal) return;
   syncLegalConsentUI(state.settings);
-  switchLegalDocTab(initialDoc);
   const checkbox = $('legalConsentCheckbox');
   const acceptBtn = $('acceptLegalConsentBtn');
   if (checkbox) checkbox.checked = false;
   if (acceptBtn) acceptBtn.disabled = true;
   modal.hidden = false;
+  switchLegalDocTab(initialDoc, false);
 }
 
 function closeLegalConsentModal() {
@@ -4631,6 +4702,23 @@ if (initialTab && ['studio', 'scraper', 'connection'].includes(initialTab)) {
   switchTab(initialTab);
 } else {
   switchTab('studio');
+}
+syncTabsSlider(false);
+syncModeSwitcherSlider(false);
+syncFilterPillsSlider(false);
+window.addEventListener('resize', () => {
+  syncTabsSlider(false);
+  syncModeSwitcherSlider(false);
+  syncFilterPillsSlider(false);
+  syncLegalTabsSlider(false);
+});
+if (document.fonts?.ready) {
+  document.fonts.ready.then(() => {
+    syncTabsSlider(false);
+    syncModeSwitcherSlider(false);
+    syncFilterPillsSlider(false);
+    syncLegalTabsSlider(false);
+  });
 }
 
 function sendOptionsPageHeartbeat() {

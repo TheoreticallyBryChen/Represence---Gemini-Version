@@ -42,6 +42,7 @@ const els = {
   popupChangelogFullBtn: document.getElementById('popupChangelogFullBtn'),
   popupChangelogOkBtn: document.getElementById('popupChangelogOkBtn'),
   popupOpenChangelogBtn: document.getElementById('popupOpenChangelogBtn'),
+  popupModeSlider: document.getElementById('popupModeSlider'),
   modeAutoBtn: document.getElementById('modeAutoBtn'),
   modeCustomBtn: document.getElementById('modeCustomBtn'),
   previewTypeLabel: document.getElementById('previewTypeLabel'),
@@ -1052,6 +1053,7 @@ function renderAll(status, settings) {
   const isCustom = settings.mode === 'custom';
   els.modeAutoBtn.classList.toggle('active', !isCustom);
   els.modeCustomBtn.classList.toggle('active', isCustom);
+  syncPopupModeSlider(true);
   els.customQuickSection.hidden = !isCustom;
 
   const hasToken = Boolean(settings.hasToken);
@@ -1204,8 +1206,43 @@ els.popupThemeBtn?.addEventListener('click', () => {
   updateSettings({ theme: next });
 });
 
-els.modeAutoBtn.addEventListener('click', () => updateSettings({ mode: 'auto' }));
-els.modeCustomBtn.addEventListener('click', () => updateSettings({ mode: 'custom' }));
+function syncPopupModeSlider(animate = true) {
+  const container = document.querySelector('.segmented');
+  const slider = els.popupModeSlider;
+  if (!container || !slider) return;
+  const activeEl = container.querySelector('.seg-btn.active');
+  if (!activeEl) return;
+  const width = activeEl.offsetWidth;
+  const left = activeEl.offsetLeft;
+  if (width <= 0) return;
+  const wasPositioned = container.classList.contains('has-slider');
+  if (!animate || !wasPositioned) {
+    container.classList.remove('slider-animated');
+  } else {
+    container.classList.add('slider-animated');
+  }
+  slider.style.width = `${width}px`;
+  slider.style.transform = `translate3d(${left}px, 0, 0)`;
+  container.classList.add('has-slider');
+  if (!wasPositioned) {
+    requestAnimationFrame(() => {
+      container.classList.add('slider-animated');
+    });
+  }
+}
+
+els.modeAutoBtn.addEventListener('click', () => {
+  els.modeAutoBtn.classList.add('active');
+  els.modeCustomBtn.classList.remove('active');
+  syncPopupModeSlider(true);
+  updateSettings({ mode: 'auto' });
+});
+els.modeCustomBtn.addEventListener('click', () => {
+  els.modeAutoBtn.classList.remove('active');
+  els.modeCustomBtn.classList.add('active');
+  syncPopupModeSlider(true);
+  updateSettings({ mode: 'custom' });
+});
 
 els.toggleManualTokenBtn.addEventListener('click', () => {
   const isHidden = els.manualTokenBox.hidden;
@@ -1479,6 +1516,11 @@ if (els.popupVersionLabel) {
   els.popupVersionLabel.textContent = `v${chrome.runtime.getManifest().version}`;
 }
 
+syncPopupModeSlider(false);
+window.addEventListener('resize', () => syncPopupModeSlider(false));
+if (document.fonts?.ready) {
+  document.fonts.ready.then(() => syncPopupModeSlider(false));
+}
 refreshState();
 chrome.runtime.sendMessage({ type: 'SCAN_ACTIVE_TAB' }).then(() => refreshState()).catch(() => {});
 chrome.runtime

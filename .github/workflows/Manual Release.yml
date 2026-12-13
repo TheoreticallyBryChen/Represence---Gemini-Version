@@ -125,11 +125,18 @@ jobs:
 
               const optPath = './public/represence-extension/options.html';
               if (fs.existsSync(optPath)) {
-                const opt = fs.readFileSync(optPath, 'utf8').replace(
-                  /(id="extVersionBadge"[^>]*>)v\d+\.\d+\.\d+/g,
-                  `$1v${nextVersion}`
-                );
+                const opt = fs.readFileSync(optPath, 'utf8')
+                  .replace(/(id="extVersionBadge"[^>]*>)v\d+\.\d+\.\d+/g, `$1v${nextVersion}`)
+                  .replace(/(id="changelogModalVersionBadge"[^>]*>)v\d+\.\d+\.\d+/g, `$1v${nextVersion}`);
                 fs.writeFileSync(optPath, opt);
+              }
+
+              const popupPath = './public/represence-extension/popup.html';
+              if (fs.existsSync(popupPath)) {
+                const popup = fs.readFileSync(popupPath, 'utf8')
+                  .replace(/(id="popupVersionLabel"[^>]*>)v\d+\.\d+\.\d+/g, `$1v${nextVersion}`)
+                  .replace(/(id="popupChangelogTitle"[^>]*>Updated to )v\d+\.\d+\.\d+/g, `$1v${nextVersion}`);
+                fs.writeFileSync(popupPath, popup);
               }
             }
 
@@ -156,7 +163,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add public/represence-extension/manifest.json public/represence-extension/options.html
+          git add public/represence-extension/manifest.json public/represence-extension/options.html public/represence-extension/popup.html
           if ! git diff --cached --quiet; then
             git commit -m "chore(extension): release v${{ steps.meta.outputs.version }} [skip ci]"
             git push origin HEAD:main

@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [1.0.8] - 2026-12-12
+
+### Added
+- **Sliding Switcher Animations**: Added smooth sliding pill transitions across the topbar Tabs Switcher, topbar Mode Switcher, Popup Mode Switcher, **All Sites / Whitelist / Blocklist** pill switcher, Legal Document tabs, and Export Drawer tabs.
+- **Custom Presence Clear All**: Added a **Clear All** button beside **Reset Timer** in Custom Presence (extension Settings and companion Web Workbench) to clear all Custom Presence form fields at once.
+
+### Changed & Fixed
+- **Default Auto-Detect Allowlist Cleanup**: Removed 12 legacy streaming domains from the default auto-detect allowlist (along with one-time upgrade cleanup preserving user-added entries).
+- **Full Professional Terms of Service & Privacy Policy**: Upgraded `TOS.md`, `PRIVACY_POLICY.md`, and all in-app legal viewers (extension consent modal, companion Web Workbench, and Export Drawer) to comprehensive legal provisions dated December 12, 2026, ensuring users always see the complete full-length documents.
+
+---
+
 ## [1.0.7] - 2026-12-11
 
 ### Added

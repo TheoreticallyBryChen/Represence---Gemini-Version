@@ -31,6 +31,7 @@ import DiscordPreviewCard, {
   type PresencePreviewData,
 } from '@/components/DiscordPreviewCard';
 import ExportDrawer from '@/components/ExportDrawer';
+import { PrivacyPolicyContent, TermsOfServiceContent } from '@/components/LegalDocuments';
 import { downloadExtensionZip, type ExtensionFileItem } from '@/lib/extension-bundle';
 
 interface ChangelogSection {
@@ -90,22 +91,10 @@ const INITIAL_PRESETS: PresetItem[] = [];
 
 const DEFAULT_ALLOWLIST_DOMAINS = [
   'https://reanime.cz*',
-  'https://hianime.*',
-  'https://hianimez.*',
   'https://aniwatch.*',
-  'https://zoro.*',
-  'https://kaido.*',
   'https://crunchyroll.com/*',
   'https://netflix.com/*',
-  'https://animekai.*',
-  'https://anikai.*',
-  'https://miruro.*',
-  'https://9anime.*',
-  'https://aniwave.*',
-  'https://gogoanime.*',
   'https://animepahe.*',
-  'https://kickassanime.*',
-  'https://allanime.*',
   'https://bilibili.*',
   'https://youtube.com/*',
   'https://music.youtube.com/*',
@@ -789,31 +778,6 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
   const [iconTheme, setIconTheme] = useState<IconThemeSetting>('auto');
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
 
-  // Legal consent & update drawer preview state
-  const [legalConsentAccepted, setLegalConsentAccepted] = useState(true);
-  const [popupConsentChecked, setPopupConsentChecked] = useState(false);
-  const [legalModalOpen, setLegalModalOpen] = useState(false);
-  const [legalModalTab, setLegalModalTab] = useState<'tos' | 'privacy'>('tos');
-  const [legalModalCheckbox, setLegalModalCheckbox] = useState(false);
-  const [popupShowVersions, setPopupShowVersions] = useState(false);
-  const [previewUpdateBadge, setPreviewUpdateBadge] = useState(false);
-  const [popupTargetVersion, setPopupTargetVersion] = useState('1.0.7');
-  const [popupUpdateFeedback, setPopupUpdateFeedback] = useState('');
-  const [changelogModalOpen, setChangelogModalOpen] = useState(false);
-
-  const extensionVersion = useMemo(() => {
-    try {
-      const mf = files.find((f) => f.path === 'manifest.json');
-      if (mf) {
-        const parsed = JSON.parse(mf.content);
-        if (parsed?.version) return String(parsed.version);
-      }
-    } catch {
-      // Ignore parse error
-    }
-    return '1.0.7';
-  }, [files]);
-
   const changelogReleases = useMemo<ChangelogRelease[]>(() => {
     try {
       const cf = files.find((f) => f.path === 'changelog.json');
@@ -828,6 +792,54 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     }
     return [];
   }, [files]);
+
+  const extensionVersion = useMemo(() => {
+    try {
+      const mf = files.find((f) => f.path === 'manifest.json');
+      if (mf) {
+        const parsed = JSON.parse(mf.content);
+        if (parsed?.version) return String(parsed.version);
+      }
+    } catch {
+      // Ignore parse error
+    }
+    return changelogReleases[0]?.version || '';
+  }, [files, changelogReleases]);
+
+  const previewNextVersion = useMemo(() => {
+    const cmpSemver = (a: string, b: string) => {
+      const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+      const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+      for (let i = 0; i < 3; i++) {
+        if (pa[i] !== pb[i]) return pa[i] - pb[i];
+      }
+      return 0;
+    };
+    const topReleaseVer = String(changelogReleases[0]?.version || '').replace(/^v/i, '').trim();
+    if (topReleaseVer && extensionVersion && cmpSemver(topReleaseVer, extensionVersion) > 0) {
+      return topReleaseVer;
+    }
+    const parts = (extensionVersion || '0.0.0').split('.').map((n) => parseInt(n, 10) || 0);
+    while (parts.length < 3) parts.push(0);
+    parts[2] += 1;
+    return parts.slice(0, 3).join('.');
+  }, [changelogReleases, extensionVersion]);
+
+  const oldestChangelogVersion = useMemo(() => {
+    return changelogReleases[changelogReleases.length - 1]?.version || extensionVersion;
+  }, [changelogReleases, extensionVersion]);
+
+  // Legal consent & update drawer preview state
+  const [legalConsentAccepted, setLegalConsentAccepted] = useState(true);
+  const [popupConsentChecked, setPopupConsentChecked] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<'tos' | 'privacy'>('tos');
+  const [legalModalCheckbox, setLegalModalCheckbox] = useState(false);
+  const [popupShowVersions, setPopupShowVersions] = useState(false);
+  const [previewUpdateBadge, setPreviewUpdateBadge] = useState(false);
+  const [popupTargetVersion, setPopupTargetVersion] = useState(extensionVersion);
+  const [popupUpdateFeedback, setPopupUpdateFeedback] = useState('');
+  const [changelogModalOpen, setChangelogModalOpen] = useState(false);
 
   // Auto Presence state
   const [mediaTitle, setMediaTitle] = useState('Re:ZERO -Starting Life in Another World-');
@@ -1477,6 +1489,29 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
     setCustomElapsedSec(0);
   };
 
+  const clearCustomPresenceFields = () => {
+    setActivityType(3);
+    setStreamUrl('');
+    setCustomName('');
+    setCustomPlatform('');
+    setCustomDetails('');
+    setCustomDetailsUrl('');
+    setCustomState('');
+    setCustomStateUrl('');
+    setLargeImageUrl('');
+    setLargeImageText('');
+    setLargeImageLinkUrl('');
+    setSmallImageUrl('');
+    setSmallImageText('');
+    setTimestampMode('elapsed');
+    setCountdownMinutes(24);
+    setButton1Label('');
+    setButton1Url('');
+    setButton2Label('');
+    setButton2Url('');
+    setCustomElapsedSec(0);
+  };
+
   const isCustomNameLocked = activityType === 0 && Boolean(customPlatform);
 
   const saveCurrentAsPreset = () => {
@@ -1693,7 +1728,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
             </svg>
           </button>
 
-          <nav className="inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 overflow-x-auto">
+          <nav className="relative inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 overflow-x-auto">
             {[
               { id: 'studio', label: 'Studio' },
               { id: 'popup', label: 'Popup View' },
@@ -1706,13 +1741,20 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id as PluginTab)}
-                  className={`px-3.5 py-1.5 text-[12.5px] rounded-full transition-all whitespace-nowrap shrink-0 ${
+                  className={`relative px-3.5 py-1.5 text-[12.5px] rounded-full transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                      ? 'text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
                       : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                   }`}
                 >
-                  {tab.label}
+                  {active && (
+                    <motion.span
+                      layoutId="workbenchTopbarTabPill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                      className="absolute inset-0 rounded-full bg-white dark:bg-[#303134] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
                 </button>
               );
             })}
@@ -1812,28 +1854,42 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
           </div>
 
           {showTopbarModeSwitcher && (
-            <div className="flex items-center gap-1 p-1 bg-white/80 dark:bg-[#202124] border border-slate-900/10 dark:border-white/10 rounded-full">
+            <div className="relative flex items-center gap-1 p-1 bg-white/80 dark:bg-[#202124] border border-slate-900/10 dark:border-white/10 rounded-full">
               <button
                 type="button"
                 onClick={() => setMode('auto')}
-                className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+                className={`relative px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                   mode === 'auto'
-                    ? 'bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] shadow-xs'
+                    ? 'text-white dark:text-[#062E6F]'
                     : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                 }`}
               >
-                Auto Presence
+                {mode === 'auto' && (
+                  <motion.span
+                    layoutId="workbenchTopbarModePill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                    className="absolute inset-0 rounded-full bg-[#0B57D0] dark:bg-[#A8C7FA] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">Auto Presence</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMode('custom')}
-                className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+                className={`relative px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
                   mode === 'custom'
-                    ? 'bg-[#0B57D0] dark:bg-[#A8C7FA] text-white dark:text-[#062E6F] shadow-xs'
+                    ? 'text-white dark:text-[#062E6F]'
                     : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                 }`}
               >
-                Custom Presence
+                {mode === 'custom' && (
+                  <motion.span
+                    layoutId="workbenchTopbarModePill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                    className="absolute inset-0 rounded-full bg-[#0B57D0] dark:bg-[#A8C7FA] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">Custom Presence</span>
               </button>
             </div>
           )}
@@ -2180,13 +2236,31 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     </div>
                   ) : (
                     <div className="border border-slate-900/12 dark:border-white/12 rounded-[22px] p-6 bg-white dark:bg-[#303134] shadow-[0_8px_28px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.36)] space-y-5">
-                      <div>
-                        <h1 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1F1F1F] dark:text-[#E8EAED]">
-                          Custom Presence
-                        </h1>
-                        <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
-                          Configure a custom Discord Rich Presence status or load a saved preset.
-                        </p>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h1 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1F1F1F] dark:text-[#E8EAED]">
+                            Custom Presence
+                          </h1>
+                          <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
+                            Configure a custom Discord Rich Presence status or load a saved preset.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setCustomElapsedSec(0)}
+                            className="h-8 px-3.5 text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full hover:bg-slate-200/75 dark:hover:bg-[#494D51] transition-colors whitespace-nowrap"
+                          >
+                            Reset Timer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={clearCustomPresenceFields}
+                            className="h-8 px-3.5 text-xs font-semibold text-[#1F1F1F] dark:text-[#E8EAED] bg-[#F1F3F4] dark:bg-[#3C4043] border border-slate-900/10 dark:border-white/12 rounded-full hover:bg-slate-200/75 dark:hover:bg-[#494D51] transition-colors whitespace-nowrap"
+                          >
+                            Clear All
+                          </button>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
@@ -2595,8 +2669,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                             const next = !prev;
                             setPopupShowVersions(next);
                             if (next) {
-                              setPopupTargetVersion('1.0.7');
-                              setPopupUpdateFeedback('Update v1.0.7 available');
+                              setPopupTargetVersion(previewNextVersion);
+                              setPopupUpdateFeedback(`Update v${previewNextVersion} available`);
                             } else {
                               setPopupTargetVersion(extensionVersion);
                               setPopupUpdateFeedback('');
@@ -2644,7 +2718,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       </div>
                       <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] truncate">
                         {previewUpdateBadge
-                          ? 'Update v1.0.7 available — UPD notification badge active'
+                          ? `Update v${previewNextVersion} available — UPD notification badge active`
                           : rpcEnabled && !manuallyDisconnected
                           ? 'Connected — ON status badge active'
                           : 'Disconnected — no badge'}
@@ -2653,7 +2727,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                     <div
                       title={
                         previewUpdateBadge
-                          ? 'Represence — Update v1.0.7 available'
+                          ? `Represence — Update v${previewNextVersion} available`
                           : rpcEnabled && !manuallyDisconnected
                           ? 'Represence — Connected'
                           : 'Represence'
@@ -2811,28 +2885,42 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                       </div>
                     )}
 
-                    <div className="grid grid-cols-2 gap-1 p-1 bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 rounded-full">
+                    <div className="relative grid grid-cols-2 gap-1 p-1 bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10 rounded-full">
                       <button
                         type="button"
                         onClick={() => setMode('auto')}
-                        className={`py-1.5 text-[12.5px] rounded-full transition-colors ${
+                        className={`relative py-1.5 text-[12.5px] rounded-full transition-colors ${
                           mode === 'auto'
-                            ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                            ? 'text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
                             : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                         }`}
                       >
-                        Auto Presence
+                        {mode === 'auto' && (
+                          <motion.span
+                            layoutId="workbenchPopupModePill"
+                            transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                            className="absolute inset-0 rounded-full bg-white dark:bg-[#303134] shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">Auto Presence</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setMode('custom')}
-                        className={`py-1.5 text-[12.5px] rounded-full transition-colors ${
+                        className={`relative py-1.5 text-[12.5px] rounded-full transition-colors ${
                           mode === 'custom'
-                            ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                            ? 'text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
                             : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                         }`}
                       >
-                        Custom Presence
+                        {mode === 'custom' && (
+                          <motion.span
+                            layoutId="workbenchPopupModePill"
+                            transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                            className="absolute inset-0 rounded-full bg-white dark:bg-[#303134] shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">Custom Presence</span>
                       </button>
                     </div>
 
@@ -3214,7 +3302,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                           {previewUpdateBadge && (
                             <span className="w-1.5 h-1.5 rounded-full bg-[#1A73E8] dark:bg-[#8AB4F8]" />
                           )}
-                          <span>{previewUpdateBadge ? 'Update v1.0.7' : 'Versions & Updates'}</span>
+                          <span>{previewUpdateBadge ? `Update v${previewNextVersion}` : 'Versions & Updates'}</span>
                         </button>
                       </div>
                     </div>
@@ -3246,8 +3334,8 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                               options={[
                                 ...(previewUpdateBadge
                                   ? [
-                                      { value: '1.0.7', label: 'v1.0.7 (Latest · Update)' },
-                                      { value: '1.0.6', label: 'v1.0.6 (Installed)' },
+                                      { value: previewNextVersion, label: `v${previewNextVersion} (Latest · Update)` },
+                                      { value: extensionVersion, label: `v${extensionVersion} (Installed)` },
                                     ]
                                   : [
                                       {
@@ -3255,7 +3343,9 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                                         label: `v${extensionVersion} (Latest · Installed)`,
                                       },
                                     ]),
-                                { value: '1.0.0', label: 'v1.0.0 (Downgrade)' },
+                                ...(oldestChangelogVersion && oldestChangelogVersion !== extensionVersion
+                                  ? [{ value: oldestChangelogVersion, label: `v${oldestChangelogVersion} (Downgrade)` }]
+                                  : []),
                               ]}
                               onChange={setPopupTargetVersion}
                               compact
@@ -3332,30 +3422,42 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                         </div>
 
                         {/* List Filter Pills Only: All Sites | Whitelist | Blocklist */}
-                        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10">
-                          {(['all', 'allowlist', 'blocklist'] as const).map((sf) => (
-                            <button
-                              key={sf}
-                              type="button"
-                              onClick={() => {
-                                setSiteFilter(sf);
-                                if (sf === 'allowlist' || sf === 'blocklist') {
-                                  setModalSiteTarget(sf);
-                                }
-                              }}
-                              className={`px-3.5 py-1 text-xs font-semibold rounded-full transition-colors ${
-                                siteFilter === sf
-                                  ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] shadow-xs'
-                                  : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
-                              }`}
-                            >
-                              {sf === 'all'
-                                ? 'All Sites'
-                                : sf === 'allowlist'
-                                ? 'Whitelist'
-                                : 'Blocklist'}
-                            </button>
-                          ))}
+                        <div className="relative inline-flex items-center gap-1 p-1 rounded-full bg-[#E9EEF6] dark:bg-[#28292C] border border-slate-900/10 dark:border-white/10">
+                          {(['all', 'allowlist', 'blocklist'] as const).map((sf) => {
+                            const active = siteFilter === sf;
+                            return (
+                              <button
+                                key={sf}
+                                type="button"
+                                onClick={() => {
+                                  setSiteFilter(sf);
+                                  if (sf === 'allowlist' || sf === 'blocklist') {
+                                    setModalSiteTarget(sf);
+                                  }
+                                }}
+                                className={`relative px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap ${
+                                  active
+                                    ? 'text-[#1A73E8] dark:text-[#8AB4F8]'
+                                    : 'text-[#5F6368] dark:text-[#9AA0A6] hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
+                                }`}
+                              >
+                                {active && (
+                                  <motion.span
+                                    layoutId="workbenchSiteFilterPill"
+                                    transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                                    className="absolute inset-0 rounded-full bg-white dark:bg-[#303134] shadow-xs"
+                                  />
+                                )}
+                                <span className="relative z-10">
+                                  {sf === 'all'
+                                    ? 'All Sites'
+                                    : sf === 'allowlist'
+                                    ? 'Whitelist'
+                                    : 'Blocklist'}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
@@ -4585,7 +4687,7 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
               </div>
 
               <div
-                className="inline-flex items-center gap-1 p-1 bg-[#E9EEF6] dark:bg-[#202124] border border-slate-900/10 dark:border-white/10 rounded-full self-start shrink-0"
+                className="relative inline-flex items-center gap-1 p-1 bg-[#E9EEF6] dark:bg-[#202124] border border-slate-900/10 dark:border-white/10 rounded-full self-start shrink-0"
                 role="tablist"
                 aria-label="Legal Documents"
               >
@@ -4594,129 +4696,45 @@ export default function RepresenceWorkbench({ files }: { files: ExtensionFileIte
                   role="tab"
                   aria-selected={legalModalTab === 'tos'}
                   onClick={() => setLegalModalTab('tos')}
-                  className={`px-3.5 py-1.5 text-xs rounded-full transition-colors ${
+                  className={`relative px-3.5 py-1.5 text-xs rounded-full transition-colors ${
                     legalModalTab === 'tos'
-                      ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                      ? 'text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
                       : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                   }`}
                 >
-                  Terms of Service
+                  {legalModalTab === 'tos' && (
+                    <motion.span
+                      layoutId="workbenchLegalTabPill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                      className="absolute inset-0 rounded-full bg-white dark:bg-[#303134] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">Terms of Service</span>
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={legalModalTab === 'privacy'}
                   onClick={() => setLegalModalTab('privacy')}
-                  className={`px-3.5 py-1.5 text-xs rounded-full transition-colors ${
+                  className={`relative px-3.5 py-1.5 text-xs rounded-full transition-colors ${
                     legalModalTab === 'privacy'
-                      ? 'bg-white dark:bg-[#303134] text-[#1A73E8] dark:text-[#8AB4F8] font-semibold shadow-xs'
+                      ? 'text-[#1A73E8] dark:text-[#8AB4F8] font-semibold'
                       : 'text-[#5F6368] dark:text-[#9AA0A6] font-medium hover:text-[#1F1F1F] dark:hover:text-[#E8EAED]'
                   }`}
                 >
-                  Privacy Policy
+                  {legalModalTab === 'privacy' && (
+                    <motion.span
+                      layoutId="workbenchLegalTabPill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34, mass: 0.85 }}
+                      className="absolute inset-0 rounded-full bg-white dark:bg-[#303134] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">Privacy Policy</span>
                 </button>
               </div>
 
-              <div className="overflow-y-auto min-h-0 flex-1 pr-1 space-y-3 text-xs leading-relaxed text-[#5F6368] dark:text-[#E8EAED]/85 border border-slate-900/10 dark:border-white/10 rounded-2xl p-4 bg-white dark:bg-[#202124]">
-                {legalModalTab === 'tos' ? (
-                  <>
-                    <div className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
-                      Effective Date: December 9, 2026 · License: GNU AGPLv3
-                    </div>
-                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
-                      1. Open-Source License &amp; No Warranty
-                    </h3>
-                    <p>
-                      Represence is free software licensed under the{' '}
-                      <strong className="text-slate-900 dark:text-zinc-100">
-                        GNU Affero General Public License, Version 3 (GNU AGPLv3)
-                      </strong>
-                      . It runs strictly client-side inside your browser with no hosted account service or SLA and is provided{' '}
-                      <strong className="text-slate-900 dark:text-zinc-100">&ldquo;AS IS&rdquo;</strong>{' '}
-                      without warranty of any kind.
-                    </p>
-                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
-                      2. Third-Party Services &amp; User Responsibility
-                    </h3>
-                    <ul className="list-disc pl-4 space-y-1.5">
-                      <li>
-                        <strong className="text-slate-900 dark:text-zinc-100">Discord</strong>: Linking your Discord session token or optional Discord Application ID over{' '}
-                        <code className="font-mono text-[11px]">wss://gateway.discord.gg</code> and{' '}
-                        <code className="font-mono text-[11px]">discord.com/api</code> is your choice. You are solely responsible for compliance with Discord&apos;s Terms of Service.
-                      </li>
-                      <li>
-                        <strong className="text-slate-900 dark:text-zinc-100">Websites Visited</strong>: Media detection runs locally only on tabs permitted by your Site Access Rules (Whitelist / Blocklist).
-                      </li>
-                      <li>
-                        <strong className="text-slate-900 dark:text-zinc-100">AniList &amp; GitHub APIs</strong>: Optional anime cover/title normalization queries AniList GraphQL, and version checks query public GitHub APIs.
-                      </li>
-                    </ul>
-                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
-                      3. Acceptable Use &amp; Contact
-                    </h3>
-                    <p>
-                      Do not use Represence for impersonation, abusive content, spam, circumventing rate limits, or distributing modified builds without GNU AGPLv3 source disclosure. Contact:{' '}
-                      <a
-                        href="mailto:contact.brcsh@gmail.com"
-                        className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
-                      >
-                        contact.brcsh@gmail.com
-                      </a>
-                      .
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <div className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
-                      Effective Date: December 9, 2026 · Zero Telemetry
-                    </div>
-                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
-                      1. No Developer Servers or Telemetry
-                    </h3>
-                    <p>
-                      Represence operates{' '}
-                      <strong className="text-slate-900 dark:text-zinc-100">zero</strong>{' '}
-                      developer backends, analytics, crash reporting, or tracking. We never collect, sell, store, or receive your browsing history, Discord token, or profile.
-                    </p>
-                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
-                      2. Local Browser Storage &amp; AES-GCM Encryption
-                    </h3>
-                    <ul className="list-disc pl-4 space-y-1.5">
-                      <li>
-                        <strong className="text-slate-900 dark:text-zinc-100">Encrypted Discord Token</strong>: Protected locally with a{' '}
-                        <strong className="text-slate-900 dark:text-zinc-100">256-bit AES-GCM</strong>{' '}
-                        Web Crypto key stored in IndexedDB (<code className="font-mono text-[11px]">represence-keystore</code>) and encrypted ciphertext in <code className="font-mono text-[11px]">chrome.storage.local</code>. Token inputs remain write-only and are excluded from JSON exports.
-                      </li>
-                      <li>
-                        <strong className="text-slate-900 dark:text-zinc-100">Local Rules &amp; Update Folder</strong>: Preferences, custom presets, site rules, and your optional linked update directory handle stay strictly on your device.
-                      </li>
-                    </ul>
-                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
-                      3. Direct Connections From Your Browser
-                    </h3>
-                    <ul className="list-disc pl-4 space-y-1.5">
-                      <li>
-                        <strong className="text-slate-900 dark:text-zinc-100">Discord</strong> (<code className="font-mono text-[11px]">wss://gateway.discord.gg</code>, <code className="font-mono text-[11px]">discord.com/api/v9/*</code>): Presence payloads and optional artwork proxying (sensitive query parameters are stripped from shared Watch Together URLs).
-                      </li>
-                      <li>
-                        <strong className="text-slate-900 dark:text-zinc-100">AniList &amp; GitHub</strong> (<code className="font-mono text-[11px]">graphql.anilist.co</code>, <code className="font-mono text-[11px]">api.github.com</code>): Media title lookup for anime covers/titles and extension update bundles.
-                      </li>
-                    </ul>
-                    <h3 className="text-xs font-semibold text-slate-900 dark:text-zinc-100 pt-1">
-                      4. Contact &amp; Data Deletion
-                    </h3>
-                    <p>
-                      Clear saved tokens anytime in Settings, disable detection per site, or uninstall the extension to erase all local data. Privacy questions:{' '}
-                      <a
-                        href="mailto:contact.brcsh@gmail.com"
-                        className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium"
-                      >
-                        contact.brcsh@gmail.com
-                      </a>
-                      .
-                    </p>
-                  </>
-                )}
+              <div className="overflow-y-auto min-h-0 flex-1 pr-2 border border-slate-900/10 dark:border-white/10 rounded-2xl p-4 bg-white dark:bg-[#202124]">
+                {legalModalTab === 'tos' ? <TermsOfServiceContent /> : <PrivacyPolicyContent />}
               </div>
 
               {!legalConsentAccepted ? (

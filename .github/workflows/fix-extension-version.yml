@@ -192,11 +192,18 @@ jobs:
 
           const optPath = './public/represence-extension/options.html';
           if (fs.existsSync(optPath)) {
-            const opt = fs.readFileSync(optPath, 'utf8').replace(
-              /(id="extVersionBadge"[^>]*>)v\d+\.\d+\.\d+/g,
-              `$1v${ver}`
-            );
+            const opt = fs.readFileSync(optPath, 'utf8')
+              .replace(/(id="extVersionBadge"[^>]*>)v\d+\.\d+\.\d+/g, `$1v${ver}`)
+              .replace(/(id="changelogModalVersionBadge"[^>]*>)v\d+\.\d+\.\d+/g, `$1v${ver}`);
             fs.writeFileSync(optPath, opt);
+          }
+
+          const popupPath = './public/represence-extension/popup.html';
+          if (fs.existsSync(popupPath)) {
+            const popup = fs.readFileSync(popupPath, 'utf8')
+              .replace(/(id="popupVersionLabel"[^>]*>)v\d+\.\d+\.\d+/g, `$1v${ver}`)
+              .replace(/(id="popupChangelogTitle"[^>]*>Updated to )v\d+\.\d+\.\d+/g, `$1v${ver}`);
+            fs.writeFileSync(popupPath, popup);
           }
           EOF
 
@@ -212,7 +219,7 @@ jobs:
           VER="${{ steps.resolve.outputs.target }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add public/represence-extension/manifest.json public/represence-extension/options.html
+          git add public/represence-extension/manifest.json public/represence-extension/options.html public/represence-extension/popup.html
           if ! git diff --cached --quiet; then
             git commit -m "chore(extension): repair release sequence to v${VER} [skip ci]"
             git push origin HEAD:main

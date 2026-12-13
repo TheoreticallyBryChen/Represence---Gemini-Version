@@ -24,6 +24,7 @@
         </div>
 
         <nav class="tabs" role="tablist" aria-label="Extension Sections">
+          <span id="tabsSlider" class="seg-slider tabs-slider" aria-hidden="true"></span>
           <button class="tab-btn active" data-tab="studio" role="tab" aria-selected="true">Studio</button>
           <button class="tab-btn" data-tab="scraper" role="tab" aria-selected="false">Auto-Detect Sites</button>
           <button class="tab-btn" data-tab="connection" role="tab" aria-selected="false">Settings</button>
@@ -68,6 +69,7 @@
         </div>
 
         <div id="topbarModeSwitcher" class="mode-switcher" role="group" aria-label="Presence Mode">
+          <span id="modeSwitcherSlider" class="seg-slider mode-slider" aria-hidden="true"></span>
           <button id="studioModeAuto" class="mode-pill active" type="button">Auto Presence</button>
           <button id="studioModeCustom" class="mode-pill" type="button">Custom Presence</button>
         </div>
@@ -281,7 +283,10 @@
                   <h2>Custom Presence</h2>
                   <p>Customize your Discord activity status or load a saved preset.</p>
                 </div>
-                <button id="resetTimerBtn" class="btn-secondary" type="button">Reset Timer</button>
+                <div class="block-head-actions">
+                  <button id="resetTimerBtn" class="btn-secondary" type="button">Reset Timer</button>
+                  <button id="clearCustomPresenceBtn" class="btn-secondary" type="button">Clear All</button>
+                </div>
               </div>
 
               <div class="form-grid two-col activity-identity-row" style="margin-top: 16px;">
@@ -441,6 +446,7 @@
                   </button>
                 </div>
                 <div class="filter-pills" role="group" aria-label="Filter Listed Sites">
+                  <span id="filterPillsSlider" class="filter-pills-slider" aria-hidden="true"></span>
                   <button type="button" class="filter-pill active" data-site-filter="all">All Sites</button>
                   <button type="button" class="filter-pill" data-site-filter="allowlist">Whitelist</button>
                   <button type="button" class="filter-pill" data-site-filter="blocklist">Blocklist</button>
@@ -1051,48 +1057,108 @@
       </div>
 
       <div class="legal-doc-tabs" role="tablist" aria-label="Legal Documents">
+        <span id="legalTabsSlider" class="legal-tabs-slider" aria-hidden="true"></span>
         <button id="legalTabTosBtn" class="legal-tab-btn active" type="button" role="tab" aria-selected="true">Terms of Service</button>
         <button id="legalTabPrivacyBtn" class="legal-tab-btn" type="button" role="tab" aria-selected="false">Privacy Policy</button>
       </div>
 
       <div class="modal-body legal-doc-body">
         <div id="legalDocTos" class="legal-doc-section">
-          <div class="legal-doc-meta">Effective Date: December 9, 2026 · License: GNU AGPLv3</div>
-          <h4>1. Open-Source License &amp; No Warranty</h4>
+          <div class="legal-doc-meta">Effective Date: December 12, 2026 · License: GNU AGPLv3</div>
+          <h4>1. Acceptance of Terms &amp; Definitions</h4>
           <p>
-            Represence is free software licensed under the <strong>GNU Affero General Public License, Version 3 (GNU AGPLv3)</strong>. It runs strictly client-side inside your browser and is provided <strong>&ldquo;AS IS&rdquo;</strong> without warranty of any kind.
+            These Terms of Service (&ldquo;<strong>Terms</strong>&rdquo;) govern your installation, access to, and use of the <strong>Represence</strong> Chrome/Chromium browser extension, its companion web workbench, and accompanying documentation (collectively, &ldquo;Represence&rdquo; or the &ldquo;Software&rdquo;), maintained as an independent open-source project (&ldquo;Maintainer&rdquo;). By clicking &ldquo;Accept &amp; Continue&rdquo; or &ldquo;Agree &amp; Enable&rdquo;, installing, or using Represence, you acknowledge that you have read, understood, and agree to these Terms and our Privacy Policy. If you do not agree, keep Represence disabled and uninstall or cease using the Software.
           </p>
-          <h4>2. Third-Party Services &amp; User Responsibility</h4>
-          <ul>
-            <li><strong>Discord</strong>: Linking your Discord session or optional Application ID over <code>wss://gateway.discord.gg</code> and <code>discord.com/api</code> is your choice. You are responsible for compliance with Discord's Terms of Service.</li>
-            <li><strong>Websites Visited</strong>: Media detection runs locally only on tabs permitted by your <strong>Site Access Rules</strong> (Whitelist / Blocklist).</li>
-            <li><strong>AniList &amp; GitHub APIs</strong>: Optional anime cover searches query AniList GraphQL, and version checks query public GitHub APIs.</li>
-          </ul>
-          <h4>3. Acceptable Use &amp; Contact</h4>
+          <h4>2. Eligibility</h4>
           <p>
-            Do not use Represence for impersonation, abusive content, spam, or distributing modified builds without GNU AGPLv3 source disclosure. Contact: <a href="mailto:contact.brcsh@gmail.com" class="legal-contact-link">contact.brcsh@gmail.com</a>.
+            You represent and warrant that you are of legal age to form a binding agreement in your jurisdiction (or possess verifiable parental or legal guardian consent where permitted by law), and that you satisfy the minimum age requirements of Discord and every third-party service you connect through Represence (at least 13 years of age, or higher where required by local digital consent law).
+          </p>
+          <h4>3. Open-Source License &amp; Intellectual Property</h4>
+          <ul>
+            <li><strong>GNU AGPLv3 Governance</strong>: Your rights to use, study, modify, and redistribute the source code—including Section 13 remote network interaction disclosure obligations—are governed exclusively by the <strong>GNU Affero General Public License, Version 3 (GNU AGPLv3)</strong>. In the event of conflict regarding code licensing or distribution, GNU AGPLv3 controls.</li>
+            <li><strong>No Affiliation or Endorsement</strong>: Represence is an independent open-source utility and is not affiliated with, endorsed by, sponsored by, or officially connected with Discord Inc., AniList, GitHub Inc., Buy Me a Coffee, or any website detected by the Software.</li>
+          </ul>
+          <h4>4. Client-Side Operation &amp; Third-Party Services</h4>
+          <p>
+            Represence operates strictly client-side inside your browser with no developer-hosted account service or uptime SLA. All external connections are initiated directly by your browser at your configuration:
+          </p>
+          <ul>
+            <li><strong>Discord Gateway &amp; API</strong>: Linking a Discord session token or optional Discord Application ID over <code>wss://gateway.discord.gg</code> and <code>discord.com/api/v9/*</code> is voluntary and at your sole discretion and risk. You are solely responsible for compliance with Discord&apos;s Terms of Service, Developer Terms, and Community Guidelines.</li>
+            <li><strong>Websites Visited</strong>: Playback detection runs locally only on browser tabs permitted by your <strong>Site Access Rules</strong> (Whitelist, Blocklist, and Home-page exclusions). You are responsible for configuring rules appropriately and complying with visited sites&apos; terms.</li>
+            <li><strong>AniList, GitHub &amp; External Support Links</strong>: Optional anime cover/title lookups query AniList GraphQL (<code>graphql.anilist.co</code>), update checks query public GitHub APIs, and optional Buy Me a Coffee links direct externally under third-party terms.</li>
+          </ul>
+          <h4>5. Acceptable Use &amp; Prohibited Conduct</h4>
+          <ul>
+            <li>Do not impersonate others or publish unlawful, harassing, defamatory, fraudulent, or infringing content in Rich Presence fields or Watch Together URLs.</li>
+            <li>Do not circumvent Discord API rate limits, automate spam, or interfere with third-party service security.</li>
+            <li>Do not redistribute modified copies without fulfilling GNU AGPLv3 source-disclosure, attribution, and legal notice obligations.</li>
+          </ul>
+          <h4>6. Disclaimer of Warranties</h4>
+          <p>
+            Consistent with Sections 15–16 of GNU AGPLv3, TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, REPRESENCE IS PROVIDED &ldquo;AS IS&rdquo; AND &ldquo;AS AVAILABLE,&rdquo; WITH ALL FAULTS AND WITHOUT WARRANTY OF ANY KIND, EXPRESS, IMPLIED, OR STATUTORY, INCLUDING IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, NON-INFRINGEMENT, ACCURACY OF SCRAPED METADATA OR ARTWORK, OR UNINTERRUPTED OPERATION. THE ENTIRE RISK AS TO QUALITY AND PERFORMANCE RESTS WITH YOU.
+          </p>
+          <h4>7. Limitation of Liability</h4>
+          <p>
+            TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE REPRESENCE MAINTAINER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY, OR PUNITIVE DAMAGES (INCLUDING DISCORD ACCOUNT SUSPENSION OR TERMINATION, DATA LOSS, OR SERVICE INTERRUPTION) ARISING OUT OF YOUR USE OF OR INABILITY TO USE REPRESENCE. BECAUSE REPRESENCE IS PROVIDED FREE OF CHARGE AS OPEN-SOURCE SOFTWARE, AGGREGATE LIABILITY SHALL NOT EXCEED ZERO U.S. DOLLARS ($0.00), EXCEPT WHERE LIABILITY CANNOT BE EXCLUDED UNDER MANDATORY LAW.
+          </p>
+          <h4>8. Indemnification</h4>
+          <p>
+            To the maximum extent permitted by applicable law, you agree to indemnify and hold harmless the Represence Maintainer and contributors from any third-party claims, liabilities, damages, or expenses arising from your misuse of Represence, content or Watch Together URLs you broadcast, or violation of these Terms or third-party terms of service.
+          </p>
+          <h4>9. Termination, Consent Revocation &amp; Modifications</h4>
+          <p>
+            You may revoke consent anytime in Settings (immediately halting scraping and Discord Gateway activity) or uninstall Represence. The Maintainer may revise these Terms alongside new releases; continued use after updated Terms take effect constitutes acceptance.
+          </p>
+          <h4>10. Severability, Entire Agreement &amp; Contact</h4>
+          <p>
+            If any provision is held unenforceable, remaining provisions stay in full effect. Together with the Privacy Policy and GNU AGPLv3 <code>LICENSE</code>, these Terms form the complete agreement. Legal inquiries: <a href="mailto:contact.brcsh@gmail.com" class="legal-contact-link">contact.brcsh@gmail.com</a>.
           </p>
         </div>
 
         <div id="legalDocPrivacy" class="legal-doc-section" hidden>
-          <div class="legal-doc-meta">Effective Date: December 9, 2026 · Zero Telemetry</div>
-          <h4>1. No Developer Servers or Telemetry</h4>
+          <div class="legal-doc-meta">Effective Date: December 12, 2026 · Architecture: Local-First · Zero Telemetry</div>
+          <h4>1. Scope &amp; Data Controller Notice</h4>
           <p>
-            Represence operates <strong>zero</strong> developer servers, analytics, crash reporting, or tracking. We never collect, store, or receive your browsing history, Discord token, or profile.
+            This Privacy Policy explains how the <strong>Represence</strong> Chrome/Chromium extension and companion web workbench process data. Represence operates <strong>zero</strong> developer-owned backend servers, cloud databases, analytics pipelines, crash reporters, or ad trackers. The Maintainer (<code>contact.brcsh@gmail.com</code>) never collects, views, logs, rents, or sells your browsing history, Discord token, or profile.
           </p>
-          <h4>2. Local Storage &amp; AES-GCM Encryption</h4>
+          <h4>2. Information Processed Locally on Your Device</h4>
           <ul>
-            <li><strong>Encrypted Discord Token</strong>: Protected locally with a <strong>256-bit AES-GCM</strong> Web Crypto key in IndexedDB (<code>represence-keystore</code>) and encrypted ciphertext in <code>chrome.storage.local</code>. Token inputs remain write-only and are excluded from JSON exports.</li>
-            <li><strong>Local Rules &amp; Update Folder</strong>: Preferences, presets, and your optional linked update directory handle remain strictly on your device.</li>
+            <li><strong>Authentication Credentials (Encrypted &amp; Write-Only)</strong>: Discord tokens are encrypted locally using a <strong>256-bit AES-GCM</strong> Web Crypto key stored in IndexedDB (<code>represence-keystore</code>) with ciphertext saved in <code>chrome.storage.local</code>. Token fields remain strictly write-only and are excluded from JSON Settings Backups. Any optional Application ID is stored locally in <code>chrome.storage.local</code>.</li>
+            <li><strong>Active Tab URLs &amp; Playback Metadata</strong>: When consent is active and a tab matches your Site Access Rules, <code>content.js</code> reads <code>&lt;video&gt;</code>/<code>&lt;audio&gt;</code> timestamps, play/pause status, and page metadata (title, OpenGraph, JSON-LD, MediaSession, or CSS selectors). Browsing history is never archived; only active playback metadata is held transiently in memory to format Rich Presence.</li>
+            <li><strong>Preferences, Site Rules &amp; File Handles</strong>: Themes, Custom Presence drafts/presets, Whitelist/Blocklist/Home exclusions, Watch Together options, and your optional linked update <code>FileSystemDirectoryHandle</code> stay strictly on your device.</li>
+            <li><strong>Companion Web Workbench</strong>: Preview customizations, <code>.zip</code> packaging, and folder sync run entirely client-side inside your browser.</li>
           </ul>
-          <h4>3. Direct Connections From Your Browser</h4>
-          <ul>
-            <li><strong>Discord</strong> (<code>wss://gateway.discord.gg</code>, <code>discord.com/api/v9/*</code>): Presence payloads and optional artwork proxying (sensitive query parameters are stripped from shared Watch URLs).</li>
-            <li><strong>AniList</strong> (<code>graphql.anilist.co</code>) &amp; <strong>GitHub</strong> (<code>api.github.com</code>): Media title lookup for anime covers and extension update bundles.</li>
-          </ul>
-          <h4>4. Contact &amp; Data Deletion</h4>
+          <h4>3. Direct Third-Party Network Transmissions</h4>
           <p>
-            Clear saved tokens anytime in Settings, disable detection per site, or uninstall the extension to erase all local data. Privacy questions: <a href="mailto:contact.brcsh@gmail.com" class="legal-contact-link">contact.brcsh@gmail.com</a>.
+            Outbound requests leave your browser directly to these third-party services only when enabled (each governed by that provider&apos;s own privacy policy):
+          </p>
+          <ul>
+            <li><strong>Discord Gateway &amp; API</strong> (<code>wss://gateway.discord.gg</code>, <code>discord.com/api/v9/*</code>): Transmits your session auth (decrypted transiently in memory) and Rich Presence payload, including optional Watch Together URLs with sensitive auth and tracking query parameters stripped.</li>
+            <li><strong>AniList GraphQL API</strong> (<code>graphql.anilist.co</code>): Sends only cleaned anime media title queries when Auto-fetch cover artwork or official title lookup is enabled on anime-matching content.</li>
+            <li><strong>GitHub API &amp; Raw Content</strong> (<code>api.github.com</code>, <code>raw.githubusercontent.com</code>): Fetches public release metadata and extension bundle files during update checks or installs.</li>
+            <li><strong>Buy Me a Coffee</strong> (<code>buymeacoffee.com/theoreticallybrychen</code>): External voluntary support link; Represence has no access to donor or payment information.</li>
+          </ul>
+          <h4>4. No Sale, Sharing, Profiling, or Behavioral Advertising</h4>
+          <p>
+            Represence does not sell, rent, or share personal information with data brokers or advertisers, uses zero tracking cookies or ad SDKs, and performs no cross-site tracking or automated profiling.
+          </p>
+          <h4>5. Security Safeguards &amp; Storage Limitations</h4>
+          <p>
+            Represence combines 256-bit AES-GCM token encryption, write-only inputs, <code>declarativeNetRequest</code> origin rules, safe DOM text rendering, and secret exclusion in JSON backups. Client-side security depends on the integrity of your operating system and browser profile; you remain responsible for securing your device.
+          </p>
+          <h4>6. Data Retention &amp; Your Deletion Controls</h4>
+          <ul>
+            <li><strong>Clear Token</strong>: Delete your encrypted Discord token anytime in Popup or Settings.</li>
+            <li><strong>Revoke Consent &amp; Restrict Detection</strong>: Click Revoke Consent here in TOS &amp; Privacy, disable Rich Presence, click Disconnect / Clear, turn off All Sites, or add domains to your Blocklist.</li>
+            <li><strong>Complete Erasure</strong>: Uninstalling Represence from <code>chrome://extensions</code> permanently erases all <code>chrome.storage.local</code> data and IndexedDB keys/handles.</li>
+          </ul>
+          <h4>7. Children&apos;s Privacy</h4>
+          <p>
+            Represence is not directed to individuals under 13 years of age (or the applicable minimum digital consent age in your jurisdiction) and does not knowingly collect personal information from children.
+          </p>
+          <h4>8. Policy Updates &amp; Contact</h4>
+          <p>
+            Updates are published alongside revised Effective Dates. Privacy questions or disclosures: <a href="mailto:contact.brcsh@gmail.com" class="legal-contact-link">contact.brcsh@gmail.com</a>.
           </p>
         </div>
       </div>

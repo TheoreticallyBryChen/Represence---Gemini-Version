@@ -2,6 +2,27 @@
   "app": "Represence",
   "releases": [
     {
+      "version": "1.0.8",
+      "date": "2026-12-12",
+      "title": "Sliding Pill Switchers, Custom Presence Clear All & Full Legal Agreements",
+      "sections": [
+        {
+          "heading": "Added",
+          "items": [
+            "Sliding Switcher Animations: Added smooth sliding pill indicators to the topbar Tabs and Mode switchers, Popup Mode switcher, All Sites / Whitelist / Blocklist filter pills, Legal document tabs, and Export Drawer section tabs.",
+            "Custom Presence Clear All: Added a Clear All button beside Reset Timer in Custom Presence (extension Settings and companion Web Workbench) to reset every Custom Presence field in one click."
+          ]
+        },
+        {
+          "heading": "Changed & Fixed",
+          "items": [
+            "Default Auto-Detect Allowlist Cleanup: Removed 12 legacy streaming domains from the default auto-detect allowlist while preserving any rules you added yourself.",
+            "Full Professional Terms of Service & Privacy Policy: Expanded and strengthened the Terms of Service and Privacy Policy (Effective December 12, 2026) and updated the extension consent modal, Web Workbench, and Export Drawer to display the complete full-length legal documents."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.0.7",
       "date": "2026-12-11",
       "title": "Material You UI Revamp, Inline Site Controls & Clean Presets",
